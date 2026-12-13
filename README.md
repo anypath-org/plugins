@@ -19,6 +19,6 @@
 | [下载任务](manifests/org.anypath.business.tasks.json) | 进度、重试和最近任务 |
 | [数据看板](manifests/org.anypath.business.records.json) | 导入记录和首页摘要 |
 | [文件同步](manifests/org.anypath.business.sync.json) | Syncthing 配置说明 |
-| [按键重映射](manifests/org.anypath.business.shortcuts.json) | Windows 设置项和默认键位 |
+| [按键重映射](manifests/org.anypath.business.shortcuts.json) | Windows 全局快捷键和默认键位，1.0.3 起使用独立侧栏入口 |
 
 发布单个包时递增清单版本，在 plugin-template 仓库用 sdk/sign.mjs pack 和业务发布者密钥签名，更新 registry 仓库的 v2/packages 和 v2/registry.json，运行两侧 check.mjs。网站构建会合并新旧目录。客户端离线快照仅在需要调整默认版本时更新，已安装空间保留用户选择。
