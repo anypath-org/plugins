@@ -1,0 +1,19 @@
+{
+  "apiVersion": 2,
+  "id": "org.anypath.business.shortcuts",
+  "name": "按键重映射",
+  "description": "在设置中管理 Windows 全局快捷键。",
+  "version": "1.0.0",
+  "view": "page",
+  "icon": "keys",
+  "permissions": [
+    "shortcuts.manage"
+  ],
+  "blocks": [
+    {
+      "type": "shortcuts",
+      "from": "Ctrl+Alt+A",
+      "to": "Win+Shift+S"
+    }
+  ]
+}

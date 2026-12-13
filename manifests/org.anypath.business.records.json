@@ -1,0 +1,21 @@
+{
+  "apiVersion": 2,
+  "id": "org.anypath.business.records",
+  "name": "数据看板",
+  "description": "查看 AI 导入的最近记录。",
+  "version": "1.0.0",
+  "view": "page",
+  "icon": "chart",
+  "permissions": [
+    "records.read"
+  ],
+  "blocks": [
+    {
+      "type": "records",
+      "empty": "还没有导入数据",
+      "metric": "近期记录",
+      "limit": 100,
+      "recent": 4
+    }
+  ]
+}

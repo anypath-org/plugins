@@ -1,0 +1,28 @@
+{
+  "apiVersion": 2,
+  "id": "org.anypath.business.tasks",
+  "name": "下载任务",
+  "description": "查看进度、重试失败的任务和打开已下载文件。",
+  "version": "1.0.0",
+  "view": "page",
+  "icon": "tasks",
+  "permissions": [
+    "tasks.read",
+    "download.start",
+    "files.open"
+  ],
+  "blocks": [
+    {
+      "type": "files",
+      "source": "tasks",
+      "actions": [
+        "download",
+        "preview",
+        "save"
+      ],
+      "empty": "暂无任务",
+      "metric": "进行中",
+      "recent": 4
+    }
+  ]
+}
