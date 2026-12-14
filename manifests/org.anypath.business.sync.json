@@ -1,9 +1,9 @@
 {
-  "apiVersion": 2,
+  "apiVersion": 1,
   "id": "org.anypath.business.sync",
   "name": "文件同步",
   "description": "查看 Syncthing 单向和双向同步指南。",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "view": "page",
   "icon": "sync",
   "permissions": [],
@@ -28,5 +28,15 @@
       "title": "默认本机管理地址",
       "body": "127.0.0.1:8384"
     }
-  ]
+  ],
+  "platforms": [
+    "web",
+    "windows",
+    "macos",
+    "linux"
+  ],
+  "changelog": "统一 API 1，声明支持的平台和客户端版本。",
+  "engines": {
+    "anypath": ">=1.0.7"
+  }
 }

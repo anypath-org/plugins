@@ -1,9 +1,9 @@
 {
-  "apiVersion": 2,
+  "apiVersion": 1,
   "id": "org.anypath.business.records",
   "name": "数据看板",
   "description": "查看 AI 导入的最近记录。",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "view": "page",
   "icon": "chart",
   "permissions": [
@@ -17,5 +17,16 @@
       "limit": 100,
       "recent": 4
     }
-  ]
+  ],
+  "platforms": [
+    "web",
+    "windows",
+    "macos",
+    "linux",
+    "android"
+  ],
+  "changelog": "统一 API 1，声明支持的平台和客户端版本。",
+  "engines": {
+    "anypath": ">=1.0.7"
+  }
 }

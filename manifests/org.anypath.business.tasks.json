@@ -1,9 +1,9 @@
 {
-  "apiVersion": 2,
+  "apiVersion": 1,
   "id": "org.anypath.business.tasks",
   "name": "下载任务",
   "description": "查看进度、重试失败的任务和打开已下载文件。",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "view": "page",
   "icon": "tasks",
   "permissions": [
@@ -24,5 +24,16 @@
       "metric": "进行中",
       "recent": 4
     }
-  ]
+  ],
+  "platforms": [
+    "web",
+    "windows",
+    "macos",
+    "linux",
+    "android"
+  ],
+  "changelog": "统一 API 1，声明支持的平台和客户端版本。",
+  "engines": {
+    "anypath": ">=1.0.7"
+  }
 }

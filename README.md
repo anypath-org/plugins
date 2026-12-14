@@ -6,11 +6,11 @@
 - [设备概况](manifests/org.anypath.device.json)　查看下载设备状态和任务数量。
 - [导入统计](manifests/org.anypath.digest.json)　统计数据看板最近的记录数量。
 
-运行 `node --experimental-strip-types check.mjs` 检查 SDK v1、v2 清单格式和权限。签名打包参见 plugin-template，签名包和目录保存在 registry。运行视图由主应用提供。
+运行 `node --experimental-strip-types check.mjs` 检查 API 1 清单格式和权限。签名打包参见 plugin-template，签名包和目录保存在 registry。运行视图由主应用提供。
 
 ## 独立业务包
 
-从 AnyPath 1.0.2 开始，以下六个 SDK v2 包默认安装，可单独升级、回滚或卸载。
+AnyPath 1.0.7 的以下六个 API 1 包默认安装，可单独升级、回滚或卸载。
 
 | 清单 | 功能 |
 |---|---|
@@ -21,4 +21,4 @@
 | [文件同步](manifests/org.anypath.business.sync.json) | Syncthing 配置说明 |
 | [按键重映射](manifests/org.anypath.business.shortcuts.json) | Windows 全局快捷键和默认键位，1.0.3 起使用独立侧栏入口 |
 
-发布单个包时递增清单版本，在 plugin-template 仓库用 sdk/sign.mjs pack 和业务发布者密钥签名，更新 registry 仓库的 v2/packages 和 v2/registry.json，运行两侧 check.mjs。网站构建会合并新旧目录。客户端离线快照仅在需要调整默认版本时更新，已安装空间保留用户选择。
+发布单个包时递增清单版本，在 plugin-template 仓库用 sdk/sign.mjs pack 和业务发布者密钥签名，更新 registry 仓库的 history/<id>-<version>.json，运行两侧 check.mjs。网站构建会合并新旧目录。客户端离线快照仅在需要调整默认版本时更新，已安装空间保留用户选择。
