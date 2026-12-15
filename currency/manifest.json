@@ -3,10 +3,10 @@
   "view": "web",
   "id": "org.anypath.business.currency",
   "name": "汇率计算器",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "engines": { "anypath": ">=1.0.10" },
   "description": "选择币种并输入金额，同时换算成多种货币。汇率每日更新，断网时使用上次的汇率。",
   "icon": "chart",
-  "changelog": "金额旁增加复制按钮；拖动卡片调整顺序；来回切换基准不再出现 100.000004 这类误差",
+  "changelog": "去掉卡片末尾的添加入口，只保留右上角按钮；旧版留下的 100.000004 这类尾数打开时自动收拢",
   "permissions": ["storage"]
 }

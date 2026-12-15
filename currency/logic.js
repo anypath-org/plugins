@@ -67,7 +67,10 @@ function restore(text, known) {
   list = [...new Set(list)];
   if (!list.length) list = DEFAULTS.filter(valid);
   const base = list.includes(saved.base) ? saved.base : list[0];
-  const amount = typeof saved.amount === "string" ? saved.amount.slice(0, 20) : "100";
+  // 旧版本可能存下 100.000004 这类换算尾数，按显示精度收拢。
+  const typed = typeof saved.amount === "string" ? saved.amount.slice(0, 20) : "100";
+  const parsed = parseAmount(typed);
+  const amount = parsed === null ? typed : plain(parsed);
   const quote = saved.quote && normalize(saved.quote);
   return {
     list,

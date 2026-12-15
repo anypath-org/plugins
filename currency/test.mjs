@@ -58,6 +58,9 @@ assert.deepEqual(kept.list, ["USD", "THB"]);
 assert.equal(kept.base, "THB");
 assert.equal(kept.fetched, 5);
 assert.equal(restore("{broken", known).base, "CNY");
+assert.equal(restore(JSON.stringify({ amount: "100.000004" }), known).amount, "100");
+assert.equal(restore(JSON.stringify({ amount: "1,234.5" }), known).amount, "1234.5");
+assert.equal(restore(JSON.stringify({ amount: "abc" }), known).amount, "abc");
 assert.equal(restore(JSON.stringify({ list: ["USD"], base: "CNY" }), known).base, "USD");
 
 assert.equal(stale(0, 1e12), true);

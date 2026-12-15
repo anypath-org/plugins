@@ -308,28 +308,6 @@ button:disabled {
 .card.dragging * {
   cursor: grabbing;
 }
-.new {
-  display: grid;
-  place-items: center;
-  align-content: center;
-  gap: 2px;
-  min-height: 118px;
-  border: 1.5px dashed var(--line);
-  border-radius: 14px;
-  background: transparent;
-  color: var(--muted);
-}
-.new:hover {
-  border-color: var(--accent);
-  background: transparent;
-  color: var(--accent);
-}
-.new b {
-  color: var(--accent);
-  font-size: 24px;
-  font-weight: 400;
-  line-height: 1;
-}
 .overlay {
   position: fixed;
   inset: 0;

@@ -150,10 +150,7 @@ function build() {
     cards.set(code, { card, input, rate, grip });
     return card;
   });
-  const add = el("button", { type: "button", className: "new" }, el("b", {}, "＋"), "添加币种");
-  add.setAttribute("aria-label", "添加币种");
-  add.onclick = openPicker;
-  $("cards").replaceChildren(...nodes, add);
+  $("cards").replaceChildren(...nodes);
   update();
 }
 // 动画移动卡片：记下旧位置，改顺序后从旧位置滑到新位置。
@@ -173,7 +170,7 @@ function animate(change) {
 }
 function reorder(next) {
   animate(() => {
-    for (const code of next) $("cards").insertBefore(cards.get(code).card, $("cards").lastElementChild);
+    for (const code of next) $("cards").append(cards.get(code).card);
   });
   state.list = next;
   commit();

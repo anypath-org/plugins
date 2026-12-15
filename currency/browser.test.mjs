@@ -102,6 +102,8 @@ try {
   await view.getByText("汇率日期 2026-12-14").waitFor();
   assert.equal(await value("人民币 CNY"), "100");
   assert(await isBase("人民币 CNY"));
+  // 只有顶部一个“添加币种”入口。
+  assert.equal(await view.getByRole("button", { name: /添加币种/ }).count(), 1);
   assert.equal(await value("美元 USD"), "14.29");
   assert.equal(await value("日元 JPY"), "2,142.86");
   await field("人民币 CNY").fill("700");
@@ -140,7 +142,7 @@ try {
   await view.getByRole("button", { name: "移除 美元" }).click();
   assert(await isBase("人民币 CNY"));
   assert.equal(await value("人民币 CNY"), "4900");
-  await view.locator(".new").click();
+  await view.locator("#add").click();
   await view.getByRole("button", { name: "添加 美元 USD" }).click();
   await view.getByRole("button", { name: "完成" }).click();
   await field("美元 USD").click();
