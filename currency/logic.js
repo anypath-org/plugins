@@ -80,6 +80,36 @@ function restore(text, known) {
   };
 }
 const stale = (fetched, now) => !(now - fetched < MAX_AGE);
+// 卡片上的货币符号。优先用带地区的符号（HK$、NT$），过长时退回窄符号或代码。
+function symbol(code) {
+  const part = (display) => {
+    try {
+      return new Intl.NumberFormat("zh-CN", {
+        style: "currency",
+        currency: code,
+        currencyDisplay: display,
+      })
+        .formatToParts(0)
+        .find((p) => p.type === "currency").value;
+    } catch {
+      return code;
+    }
+  };
+  for (const display of ["symbol", "narrowSymbol"]) {
+    const s = part(display);
+    if (s !== code && s.length <= 3) return s;
+  }
+  return code;
+}
+// 每种货币一个固定色相。
+function hue(code) {
+  let h = 0;
+  for (const c of code) h = (h * 31 + c.charCodeAt(0)) % 360;
+  return h;
+}
+// 金额输入框里显示的数字：去掉千分位，便于直接修改。
+const plain = (value) =>
+  value === null ? "" : String(Math.round(value * 1e6) / 1e6);
 
 if (typeof module !== "undefined")
-  module.exports = { convert, parseAmount, format, search, normalize, restore, stale, DEFAULTS };
+  module.exports = { convert, parseAmount, format, search, normalize, restore, stale, symbol, hue, plain, DEFAULTS };

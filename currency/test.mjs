@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const { CURRENCIES } = require("./currencies.js");
-const { convert, parseAmount, format, search, normalize, restore, stale } =
+const { convert, parseAmount, format, search, normalize, restore, stale, symbol, hue, plain } =
   require("./logic.js");
 
 const rates = { USD: 1, CNY: 7, JPY: 150, EUR: 0.9 };
@@ -63,4 +63,16 @@ assert.equal(restore(JSON.stringify({ list: ["USD"], base: "CNY" }), known).base
 assert.equal(stale(0, 1e12), true);
 assert.equal(stale(1e12 - 1000, 1e12), false);
 assert.equal(stale(1e12 - 7 * 3600 * 1000, 1e12), true);
+assert.equal(symbol("USD"), "US$");
+assert.equal(symbol("CNY"), "¥");
+assert.equal(symbol("JPY"), "JP¥");
+assert.equal(symbol("HKD"), "HK$");
+assert.equal(symbol("EUR"), "€");
+assert.equal(symbol("THB"), "฿");
+for (const c of CURRENCIES) assert(symbol(c.code).length <= 3, c.code);
+assert.equal(hue("USD"), hue("USD"));
+assert(hue("USD") >= 0 && hue("USD") < 360);
+assert.equal(plain(14.285714285), "14.285714");
+assert.equal(plain(100), "100");
+assert.equal(plain(null), "");
 console.log("currency logic ok");

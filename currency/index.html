@@ -8,25 +8,26 @@
   </head>
   <body>
     <main>
-      <section class="base">
-        <label for="amount"><span id="base-name"></span><b id="base-code"></b></label>
-        <input id="amount" inputmode="decimal" autocomplete="off" maxlength="20" aria-label="金额" />
-      </section>
-      <p id="hint" class="hint" role="status"></p>
-      <ul id="list" aria-label="换算结果"></ul>
-      <div class="bar">
-        <button id="add" type="button">添加币种</button>
-        <span id="time"></span>
-        <button id="refresh" type="button">刷新</button>
+      <div class="toolbar">
+        <span id="time" class="meta"></span>
+        <button id="refresh" class="icon" type="button" aria-label="刷新汇率" title="刷新汇率">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.9-3.9M4 4v4h4M4 13a8 8 0 0 0 14.9 3.9M20 20v-4h-4" /></svg>
+        </button>
+        <span id="hint" class="hint" role="status"></span>
+        <button id="add" class="primary" type="button">＋ 添加币种</button>
       </div>
-      <section id="picker" hidden>
-        <div class="bar">
-          <input id="query" type="search" placeholder="搜索代码、名称或国家" aria-label="搜索币种" autocomplete="off" />
+      <div id="cards" class="cards"></div>
+    </main>
+    <div id="picker" class="overlay" hidden>
+      <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="picker-title">
+        <header>
+          <h2 id="picker-title">添加币种</h2>
           <button id="close" type="button">完成</button>
-        </div>
+        </header>
+        <input id="query" type="search" placeholder="搜索代码、名称或国家" aria-label="搜索币种" autocomplete="off" />
         <ul id="results" aria-label="可添加的币种"></ul>
       </section>
-    </main>
+    </div>
     <script src="currencies.js"></script>
     <script src="logic.js"></script>
     <script src="main.js"></script>

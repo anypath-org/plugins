@@ -3,9 +3,10 @@
   "view": "web",
   "id": "org.anypath.business.currency",
   "name": "汇率计算器",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "engines": { "anypath": ">=1.0.10" },
   "description": "选择币种并输入金额，同时换算成多种货币。汇率每日更新，断网时使用上次的汇率。",
   "icon": "chart",
+  "changelog": "卡片式界面：在任一币种输入金额即以它为基准，跟随客户端配色",
   "permissions": ["storage"]
 }
