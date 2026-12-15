@@ -5,6 +5,36 @@ const names = new Map(CURRENCIES.map((c) => [c.code, c]));
 let state = restore("", [...names.keys()]);
 let busy = false;
 let cards = new Map();
+// 切换基准时保留换算出的精确值，来回切换不会累积舍入误差；用户一输入就以输入为准。
+let exact = null;
+const amountValue = () => exact ?? parseAmount(state.amount);
+const ICON = {
+  copy: '<path d="M9 9h10v11H9zM5 15V4h10" />',
+  done: '<path d="M5 12.5l4.5 4.5L19 7" />',
+  grip: '<path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" />',
+};
+function icon(name) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  svg.innerHTML = ICON[name];
+  return svg;
+}
+// 框架内由点击触发，浏览器允许写剪贴板，无需宿主确认。
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const area = el("textarea", { value: text, readOnly: true });
+    area.style.cssText = "position:fixed;opacity:0;top:0;left:0";
+    document.body.append(area);
+    area.select();
+    const ok = document.execCommand("copy");
+    area.remove();
+    return ok;
+  }
+}
 
 function el(tag, props, ...children) {
   const node = Object.assign(document.createElement(tag), props);
@@ -38,7 +68,8 @@ function build() {
     // 在哪张卡片输入，哪张就是基准。
     input.onfocus = () => {
       if (state.base !== code) {
-        const value = convert(parseAmount(state.amount) ?? NaN, state.base, code, rates());
+        const value = convert(amountValue() ?? NaN, state.base, code, rates());
+        exact = value;
         state.base = code;
         state.amount = plain(value);
         input.value = state.amount;
@@ -47,6 +78,7 @@ function build() {
       input.select();
     };
     input.oninput = () => {
+      exact = null;
       state.base = code;
       state.amount = input.value;
       commit(true);
@@ -59,11 +91,45 @@ function build() {
       state.list = state.list.filter((v) => v !== code);
       if (state.base === code) {
         const next = state.list[0];
-        state.amount = plain(convert(parseAmount(state.amount) ?? NaN, code, next, rates()));
+        exact = convert(amountValue() ?? NaN, code, next, rates());
+        state.amount = plain(exact);
         state.base = next;
       }
       build();
       commit();
+    };
+    const copy = el("button", { type: "button", className: "copy" }, icon("copy"));
+    copy.setAttribute("aria-label", `复制${c.name}金额`);
+    copy.title = "复制金额";
+    // 先停止冒泡：复制在微任务里换图标，等冒泡到卡片时目标已脱离文档。
+    copy.onclick = async (e) => {
+      e.stopPropagation();
+      const value = code === state.base ? amountValue() : convert(amountValue() ?? NaN, state.base, code, rates());
+      const text = plain(value);
+      if (!text) return;
+      if (await copyText(text)) {
+        copy.replaceChildren(icon("done"));
+        copy.classList.add("done");
+        copy.setAttribute("aria-label", "已复制");
+        setTimeout(() => {
+          copy.replaceChildren(icon("copy"));
+          copy.classList.remove("done");
+          copy.setAttribute("aria-label", `复制${c.name}金额`);
+        }, 1200);
+      } else $("hint").textContent = "无法复制，请选中数字后手动复制";
+    };
+    const grip = el("button", { type: "button", className: "grip" }, icon("grip"));
+    grip.setAttribute("aria-label", "拖动排序 " + c.name);
+    grip.title = "拖动排序，或按方向键移动";
+    grip.onkeydown = (e) => {
+      const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
+      if (!step) return;
+      e.preventDefault();
+      const from = state.list.indexOf(code);
+      const next = move(state.list, from, from + step);
+      if (next === state.list) return;
+      reorder(next);
+      cards.get(code).grip.focus();
     };
     const rate = el("span", { className: "rate" });
     const card = el(
@@ -72,20 +138,107 @@ function build() {
       badge(code),
       el("div", { className: "who" }, el("b", {}, code), el("span", {}, c.name), el("em", { className: "tag" }, "基准")),
       rate,
-      input,
-      ...(state.list.length > 1 ? [remove] : []),
+      el("div", { className: "amount" }, input, copy),
+      el("div", { className: "tools" }, ...(state.list.length > 1 ? [grip, remove] : [])),
     );
-    card.onclick = (e) => e.target !== input && input.focus();
-    cards.set(code, { card, input, rate });
+    card.dataset.code = code;
+    card.onclick = (e) => {
+      if (dragged) return (dragged = false);
+      if (!e.target.closest("button, input")) input.focus();
+    };
+    card.addEventListener("pointerdown", (e) => press(e, card, e.target.closest(".grip")));
+    cards.set(code, { card, input, rate, grip });
     return card;
   });
   const add = el("button", { type: "button", className: "new" }, el("b", {}, "＋"), "添加币种");
+  add.setAttribute("aria-label", "添加币种");
   add.onclick = openPicker;
   $("cards").replaceChildren(...nodes, add);
   update();
 }
+// 动画移动卡片：记下旧位置，改顺序后从旧位置滑到新位置。
+function animate(change) {
+  const before = new Map([...cards].map(([code, { card }]) => [code, card.getBoundingClientRect()]));
+  change();
+  for (const [code, { card }] of cards) {
+    if (card.classList.contains("dragging")) continue;
+    const a = before.get(code),
+      b = card.getBoundingClientRect();
+    if (a && (a.left !== b.left || a.top !== b.top))
+      card.animate(
+        [{ transform: `translate(${a.left - b.left}px, ${a.top - b.top}px)` }, { transform: "none" }],
+        { duration: 160, easing: "ease-out" },
+      );
+  }
+}
+function reorder(next) {
+  animate(() => {
+    for (const code of next) $("cards").insertBefore(cards.get(code).card, $("cards").lastElementChild);
+  });
+  state.list = next;
+  commit();
+}
+// 拖动排序：鼠标移动几像素即开始，触屏长按开始，握柄上立即开始。
+let drag = null;
+let dragged = false;
+function press(e, card, immediate) {
+  if (e.button !== 0 || (!immediate && e.target.closest("input, button"))) return;
+  const start = { x: e.clientX, y: e.clientY };
+  const touch = e.pointerType !== "mouse";
+  let timer = 0;
+  const begin = () => {
+    drag = { card, id: e.pointerId };
+    card.classList.add("dragging");
+    card.setPointerCapture(e.pointerId);
+    navigator.vibrate?.(10);
+  };
+  const moveTo = (ev) => {
+    if (!drag) {
+      const far = Math.hypot(ev.clientX - start.x, ev.clientY - start.y) > (touch ? 8 : 5);
+      if (!far) return;
+      if (touch && !immediate) return stop();
+      begin();
+    }
+    ev.preventDefault();
+    if (ev.clientY < 40) scrollBy(0, -12);
+    else if (ev.clientY > innerHeight - 40) scrollBy(0, 12);
+    card.style.pointerEvents = "none";
+    const over = document.elementFromPoint(ev.clientX, ev.clientY)?.closest(".card");
+    card.style.pointerEvents = "";
+    // 正在滑动的卡片还停在旧位置附近，跳过以免来回交换。
+    if (!over || over === card || over.getAnimations().length) return;
+    const items = [...$("cards").children];
+    const after = items.indexOf(over) > items.indexOf(card);
+    animate(() => $("cards").insertBefore(card, after ? over.nextSibling : over));
+  };
+  const stop = () => {
+    clearTimeout(timer);
+    removeEventListener("pointermove", moveTo);
+    removeEventListener("pointerup", stop);
+    removeEventListener("pointercancel", stop);
+    card.removeEventListener("touchmove", hold);
+    if (!drag) return;
+    card.classList.remove("dragging");
+    drag = null;
+    dragged = true;
+    setTimeout(() => (dragged = false), 0);
+    const next = [...$("cards").querySelectorAll(".card")].map((c) => c.dataset.code);
+    if (next.join() !== state.list.join()) {
+      state.list = next;
+      commit();
+    }
+  };
+  // 长按开始后阻止页面滚动。
+  const hold = (ev) => drag && ev.preventDefault();
+  card.addEventListener("touchmove", hold, { passive: false });
+  addEventListener("pointermove", moveTo, { passive: false });
+  addEventListener("pointerup", stop);
+  addEventListener("pointercancel", stop);
+  if (immediate) e.preventDefault();
+  if (touch && !immediate) timer = setTimeout(begin, 350);
+}
 function update() {
-  const amount = parseAmount(state.amount);
+  const amount = amountValue();
   for (const [code, { card, input, rate }] of cards) {
     const base = code === state.base;
     card.classList.toggle("base", base);
@@ -191,6 +344,7 @@ anypath.ready.then(async () => {
   paint(anypath.theme);
   anypath.onTheme(paint);
   state = restore(await anypath.storage.get().catch(() => ""), [...names.keys()]);
+  exact = null;
   build();
   if (stale(state.fetched, Date.now())) refresh(false);
 });

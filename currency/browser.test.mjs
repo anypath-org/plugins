@@ -165,6 +165,55 @@ try {
   assert.equal(await field("日元 JPY").count(), 0);
   assert.equal(calls, before);
 
+  // 来回切换基准不累积舍入误差。
+  await field("人民币 CNY").click();
+  await field("美元 USD").click();
+  await field("人民币 CNY").click();
+  assert.equal(await value("人民币 CNY"), "4900");
+  await field("美元 USD").click();
+  assert.equal(await value("美元 USD"), "700");
+
+  // 复制金额：不带千分位，无需宿主确认。
+  await p.context().grantPermissions(["clipboard-read", "clipboard-write"], {
+    origin: "https://tool.local",
+  });
+  await view.getByRole("button", { name: "复制泰铢金额" }).click();
+  assert.equal(await p.evaluate(() => navigator.clipboard.readText()), "24500");
+  await view.getByRole("button", { name: "已复制" }).waitFor();
+  assert.equal(await p.getByRole("dialog").count(), 0);
+  assert(await isBase("美元 USD"), "copying does not switch the base");
+
+  // 拖动排序：按住卡片标题区拖到另一张卡片上；握柄可用方向键移动。
+  const order = () =>
+    view.locator(".card").evaluateAll((cs) => cs.map((c) => c.dataset.code).join());
+  assert.equal(await order(), "CNY,EUR,HKD,THB,USD");
+  // 宽屏三列，所有卡片都在可见区域内。
+  await p.setViewportSize({ width: 1280, height: 800 });
+  await p.waitForTimeout(200);
+  const from = await card("美元 USD").locator(".who").boundingBox();
+  const to = await card("人民币 CNY").boundingBox();
+  await p.mouse.move(from.x + 10, from.y + 5);
+  await p.mouse.down();
+  await p.mouse.move(from.x + 30, from.y + 20, { steps: 3 });
+  await p.mouse.move(to.x + to.width / 3, to.y + to.height / 2, { steps: 8 });
+  await p.mouse.up();
+  assert.equal(await order(), "USD,CNY,EUR,HKD,THB");
+  assert(await isBase("美元 USD"), "a drag is not a click");
+  await card("泰铢 THB").hover();
+  await view.getByRole("button", { name: "拖动排序 泰铢" }).focus();
+  await p.keyboard.press("ArrowLeft");
+  await p.keyboard.press("ArrowLeft");
+  assert.equal(await order(), "USD,CNY,THB,EUR,HKD");
+  await p.waitForFunction(() => {
+    const plugin = JSON.parse(localStorage.getItem("anypath.v1.local"))
+      .plugins[0];
+    return JSON.parse(plugin.data).list.join() === "USD,CNY,THB,EUR,HKD";
+  });
+  await p.reload();
+  await open();
+  await view.getByText("汇率日期 2026-12-14").waitFor();
+  assert.equal(await order(), "USD,CNY,THB,EUR,HKD");
+
   // 断网：用上次的汇率换算并提示。
   online = false;
   await view.getByRole("button", { name: "刷新汇率" }).click();

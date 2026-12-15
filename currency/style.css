@@ -173,7 +173,7 @@ button:disabled {
   align-items: baseline;
   gap: 8px;
   min-width: 0;
-  padding-right: 34px;
+  padding-right: 64px;
 }
 .who b {
   font-size: 15px;
@@ -209,11 +209,17 @@ button:disabled {
   text-overflow: ellipsis;
   font-variant-numeric: tabular-nums;
 }
-.card input {
+.amount {
   grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+.card input {
+  flex: 1;
   width: 100%;
   min-width: 0;
-  margin-top: 8px;
   padding: 0;
   border: 0;
   outline: 0;
@@ -229,10 +235,55 @@ button:disabled {
   color: var(--muted);
   opacity: 0.6;
 }
-.remove {
+.copy {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  background: transparent;
+  color: var(--muted);
+}
+.copy:hover {
+  background: var(--soft);
+  color: var(--accent);
+}
+.copy.done {
+  color: var(--accent);
+}
+.copy svg,
+.grip svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.grip svg {
+  stroke-width: 3;
+}
+.tools {
   position: absolute;
   top: 10px;
   right: 10px;
+  display: flex;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.card:hover .tools,
+.card:focus-within .tools {
+  opacity: 1;
+}
+@media (hover: none) {
+  .tools {
+    opacity: 0.7;
+  }
+}
+.tools button {
   display: grid;
   place-items: center;
   width: 28px;
@@ -241,17 +292,21 @@ button:disabled {
   color: var(--muted);
   font-size: 17px;
   line-height: 1;
-  opacity: 0;
-  transition: opacity 0.15s;
 }
-.card:hover .remove,
-.card:focus-within .remove {
-  opacity: 1;
+.grip {
+  cursor: grab;
+  touch-action: none;
 }
-@media (hover: none) {
-  .remove {
-    opacity: 0.7;
-  }
+.card.dragging {
+  z-index: 1;
+  cursor: grabbing;
+  opacity: 0.85;
+  box-shadow: 0 12px 28px rgb(0 0 0 / 0.22);
+  transform: scale(1.02);
+  user-select: none;
+}
+.card.dragging * {
+  cursor: grabbing;
 }
 .new {
   display: grid;

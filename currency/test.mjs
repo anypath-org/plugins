@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const { CURRENCIES } = require("./currencies.js");
-const { convert, parseAmount, format, search, normalize, restore, stale, symbol, hue, plain } =
+const { convert, parseAmount, format, search, normalize, restore, stale, symbol, hue, plain, move } =
   require("./logic.js");
 
 const rates = { USD: 1, CNY: 7, JPY: 150, EUR: 0.9 };
@@ -72,7 +72,13 @@ assert.equal(symbol("THB"), "฿");
 for (const c of CURRENCIES) assert(symbol(c.code).length <= 3, c.code);
 assert.equal(hue("USD"), hue("USD"));
 assert(hue("USD") >= 0 && hue("USD") < 360);
-assert.equal(plain(14.285714285), "14.285714");
+assert.equal(plain(14.285714285), "14.29");
+assert.equal(plain(100.0000004), "100");
+assert.equal(plain(0.0123456), "0.0123");
+assert.equal(plain(2419.2), "2419.2");
+assert.deepEqual(move(["A", "B", "C"], 0, 2), ["B", "C", "A"]);
+assert.deepEqual(move(["A", "B", "C"], 2, 0), ["C", "A", "B"]);
+assert.deepEqual(move(["A", "B"], 0, 5), ["A", "B"]);
 assert.equal(plain(100), "100");
 assert.equal(plain(null), "");
 console.log("currency logic ok");

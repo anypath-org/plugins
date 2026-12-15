@@ -20,11 +20,9 @@ function parseAmount(text) {
 }
 function format(value) {
   if (value === null) return "—";
-  const abs = Math.abs(value);
-  const digits = abs >= 1 || abs === 0 ? 2 : abs >= 0.01 ? 4 : 6;
   return value.toLocaleString("zh-CN", {
     minimumFractionDigits: 2,
-    maximumFractionDigits: digits,
+    maximumFractionDigits: digits(value),
   });
 }
 // 按代码、中文名或国家搜索，代码前缀匹配优先。
@@ -107,9 +105,23 @@ function hue(code) {
   for (const c of code) h = (h * 31 + c.charCodeAt(0)) % 360;
   return h;
 }
-// 金额输入框里显示的数字：去掉千分位，便于直接修改。
-const plain = (value) =>
-  value === null ? "" : String(Math.round(value * 1e6) / 1e6);
+// 小数位与 format 一致：大于等于 1 保留两位，更小的数多留几位。
+const digits = (value) => {
+  const abs = Math.abs(value);
+  return abs >= 1 || abs === 0 ? 2 : abs >= 0.01 ? 4 : 6;
+};
+// 输入框和复制用的数字：不带千分位，去掉多余的 0。
+function plain(value) {
+  if (value === null || !Number.isFinite(value)) return "";
+  return String(Number(value.toFixed(digits(value))));
+}
+// 按新顺序移动一项，越界时不动。
+function move(list, from, to) {
+  if (from < 0 || from >= list.length || to < 0 || to >= list.length) return list;
+  const next = list.slice();
+  next.splice(to, 0, next.splice(from, 1)[0]);
+  return next;
+}
 
 if (typeof module !== "undefined")
-  module.exports = { convert, parseAmount, format, search, normalize, restore, stale, symbol, hue, plain, DEFAULTS };
+  module.exports = { convert, parseAmount, format, search, normalize, restore, stale, symbol, hue, plain, move, DEFAULTS };
