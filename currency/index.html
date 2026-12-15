@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>汇率计算器</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main>
+      <section class="base">
+        <label for="amount"><span id="base-name"></span><b id="base-code"></b></label>
+        <input id="amount" inputmode="decimal" autocomplete="off" maxlength="20" aria-label="金额" />
+      </section>
+      <p id="hint" class="hint" role="status"></p>
+      <ul id="list" aria-label="换算结果"></ul>
+      <div class="bar">
+        <button id="add" type="button">添加币种</button>
+        <span id="time"></span>
+        <button id="refresh" type="button">刷新</button>
+      </div>
+      <section id="picker" hidden>
+        <div class="bar">
+          <input id="query" type="search" placeholder="搜索代码、名称或国家" aria-label="搜索币种" autocomplete="off" />
+          <button id="close" type="button">完成</button>
+        </div>
+        <ul id="results" aria-label="可添加的币种"></ul>
+      </section>
+    </main>
+    <script src="currencies.js"></script>
+    <script src="logic.js"></script>
+    <script src="main.js"></script>
+  </body>
+</html>

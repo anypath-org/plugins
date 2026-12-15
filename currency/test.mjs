@@ -1,0 +1,66 @@
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+const require = createRequire(import.meta.url);
+const { CURRENCIES } = require("./currencies.js");
+const { convert, parseAmount, format, search, normalize, restore, stale } =
+  require("./logic.js");
+
+const rates = { USD: 1, CNY: 7, JPY: 150, EUR: 0.9 };
+assert.equal(convert(100, "CNY", "USD", rates), 100 / 7);
+assert.equal(convert(100, "USD", "JPY", rates), 15000);
+assert.equal(convert(100, "CNY", "CNY", rates), 100);
+assert.equal(convert(100, "CNY", "XXX", rates), null);
+assert.equal(convert(NaN, "CNY", "USD", rates), null);
+
+assert.equal(parseAmount("1,234.5"), 1234.5);
+assert.equal(parseAmount("１００"), 100);
+assert.equal(parseAmount(".5"), 0.5);
+assert.equal(parseAmount(""), null);
+assert.equal(parseAmount("."), null);
+assert.equal(parseAmount("1e3"), null);
+assert.equal(parseAmount("-5"), null);
+
+assert.equal(format(1234.567), "1,234.57");
+assert.equal(format(100), "100.00");
+assert.equal(format(0.01234567), "0.0123");
+assert.equal(format(0.9), "0.90");
+assert.equal(format(0.000123456), "0.000123");
+assert.equal(format(null), "—");
+
+const codes = (list) => list.map((c) => c.code);
+assert.deepEqual(codes(search("泰", CURRENCIES, [])), ["THB"]);
+assert.equal(codes(search("usd", CURRENCIES, []))[0], "USD");
+assert.deepEqual(codes(search("日本", CURRENCIES, [])), ["JPY"]);
+assert(!codes(search("", CURRENCIES, ["CNY"])).includes("CNY"));
+assert.deepEqual(search("不存在", CURRENCIES, []), []);
+// 代码唯一，且都是三个大写字母。
+assert.equal(new Set(codes(CURRENCIES)).size, CURRENCIES.length);
+assert(CURRENCIES.every((c) => /^[A-Z]{3}$/.test(c.code) && c.name && c.places));
+
+assert.deepEqual(normalize({ date: "2026-12-14T00:00", rates: { usd: 1, CNY: 7, BAD: -1, x: 2 } }), {
+  date: "2026-12-14",
+  rates: { USD: 1, CNY: 7 },
+});
+assert.equal(normalize({ rates: { USD: 1 } }), null);
+assert.equal(normalize("<html>"), null);
+
+const known = codes(CURRENCIES);
+const fresh = restore("", known);
+assert.deepEqual(fresh.list, ["CNY", "USD", "EUR", "JPY", "HKD"]);
+assert.equal(fresh.base, "CNY");
+assert.equal(fresh.amount, "100");
+assert.equal(fresh.quote, null);
+const kept = restore(
+  JSON.stringify({ list: ["USD", "THB", "THB", "???"], base: "THB", amount: "5", quote: { date: "2026-12-14", rates }, fetched: 5 }),
+  known,
+);
+assert.deepEqual(kept.list, ["USD", "THB"]);
+assert.equal(kept.base, "THB");
+assert.equal(kept.fetched, 5);
+assert.equal(restore("{broken", known).base, "CNY");
+assert.equal(restore(JSON.stringify({ list: ["USD"], base: "CNY" }), known).base, "USD");
+
+assert.equal(stale(0, 1e12), true);
+assert.equal(stale(1e12 - 1000, 1e12), false);
+assert.equal(stale(1e12 - 7 * 3600 * 1000, 1e12), true);
+console.log("currency logic ok");
