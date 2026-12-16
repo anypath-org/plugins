@@ -3,7 +3,7 @@
   "view": "web",
   "id": "org.anypath.business.files",
   "name": "文件管理",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "engines": { "anypath": ">=1.0.10" },
   "description": "浏览账号内设备共享的文件夹，预览和下载文件；电脑和浏览器还能上传、新建文件夹、改名和删除。",
   "icon": "folder",

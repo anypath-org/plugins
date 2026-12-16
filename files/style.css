@@ -134,7 +134,7 @@ input:focus-visible {
 }
 
 /* ---- 布局 ---- */
-.app {
+.layout {
   height: 100%;
   display: grid;
   grid-template-columns: minmax(200px, 250px) 1fr;
@@ -682,7 +682,7 @@ progress::-moz-progress-bar {
 
 /* ---- 窄屏：逐级进入 ---- */
 @media (max-width: 719px) {
-  .app {
+  .layout {
     display: block;
     padding: 0;
   }
@@ -692,8 +692,8 @@ progress::-moz-progress-bar {
     border: 0;
     border-radius: 0;
   }
-  .app[data-view="devices"] main,
-  .app[data-view="files"] aside {
+  .layout[data-view="devices"] main,
+  .layout[data-view="files"] aside {
     display: none;
   }
   aside {

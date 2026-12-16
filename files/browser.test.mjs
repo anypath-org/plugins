@@ -36,6 +36,7 @@ const data = join(work, "data"),
 for (const d of [data, videos, docs]) mkdirSync(d);
 writeFileSync(join(videos, "说明.txt"), "你好，文件管理");
 writeFileSync(join(videos, "trip.mp4"), randomBytes(4096));
+writeFileSync(join(videos, "setup.exe"), randomBytes(64));
 const token = randomBytes(16).toString("hex");
 const env = { ...process.env, ANYPATH_DATA: data, ANYPATH_TOKEN: token, ANYPATH_LISTEN: "127.0.0.1:0" };
 execFileSync(program, ["share", "add", "视频", videos], { env });
@@ -134,6 +135,18 @@ try {
   });
   assert.ok(shown, "传输面板不在可见范围内");
   await p.setViewportSize(size);
+
+  // Every type icon sits inside its tile.
+  const stray = await v.locator("#entries .kind").evaluateAll((tiles) =>
+    tiles
+      .filter((t) => {
+        const box = t.getBoundingClientRect(),
+          mark = t.querySelector("svg").getBoundingClientRect();
+        return box.width !== 32 || mark.left < box.left || mark.right > box.right || mark.top < box.top || mark.bottom > box.bottom;
+      })
+      .map((t) => t.className),
+  );
+  assert.deepEqual(stray, [], "类型图标位置不对");
 
   // 筛选: by name, cleared when the folder changes.
   await v.getByLabel("筛选当前文件夹").fill("TRIP");
