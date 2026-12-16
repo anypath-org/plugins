@@ -1,0 +1,202 @@
+:root {
+  font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: var(--anypath-text, #1f2328);
+  --line: var(--anypath-line, #e3e3e3);
+  --muted: var(--anypath-muted, #6b7280);
+  --paper: var(--anypath-paper, #fff);
+  --accent: var(--anypath-accent, #2563eb);
+}
+[hidden] {
+  display: none !important;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+.layout {
+  display: grid;
+  grid-template-columns: minmax(180px, 240px) 1fr;
+  gap: 16px;
+  padding: 12px;
+}
+@media (max-width: 640px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+}
+aside,
+main {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px;
+  min-width: 0;
+}
+h2,
+h3 {
+  font-size: 15px;
+  margin: 0 0 8px;
+}
+ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+#devices > li {
+  margin-bottom: 10px;
+}
+.device {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+.device small,
+.hint,
+td.meta {
+  color: var(--muted);
+}
+.offline {
+  color: #b45309;
+}
+#devices button.share {
+  display: block;
+  width: 100%;
+  text-align: left;
+  margin: 4px 0 0 8px;
+}
+button,
+.button {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+button[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+nav button {
+  border: 0;
+  padding: 2px 4px;
+}
+nav span {
+  color: var(--muted);
+}
+.badge {
+  font-size: 12px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+.badge.server {
+  color: #b45309;
+  border-color: #f59e0b;
+}
+.tools {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+th button {
+  border: 0;
+  padding: 0;
+  font-weight: 600;
+}
+th,
+td {
+  text-align: left;
+  padding: 6px 4px;
+  border-bottom: 1px solid var(--line);
+}
+td.name button {
+  border: 0;
+  padding: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+td.actions {
+  white-space: nowrap;
+  text-align: right;
+}
+td.actions button {
+  margin-left: 4px;
+}
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+main.drop {
+  outline: 2px dashed var(--accent);
+}
+#queue {
+  margin-top: 12px;
+}
+#jobs li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 4px 0;
+}
+#jobs progress {
+  flex: 1 1 120px;
+}
+.overlay {
+  position: fixed;
+  inset: 0;
+  background: rgb(0 0 0 / 0.35);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 40px 12px;
+}
+.overlay[hidden] {
+  display: none;
+}
+.overlay section {
+  background: var(--anypath-bg, #fff);
+  border-radius: 10px;
+  padding: 16px;
+  max-width: min(720px, 100%);
+  max-height: 100%;
+  overflow: auto;
+}
+.actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+#dialog-input {
+  width: 100%;
+  font: inherit;
+  padding: 6px;
+  margin-bottom: 12px;
+}
+#preview-body img {
+  max-width: 100%;
+}
+#preview-body pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
