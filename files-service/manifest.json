@@ -3,7 +3,7 @@
   "view": "native",
   "id": "org.anypath.business.fileservice",
   "name": "文件服务",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "engines": { "anypath": ">=1.0.10" },
   "description": "把本机文件夹以只读或读写方式提供给同账号的其他设备。远程删除和覆盖的文件先进本机回收站，保留 30 天。",
   "icon": "folder",

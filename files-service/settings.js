@@ -106,16 +106,26 @@ $("pick").onclick = async () => {
     say(e.message);
   }
 };
-$("add").onsubmit = (e) => {
-  e.preventDefault();
-  const next = [
-    ...shares,
-    { name: $("name").value.trim(), path: $("path").value.trim(), mode: $("mode").value },
-  ];
+// The host frame is sandboxed without allow-forms: Chromium (WebView2 on
+// Windows) never submits the form there, so adding must not wait for submit.
+function add() {
+  const name = $("name").value.trim(),
+    path = $("path").value.trim();
+  if (!path) return say("请先选择或填写文件夹");
+  if (!name) return say("请填写共享名称");
+  const next = [...shares, { name, path, mode: $("mode").value }];
   save(next, "已共享").then(() => {
     if (shares.length === next.length) $("add").reset();
   });
-};
+}
+$("save").onclick = add;
+$("add").onsubmit = (e) => e.preventDefault();
+for (const id of ["path", "name"])
+  $(id).onkeydown = (e) => {
+    if (e.key !== "Enter" || e.isComposing) return;
+    e.preventDefault();
+    add();
+  };
 
 anypath.ready.then(async () => {
   try {
