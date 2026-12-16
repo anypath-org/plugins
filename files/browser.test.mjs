@@ -61,6 +61,8 @@ const cors = {
   "access-control-expose-headers": "X-AnyPath-Route, Content-Type, Content-Range",
 };
 
+// SHOTS=<目录> 时在几个关键画面截图，供人工查看界面。
+const shot = (page, name) => (process.env.SHOTS ? page.screenshot({ path: join(process.env.SHOTS, name + ".png") }) : null);
 const browser = await chromium.launch({ executablePath: process.env.CHROME });
 try {
   // ---- Browser: everything goes through the space server ----
@@ -120,20 +122,42 @@ try {
   const bytes = await p.evaluate(async (u) => [...new Uint8Array(await (await fetch(u)).arrayBuffer())], d.url());
   assert.deepEqual(Buffer.from(bytes), readFileSync(join(videos, "trip.mp4")));
   await d.cancel().catch(() => {});
-  await v.getByText("已保存 trip.mp4").waitFor();
-  // The transfer list stays in view however long the file list is.
+  // A toast says what happened, and the transfer panel keeps the task.
+  await v.locator("#toasts").getByText("已交给浏览器下载：trip.mp4").waitFor();
+  await v.locator("#jobs").getByText("trip.mp4").waitFor();
+  // 长列表中下载: the panel is in view without scrolling, however short the window.
   const size = p.viewportSize();
-  await p.setViewportSize({ width: size.width, height: 260 });
-  const shown = await v.locator("#queue").evaluate((q) => {
-    document.getElementById("table").style.marginBottom = "2000px";
-    scrollTo(0, 0);
-    const r = q.getBoundingClientRect();
-    const ok = r.top >= 0 && r.bottom <= innerHeight + 1 && document.documentElement.scrollHeight > innerHeight;
-    document.getElementById("table").style.marginBottom = "";
-    return ok;
+  await p.setViewportSize({ width: size.width, height: 300 });
+  const shown = await v.locator("#tray").evaluate((t) => {
+    const r = t.getBoundingClientRect();
+    return r.width > 0 && r.top >= 0 && r.bottom <= innerHeight + 1;
   });
-  assert.ok(shown, "传输列表不在可见范围内");
+  assert.ok(shown, "传输面板不在可见范围内");
   await p.setViewportSize(size);
+
+  // 筛选: by name, cleared when the folder changes.
+  await v.getByLabel("筛选当前文件夹").fill("TRIP");
+  await button("trip.mp4").waitFor();
+  assert.equal(await button("说明.txt").count(), 0);
+  await v.getByLabel("筛选当前文件夹").fill("没有这个");
+  await v.getByText("没有匹配的文件").waitFor();
+  await v.getByLabel("筛选当前文件夹").fill("");
+  await button("说明.txt").waitFor();
+
+  // 对方新增文件: it shows after a quiet refresh, without leaving the folder,
+  // and an unchanged folder is not redrawn.
+  const first = await v.locator("#entries li").first().elementHandle();
+  await v.locator("body").evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await p.waitForTimeout(600);
+  assert.ok(await first.evaluate((n) => n.isConnected), "内容没变时不应重绘");
+  writeFileSync(join(videos, "新来的.txt"), "刚放进来");
+  await v.locator("body").evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await button("新来的.txt").waitFor();
+  // The refresh button does the same on demand.
+  writeFileSync(join(videos, "又一个.txt"), "x");
+  await button("刷新").click();
+  await button("又一个.txt").waitFor();
+  await shot(p, "desktop-readonly");
 
   // Read-write share through the server: marked as relayed.
   await button("文档 · 读写").click();
@@ -162,7 +186,7 @@ try {
   await button("新建文件夹").click();
   await v.getByLabel("名称").fill("照片");
   await button("新建").click();
-  await button("📁 照片").waitFor();
+  await button("照片").waitFor();
   await button("改名 大文件 (1).bin").click();
   await v.getByLabel("名称").fill("副本.bin");
   await button("确定").click();
@@ -170,19 +194,25 @@ try {
   await button("删除 副本.bin").click();
   await v.getByText(/从回收站找回/).waitFor();
   await button("删除").click();
-  await v.getByText("已移入「NAS」的回收站").waitFor();
+  await v.locator("#toasts").getByText("已移入「NAS」的回收站").waitFor();
+  await shot(p, "desktop-readwrite");
   assert.deepEqual(readdirSync(docs).filter((n) => !n.startsWith(".")).sort(), ["大文件.bin", "照片"]);
   // Invalid names never reach the service.
   await button("新建文件夹").click();
   await v.getByLabel("名称").fill("CON");
   await button("新建").click();
-  await v.getByText("文件夹名称无效").waitFor();
+  await v.locator("#toasts").getByText("文件夹名称无效").waitFor();
 
   // 设备离线: no stale listing.
   offline = true;
-  await button("📁 照片").click();
+  await button("照片").click();
   await v.getByText("设备离线").waitFor();
-  assert.equal(await v.locator("#table").isVisible(), false);
+  assert.equal(await v.locator("#entries li").count(), 0);
+  // Back online: a refresh brings the device and the folder back.
+  offline = false;
+  await button("刷新").click();
+  await v.getByText("文件夹为空").waitFor();
+  await button("文档 · 读写").waitFor();
   offline = false;
   await p.close();
 
@@ -216,6 +246,7 @@ try {
         metadata: { currentWindow: { label: "main" } },
         invoke: async (cmd, args) => {
           if (window !== top) throw Error("refused");
+          if (cmd === "service_save") return args.name;
           if (cmd === "node_join" || cmd === "node_status")
             return { status: { id: "b".repeat(32), proxy: "http://127.0.0.1:9", token: "proxy", mesh: "online" } };
           return null;
@@ -245,12 +276,36 @@ try {
   await a.getByRole("button", { name: "打开导航" }).click().catch(() => {});
   await a.getByRole("button", { name: "文件管理", exact: true }).first().click();
   const av = a.frameLocator("iframe.web-view");
-  // Android 打开读写共享
-  await av.getByRole("button", { name: "文档 · 读写", exact: true }).click();
-  await av.getByRole("button", { name: "大文件.bin", exact: true }).waitFor();
+  // 手机进入共享: devices and shares first, then only the file list.
+  const ab = (name) => av.getByRole("button", { name, exact: true });
+  await ab("文档 · 读写").waitFor();
+  await shot(a, "phone-devices");
+  await ab("文档 · 读写").click();
+  await ab("大文件.bin").waitFor();
+  assert.equal(await av.locator("aside").isVisible(), false);
+  assert.equal(
+    await av.locator("html").evaluate((h) => h.scrollWidth <= h.clientWidth),
+    true,
+    "窄屏不应出现横向滚动",
+  );
+  // Android 打开读写共享: browse, preview and download only.
   assert.equal(await av.locator("#tools").isVisible(), false);
   assert.equal(await av.getByRole("button", { name: /^(改名|删除) / }).count(), 0);
-  assert.equal(await av.getByRole("button", { name: "下载 大文件.bin", exact: true }).count(), 1);
+  await ab("更多 大文件.bin").click();
+  await shot(a, "phone-menu");
+  assert.equal(await av.locator("#sheet").getByRole("button", { name: /改名|删除/ }).count(), 0);
+  await av.locator("#sheet").getByRole("button", { name: "下载", exact: true }).click();
+  await av.locator("#toasts").getByText("已保存到手机的「下载」文件夹：大文件.bin").waitFor();
+  assert.equal(await av.locator("#tray").isVisible(), true);
+  await shot(a, "phone-downloaded");
+  // 手机返回: a subfolder goes up one level, the share root goes to the devices.
+  await ab("照片").click();
+  await av.getByText("文件夹为空").waitFor();
+  await ab("返回").click();
+  await ab("大文件.bin").waitFor();
+  await ab("返回").click();
+  await ab("文档 · 读写").waitFor();
+  assert.equal(await av.locator("main").isVisible(), false);
   await a.close();
   console.log("files plugin ok");
 } finally {

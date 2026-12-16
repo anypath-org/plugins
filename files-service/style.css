@@ -34,13 +34,19 @@ li {
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
-  padding: 8px 0;
-  border-top: 1px solid var(--anypath-line, #eee);
+  padding: 10px 12px;
+  margin-top: 8px;
+  border: 1px solid var(--anypath-line, #e3e8ee);
+  border-radius: 10px;
+  background: var(--anypath-bg, #f7f9fb);
 }
 li b {
-  min-width: 6em;
+  flex: 0 1 auto;
+  min-width: 5em;
+  overflow-wrap: anywhere;
 }
-li span {
+li span,
+li small {
   flex: 1 1 200px;
   overflow-wrap: anywhere;
   color: var(--anypath-muted, #666);
@@ -54,8 +60,8 @@ input,
 select,
 button {
   font: inherit;
-  padding: 6px 10px;
-  border-radius: 6px;
+  padding: 7px 12px;
+  border-radius: 8px;
   border: 1px solid var(--anypath-line, #ccc);
   background: var(--anypath-bg, #fff);
   color: inherit;
@@ -71,6 +77,21 @@ button {
   color: var(--anypath-on-accent, #fff);
   border: 0;
 }
+/* 操作结果浮在窗口底部，页面再长也看得到。 */
 #status {
-  min-height: 1.5em;
+  position: fixed;
+  left: 50%;
+  bottom: 20px;
+  transform: translateX(-50%);
+  max-width: calc(100% - 24px);
+  margin: 0;
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: #18212b;
+  color: #fff;
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.28);
+  overflow-wrap: anywhere;
+}
+#status:empty {
+  display: none;
 }

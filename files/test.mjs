@@ -37,6 +37,35 @@ assert.equal(L.kind("a.md"), "text");
 assert.equal(L.kind("a.mp4"), null);
 assert.equal(L.routeText("server"), "经服务器转发");
 
+// Short times relative to now; the full time stays available as a title.
+const at = (y, m, d, h, min) => new Date(y, m - 1, d, h, min).getTime();
+const now = at(2026, 12, 16, 22, 0);
+assert.equal(L.shortTime(at(2026, 12, 16, 9, 5), now), "今天 09:05");
+assert.equal(L.shortTime(at(2026, 12, 15, 18, 22), now), "昨天 18:22");
+assert.equal(L.shortTime(at(2026, 12, 13, 16, 58), now), "12-13 16:58");
+assert.equal(L.shortTime(at(2025, 4, 9, 23, 16), now), "2025-04-09");
+assert.equal(L.shortTime(0, now), "");
+// Filter by name, ignoring case and surrounding spaces.
+const names = [{ name: "Report.PDF" }, { name: "照片", dir: true }, { name: "notes.txt" }];
+assert.deepEqual(L.filterEntries(names, " report ").map((e) => e.name), ["Report.PDF"]);
+assert.deepEqual(L.filterEntries(names, "照").map((e) => e.name), ["照片"]);
+assert.equal(L.filterEntries(names, "").length, 3);
+// A quiet refresh redraws only when something a row shows has changed.
+assert.equal(L.sameEntries([{ name: "a", size: 1, modified: 5 }], [{ name: "a", size: 1, modified: 5 }]), true);
+assert.equal(L.sameEntries([{ name: "a", size: 1, modified: 5 }], [{ name: "a", size: 2, modified: 5 }]), false);
+assert.equal(L.sameEntries([{ name: "a" }], [{ name: "a" }, { name: "b" }]), false);
+assert.equal(L.sameEntries([{ name: "a" }, { name: "b" }], [{ name: "b" }, { name: "a" }]), true);
+assert.equal(L.iconOf({ name: "x", dir: true }), "dir");
+assert.equal(L.iconOf({ name: "a.PNG" }), "image");
+assert.equal(L.iconOf({ name: "a.mp4" }), "video");
+assert.equal(L.iconOf({ name: "a.zip" }), "archive");
+assert.equal(L.iconOf({ name: "setup.exe" }), "app");
+assert.equal(L.iconOf({ name: "a.md" }), "text");
+assert.equal(L.iconOf({ name: "unknown" }), "file");
+// Up one folder; the share root has no parent.
+assert.equal(L.parentPath("a/b/c"), "a/b");
+assert.equal(L.parentPath("a"), "");
+
 // Upload in parts, resume where the service says, retry failures.
 const enc = (v) => new TextEncoder().encode(JSON.stringify(v)).buffer;
 function fakeService({ exists = false, breakAt = -1 } = {}) {

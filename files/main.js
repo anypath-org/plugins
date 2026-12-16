@@ -1,20 +1,24 @@
 // 文件管理：经宿主访问账号内设备的 files 服务。插件拿不到代理令牌和会话，
 // 宿主替它选路（直连、组网中继或经服务器转发）。
 const $ = (id) => document.getElementById(id);
+const REFRESH_MS = 30000;
 const state = {
   platform: "web",
   devices: [],
+  drawn: "", // 上次画出的设备与共享
   device: null, // 当前设备
   share: null, // {name, mode}
   path: "",
   entries: [],
+  status: "idle", // idle | loading | ready | offline | error
+  error: "",
+  filter: "",
+  view: "devices", // 窄屏：devices | files
   sort: { key: "name", desc: false },
   seq: 0, // 丢弃过期的目录结果
 };
 const readonly = () => state.platform === "android" || !state.share || state.share.mode !== "rw";
-const say = (text) => ($("message").textContent = text || "");
 const decodeJSON = (r) => JSON.parse(new TextDecoder().decode(r.body));
-const call = (path, init) => anypath.call(state.device.id, "files", path, init);
 function errorOf(r) {
   try {
     return decodeJSON(r).error || "操作失败（" + r.status + "）";
@@ -29,11 +33,40 @@ function el(tag, props = {}, ...children) {
     else if (k in node && k !== "ariaLabel") node[k] = v;
     else node.setAttribute(k === "ariaLabel" ? "aria-label" : k, v);
   }
-  node.append(...children);
+  node.append(...children.filter(Boolean));
   return node;
 }
+const SVG = "http://www.w3.org/2000/svg";
+function icon(name) {
+  const svg = document.createElementNS(SVG, "svg");
+  svg.setAttribute("aria-hidden", "true");
+  const use = document.createElementNS(SVG, "use");
+  use.setAttribute("href", "#i-" + name);
+  svg.append(use);
+  return svg;
+}
+const iconButton = (name, label, click, className = "icon") =>
+  el("button", { type: "button", className, ariaLabel: label, title: label, on: { click } }, icon(name));
+for (const [id, name] of [["back", "back"], ["refresh", "refresh"], ["sort", "sort"], ["tray-chevron", "chevron"]])
+  $(id).append(icon(name));
 
-// ---- 对话框 ----
+// ---- 提示 ----
+function toast(text, kind = "ok") {
+  const box = $("toasts");
+  const node = el(
+    "div",
+    { className: "toast " + kind },
+    icon(kind === "error" ? "alert" : "check"),
+    el("span", { textContent: text }),
+    iconButton("close", "关闭提示", () => node.remove()),
+  );
+  node.setAttribute("role", kind === "error" ? "alert" : "status");
+  box.append(node);
+  while (box.children.length > 3) box.firstChild.remove();
+  setTimeout(() => node.remove(), kind === "error" ? 8000 : 4500);
+}
+
+// ---- 对话框与菜单 ----
 function ask(title, text, buttons, input) {
   return new Promise((resolve) => {
     $("dialog-title").textContent = title;
@@ -41,27 +74,68 @@ function ask(title, text, buttons, input) {
     const field = $("dialog-input");
     field.hidden = input === undefined;
     if (input !== undefined) field.value = input;
-    $("dialog-actions").replaceChildren(
-      ...buttons.map(([label, value]) =>
-        el("button", {
-          type: "button",
-          textContent: label,
-          on: {
-            click: () => {
-              $("dialog").hidden = true;
-              resolve(input === undefined ? value : value && field.value.trim());
-            },
+    const nodes = buttons.map(([label, value, style], i) =>
+      el("button", {
+        type: "button",
+        className: "btn" + (style ? " " + style : i === buttons.length - 1 ? " primary" : ""),
+        textContent: label,
+        on: {
+          click: () => {
+            $("dialog").hidden = true;
+            resolve(input === undefined ? value : value && field.value.trim());
           },
-        }),
-      ),
+        },
+      }),
     );
+    $("dialog-actions").replaceChildren(...nodes);
+    field.onkeydown = (e) => {
+      if (e.key !== "Enter" || e.isComposing) return;
+      e.preventDefault();
+      nodes[nodes.length - 1].click();
+    };
     $("dialog").hidden = false;
-    (input === undefined ? $("dialog-actions").lastChild : field).focus();
+    if (input === undefined) nodes[nodes.length - 1].focus();
+    else {
+      field.focus();
+      const dot = input.lastIndexOf(".");
+      field.setSelectionRange(0, dot > 0 ? dot : input.length);
+    }
   });
 }
 
+// items: [图标, 文字, 动作, {danger, tick}]
+function sheet(title, sub, items) {
+  $("sheet-title").textContent = title;
+  $("sheet-sub").textContent = sub || "";
+  $("sheet-items").replaceChildren(
+    ...items.map(([name, label, run, opt = {}]) =>
+      el(
+        "button",
+        {
+          type: "button",
+          className: "option" + (opt.danger ? " danger" : ""),
+          on: {
+            click: () => {
+              $("sheet").hidden = true;
+              run();
+            },
+          },
+        },
+        icon(name),
+        el("span", { textContent: label }),
+        opt.tick ? el("span", { className: "tick" }, icon("check")) : null,
+      ),
+    ),
+  );
+  $("sheet").hidden = false;
+}
+$("sheet").addEventListener("click", (e) => {
+  if (e.target === $("sheet")) $("sheet").hidden = true;
+});
+const busy = () => !$("dialog").hidden || !$("sheet").hidden || !$("preview").hidden;
+
 // ---- 设备与共享 ----
-async function loadDevices() {
+async function loadDevices(quiet) {
   const info = await anypath.ready;
   state.platform = info.platform || "web";
   const hint = $("no-devices");
@@ -74,56 +148,119 @@ async function loadDevices() {
   try {
     list = await anypath.devices();
   } catch (e) {
+    if (quiet) return;
     hint.textContent = "无法读取设备：" + e.message;
     hint.hidden = false;
     return;
   }
-  state.devices = list.filter((d) => d.services.includes("files"));
-  hint.hidden = state.devices.length > 0;
-  hint.textContent = "还没有设备提供文件服务。在共享文件的电脑或服务器上安装「文件服务」插件。";
-  const ul = $("devices");
-  ul.replaceChildren();
-  for (const d of state.devices) {
-    const li = el(
-      "li",
-      {},
-      el(
-        "div",
-        { className: "device" },
-        el("b", { textContent: d.name + (d.self ? "（本机）" : "") }),
-        el("small", {
-          className: d.online ? "" : "offline",
-          textContent: d.online ? routeText(d.route) || "在线" : "离线",
-        }),
-      ),
-    );
-    ul.append(li);
-    if (d.online) loadShares(d, li);
-  }
-  if (!state.devices.length) show();
+  // 同一台设备沿用原对象，进行中的传输和当前位置仍指向它。
+  const known = new Map(state.devices.map((d) => [d.id, d]));
+  state.devices = list
+    .filter((d) => d.services.includes("files"))
+    .map((d) => {
+      const old = known.get(d.id);
+      return Object.assign(old || {}, d, { shares: d.online ? (old ? old.shares : undefined) : undefined });
+    });
+  if (!quiet) drawDevices();
+  await Promise.all(
+    state.devices
+      .filter((d) => d.online)
+      .map((d) => loadShares(d).then(() => quiet || drawDevices())),
+  );
+  drawDevices();
+  follow();
 }
 
-async function loadShares(device, li) {
+async function loadShares(device) {
   try {
     const r = await anypath.call(device.id, "files", "v1/");
     if (r.status !== 200) throw Error(errorOf(r));
     device.shares = decodeJSON(r);
     device.route = r.headers["x-anypath-route"] || device.route;
-    for (const s of device.shares)
-      li.append(
-        el("button", {
-          type: "button",
-          className: "share",
-          textContent: s.name + (s.mode === "rw" ? " · 读写" : " · 只读"),
-          on: { click: () => open(device, s, "") },
-        }),
-      );
-    if (!device.shares.length) li.append(el("small", { className: "hint", textContent: "没有共享文件夹" }));
-  } catch (e) {
+  } catch {
     device.online = false;
-    li.querySelector("small").textContent = "离线";
-    li.querySelector("small").className = "offline";
+    device.shares = undefined;
   }
+}
+
+function drawDevices() {
+  const hint = $("no-devices");
+  hint.hidden = state.devices.length > 0;
+  hint.textContent = "还没有设备提供文件服务。在共享文件的电脑或服务器上安装「文件服务」插件。";
+  // 内容没变就不重画，保住焦点和滚动位置。
+  const drawn = JSON.stringify([
+    state.devices.map((d) => [d.id, d.name, d.self, d.online, d.route, d.shares]),
+    state.device?.id,
+    state.share?.name,
+  ]);
+  if (drawn === state.drawn) return;
+  state.drawn = drawn;
+  $("devices").replaceChildren(
+    ...state.devices.map((d) =>
+      el(
+        "li",
+        {},
+        el(
+          "div",
+          { className: "device" + (d.online ? "" : " off") },
+          el("span", { className: "dot" }),
+          el("span", { textContent: d.name + (d.self ? "（本机）" : "") }),
+          el("small", { textContent: d.online ? routeText(d.route) || "在线" : "离线" }),
+        ),
+        ...(d.online && d.shares
+          ? d.shares.length
+            ? d.shares.map((s) =>
+                el(
+                  "button",
+                  {
+                    type: "button",
+                    className: "share" + (state.device === d && state.share?.name === s.name ? " on" : ""),
+                    ariaLabel: s.name + (s.mode === "rw" ? " · 读写" : " · 只读"),
+                    on: { click: () => open(d, s, "") },
+                  },
+                  icon("dir"),
+                  el("span", { className: "label", textContent: s.name }),
+                  el("span", { className: "badge" + (s.mode === "rw" ? " rw" : ""), textContent: s.mode === "rw" ? "读写" : "只读" }),
+                ),
+              )
+            : [el("small", { className: "hint", textContent: "没有共享文件夹" })]
+          : d.online
+            ? [el("small", { className: "hint", textContent: "读取中…" })]
+            : []),
+      ),
+    ),
+  );
+}
+
+// 设备列表更新后，当前位置跟着变：共享被停止或设备被移除就回到设备列表。
+function follow() {
+  if (!state.device) return;
+  if (!state.devices.includes(state.device)) return leave("设备已不在账号内");
+  if (!state.device.online) {
+    if (state.status !== "offline") {
+      state.entries = [];
+      state.status = "offline";
+      show();
+    }
+    return;
+  }
+  const share = (state.device.shares || []).find((s) => s.name === state.share.name);
+  if (!share) return leave("「" + state.share.name + "」已停止共享");
+  const changed = share.mode !== state.share.mode;
+  state.share = share;
+  if (state.status === "offline") load("open");
+  else if (changed) show();
+}
+function leave(reason) {
+  state.device = state.share = null;
+  state.path = "";
+  state.entries = [];
+  state.status = "idle";
+  state.view = "devices";
+  state.seq++;
+  show();
+  drawDevices();
+  toast(reason, "error");
 }
 
 // ---- 目录 ----
@@ -131,40 +268,69 @@ function open(device, share, path) {
   state.device = device;
   state.share = share;
   state.path = path;
-  load();
+  state.view = "files";
+  state.filter = $("filter").value = "";
+  $("scroll").scrollTop = 0;
+  drawDevices();
+  load("open");
 }
 
-async function load() {
-  const seq = ++state.seq;
-  state.entries = [];
-  show();
-  if (!state.device) return;
-  if (!state.device.online) return say("设备离线");
-  say("读取中…");
+// mode：open 进入文件夹（先清空），manual 用户点刷新，quiet 后台刷新。
+// 后两种保留已显示的列表，内容没变时不重画。
+async function load(mode = "open") {
+  if (!state.device || !state.share) return;
+  const quiet = mode === "quiet";
+  const seq = mode === "open" ? ++state.seq : state.seq;
+  if (mode === "open") {
+    state.entries = [];
+    state.status = state.device.online ? "loading" : "offline";
+    show();
+  }
+  if (!state.device.online) return;
+  const device = state.device;
   try {
-    const r = await call(servicePath(state.share.name, state.path ? state.path + "/" : ""), { method: "GET" });
+    const r = await anypath.call(device.id, "files", servicePath(state.share.name, state.path ? state.path + "/" : ""), {
+      method: "GET",
+    });
     if (seq !== state.seq) return;
     const route = r.headers["x-anypath-route"];
-    if (route) state.device.route = route;
+    const rerouted = route && route !== device.route;
+    if (route) device.route = route;
     if (r.status === 503 || r.status === 502) {
-      state.device.online = false;
-      return show(), say("设备离线");
+      device.online = false;
+      state.entries = [];
+      state.status = "offline";
+      show();
+      return drawDevices();
     }
-    if (r.status !== 200) return say(errorOf(r));
-    state.entries = decodeJSON(r);
-    say(state.entries.length ? "" : "文件夹为空");
+    if (r.status !== 200) {
+      if (quiet) return;
+      if (mode === "manual") return toast(errorOf(r), "error");
+      state.status = "error";
+      state.error = errorOf(r);
+      return show();
+    }
+    const list = decodeJSON(r);
+    if (rerouted) drawDevices();
+    if (mode !== "open" && state.status === "ready" && !rerouted && sameEntries(list, state.entries)) return;
+    state.entries = list;
+    state.status = "ready";
     show();
   } catch (e) {
-    if (seq !== state.seq) return;
+    if (seq !== state.seq || quiet) return;
+    if (mode === "manual") return toast("刷新失败：" + e.message, "error");
     // 不显示过期内容。
     state.entries = [];
+    state.status = "error";
+    state.error = "设备离线或无法访问：" + e.message;
     show();
-    say("设备离线或无法访问：" + e.message);
   }
 }
 
 function show() {
   const has = !!state.device && !!state.share;
+  const online = has && state.device.online && state.status !== "offline";
+  $("app").dataset.view = has && state.view === "files" ? "files" : "devices";
   const nav = $("crumbs");
   nav.replaceChildren();
   if (has) {
@@ -177,70 +343,182 @@ function show() {
         el("span", { textContent: " / " }),
         el("button", { type: "button", textContent: c.name, on: { click: () => open(state.device, state.share, c.path) } }),
       );
-  } else nav.append(el("span", { textContent: "选择左侧的共享文件夹" }));
+    $("title").textContent = state.path ? state.path.split("/").pop() : state.share.name;
+  } else {
+    nav.append(el("span", { textContent: "文件" }));
+    $("title").textContent = "";
+  }
   const route = $("route");
-  const via = has && state.device.online ? state.device.route : "";
+  const via = online ? state.device.route : "";
   route.hidden = !via;
   route.textContent = via === "server" ? "当前经服务器转发" : routeText(via);
   route.className = "badge" + (via === "server" ? " server" : "");
   $("mode").hidden = !has;
   $("mode").textContent = has ? (state.share.mode === "rw" ? "读写" : "只读") : "";
-  $("tools").hidden = !has || readonly() || !state.device.online;
-  $("table").hidden = !has || !state.device.online;
-  for (const b of document.querySelectorAll("th button"))
-    b.setAttribute("aria-pressed", String(b.dataset.sort === state.sort.key));
-  const body = $("entries");
-  body.replaceChildren();
-  if (!has || !state.device.online) return;
-  for (const e of sortEntries(state.entries, state.sort.key, state.sort.desc)) {
-    const path = joinPath(state.path, e.name);
-    const actions = el("td", { className: "actions" });
-    if (!e.dir)
-      actions.append(
-        el("button", { type: "button", textContent: "下载", ariaLabel: "下载 " + e.name, on: { click: () => download(e) } }),
-      );
-    if (!readonly())
-      actions.append(
-        el("button", { type: "button", textContent: "改名", ariaLabel: "改名 " + e.name, on: { click: () => rename(e) } }),
-        el("button", { type: "button", textContent: "删除", ariaLabel: "删除 " + e.name, on: { click: () => remove(e) } }),
-      );
-    body.append(
-      el(
-        "tr",
-        {},
-        el(
-          "td",
-          { className: "name" },
-          el("button", {
-            type: "button",
-            textContent: (e.dir ? "📁 " : "") + e.name,
-            on: { click: () => (e.dir ? open(state.device, state.share, path) : preview(e)) },
-          }),
-        ),
-        el("td", { className: "meta", textContent: e.dir ? "" : formatSize(e.size) }),
-        el("td", { className: "meta", textContent: formatTime(e.modified) }),
-        actions,
-      ),
-    );
+  $("mode").className = "badge" + (has && state.share.mode === "rw" ? " rw" : "");
+  $("actions").hidden = !has;
+  $("tools").hidden = !has || readonly() || !online;
+  $("head").hidden = !online;
+  for (const b of document.querySelectorAll("#head button")) {
+    const on = b.dataset.sort === state.sort.key;
+    b.setAttribute("aria-pressed", String(on));
+    b.textContent = b.textContent.replace(/ [↑↓]$/, "") + (on ? (state.sort.desc ? " ↓" : " ↑") : "");
   }
+  const list = online ? filterEntries(state.entries, state.filter) : [];
+  $("message").textContent = !has
+    ? "选择左侧的共享文件夹"
+    : !online
+      ? "设备离线"
+      : state.status === "loading"
+        ? "读取中…"
+        : state.status === "error"
+          ? state.error
+          : !state.entries.length
+            ? "文件夹为空"
+            : !list.length
+              ? "没有匹配的文件"
+              : "";
+  $("entries").replaceChildren(...sortEntries(list, state.sort.key, state.sort.desc).map(row));
 }
 
-for (const b of document.querySelectorAll("th button"))
-  b.addEventListener("click", () => {
-    const key = b.dataset.sort;
-    state.sort = { key, desc: state.sort.key === key ? !state.sort.desc : false };
-    show();
-  });
+function actionsOf(e) {
+  const items = [];
+  if (!e.dir) items.push(["download", "下载", () => download(e)]);
+  if (!e.dir && kind(e.name) && e.size <= PREVIEW_LIMIT) items.push(["eye", "预览", () => preview(e)]);
+  if (!readonly()) items.push(["edit", "改名", () => rename(e)], ["trash", "删除", () => remove(e), { danger: true }]);
+  return items;
+}
 
-// ---- 预览与下载 ----
+function row(e) {
+  const path = joinPath(state.path, e.name);
+  const size = e.dir ? "" : formatSize(e.size);
+  const time = shortTime(e.modified);
+  const acts = actionsOf(e);
+  return el(
+    "li",
+    { className: "row" },
+    el(
+      "button",
+      {
+        type: "button",
+        className: "name",
+        ariaLabel: e.name,
+        title: e.name,
+        on: { click: () => (e.dir ? open(state.device, state.share, path) : preview(e)) },
+      },
+      el("span", { className: "kind " + iconOf(e) }, icon(iconOf(e))),
+      el(
+        "span",
+        { className: "text" },
+        el("span", { className: "label", textContent: e.name }),
+        el("small", { className: "sub", textContent: [e.dir ? "文件夹" : size, time].filter(Boolean).join(" · ") }),
+      ),
+    ),
+    el("span", { className: "meta", textContent: size }),
+    el("span", { className: "meta", textContent: time, title: formatTime(e.modified) }),
+    el(
+      "div",
+      { className: "acts" },
+      ...acts.filter(([name]) => name !== "eye").map(([name, label, run]) => iconButton(name, label + " " + e.name, run)),
+    ),
+    acts.length
+      ? iconButton(
+          "more",
+          "更多 " + e.name,
+          () => sheet(e.name, [e.dir ? "文件夹" : size, formatTime(e.modified)].filter(Boolean).join(" · "), acts),
+          "icon more",
+        )
+      : el("span", { className: "more" }),
+  );
+}
+
+const sorts = [["name", "名称"], ["size", "大小"], ["modified", "修改时间"]];
+function sortBy(key) {
+  state.sort = { key, desc: state.sort.key === key ? !state.sort.desc : false };
+  show();
+}
+for (const b of document.querySelectorAll("#head button")) b.addEventListener("click", () => sortBy(b.dataset.sort));
+$("sort").onclick = () =>
+  sheet(
+    "排序",
+    "再点一次当前项可反转顺序",
+    sorts.map(([key, label]) => [
+      "sort",
+      label + (state.sort.key === key ? (state.sort.desc ? " ↓" : " ↑") : ""),
+      () => sortBy(key),
+      { tick: state.sort.key === key },
+    ]),
+  );
+$("filter").addEventListener("input", (e) => {
+  state.filter = e.target.value;
+  show();
+});
+$("back").onclick = () => {
+  if (state.path) return open(state.device, state.share, parentPath(state.path));
+  state.view = "devices";
+  show();
+};
+
+// ---- 刷新 ----
+let refreshing = false;
+async function refresh(mode) {
+  if (refreshing) return;
+  refreshing = true;
+  $("refresh").classList.add("spin");
+  try {
+    await Promise.all([loadDevices(true), load(mode)]);
+  } finally {
+    refreshing = false;
+    $("refresh").classList.remove("spin");
+  }
+}
+$("refresh").onclick = () => refresh("manual");
+const quietly = () => document.hidden || busy() || refresh("quiet");
+document.addEventListener("visibilitychange", quietly);
+addEventListener("focus", quietly);
+setInterval(quietly, REFRESH_MS);
+
+// 窄屏在列表顶部下拉刷新。
+{
+  const box = $("scroll");
+  let from = null,
+    pulled = 0;
+  box.addEventListener(
+    "touchstart",
+    (e) => {
+      from = box.scrollTop <= 0 && e.touches.length === 1 ? e.touches[0].clientY : null;
+      pulled = 0;
+    },
+    { passive: true },
+  );
+  box.addEventListener(
+    "touchmove",
+    (e) => {
+      if (from === null) return;
+      pulled = e.touches[0].clientY - from;
+      const far = pulled > 90 && box.scrollTop <= 0;
+      $("pull").hidden = !far;
+    },
+    { passive: true },
+  );
+  box.addEventListener("touchend", () => {
+    const go = from !== null && pulled > 90 && box.scrollTop <= 0;
+    from = null;
+    $("pull").hidden = true;
+    if (go) refresh("manual");
+  });
+}
+
+// ---- 预览 ----
 async function preview(e) {
   const type = kind(e.name);
   if (!type || e.size > PREVIEW_LIMIT) return download(e);
-  say("读取中…");
+  const device = state.device;
   try {
-    const r = await call(servicePath(state.share.name, joinPath(state.path, e.name)), { method: "GET" });
-    if (r.status !== 200) return say(errorOf(r));
-    say("");
+    const r = await anypath.call(device.id, "files", servicePath(state.share.name, joinPath(state.path, e.name)), {
+      method: "GET",
+    });
+    if (r.status !== 200) return toast(errorOf(r), "error");
     const body = $("preview-body");
     if (type === "image") {
       const url = URL.createObjectURL(new Blob([r.body], { type: r.headers["content-type"] || "" }));
@@ -249,7 +527,7 @@ async function preview(e) {
     $("preview-name").textContent = e.name;
     $("preview").hidden = false;
   } catch (err) {
-    say("无法预览：" + err.message);
+    toast("无法预览：" + err.message, "error");
   }
 }
 $("preview-close").onclick = () => {
@@ -258,68 +536,150 @@ $("preview-close").onclick = () => {
   $("preview").hidden = true;
 };
 
-function job(label) {
-  $("queue").hidden = false;
+// ---- 传输 ----
+const jobs = new Set();
+function tray() {
+  const all = [...jobs];
+  const running = all.filter((j) => j.state === "run");
+  const failed = all.filter((j) => j.state === "failed");
+  const box = $("tray");
+  if (box.hidden && all.length) box.classList.toggle("open", !matchMedia("(max-width: 719px)").matches);
+  box.hidden = !all.length;
+  document.body.classList.toggle("has-tray", all.length > 0);
+  $("tray-toggle").setAttribute("aria-expanded", String(box.classList.contains("open")));
+  $("tray-summary").textContent = running.length
+    ? "正在传输 " + running.length + " 项"
+    : failed.length
+      ? failed.length + " 项失败"
+      : "传输完成 · " + all.length + " 项";
+  const bar = $("tray-progress");
+  bar.hidden = !running.length;
+  if (running.length) bar.value = running.reduce((n, j) => n + j.done, 0) / running.length;
+  $("tray-clear").hidden = running.length > 0 || !all.length;
+}
+$("tray-toggle").onclick = () => {
+  $("tray").classList.toggle("open");
+  tray();
+};
+$("tray-clear").onclick = () => {
+  for (const j of [...jobs]) if (j.state !== "run") j.drop();
+};
+
+function job(label, direction) {
   const bar = el("progress", { max: 1, value: 0 });
   const text = el("small", { textContent: "等待" });
-  const li = el("li", {}, el("span", { textContent: label }), bar, text);
+  const mark = el("span", { className: "mark" }, icon(direction));
+  const li = el(
+    "li",
+    { className: "job" },
+    el("div", { className: "line" }, mark, el("span", { className: "label", textContent: label, title: label })),
+    bar,
+    text,
+  );
   $("jobs").prepend(li);
-  return {
+  const j = {
     li,
+    state: "run",
+    done: 0,
     progress(done, total) {
       if (total) {
         bar.max = total;
         bar.value = done;
+        j.done = done / total;
         text.textContent = formatSize(done) + " / " + formatSize(total);
       } else {
         bar.removeAttribute("value");
         text.textContent = formatSize(done);
       }
+      tray();
     },
     end(message) {
-      bar.max = 1;
-      bar.value = 1;
+      j.state = "done";
+      bar.remove();
+      li.classList.add("done");
+      mark.replaceChildren(icon("check"));
       text.textContent = message;
+      tray();
     },
     fail(message, retry) {
+      j.state = "failed";
+      bar.remove();
+      li.classList.add("failed");
+      mark.replaceChildren(icon("alert"));
       text.textContent = message;
-      if (retry) li.append(el("button", { type: "button", textContent: "续传", on: { click: () => (li.remove(), retry()) } }));
+      if (retry)
+        li.append(
+          el("button", {
+            type: "button",
+            className: "btn",
+            textContent: "续传",
+            on: {
+              click: () => {
+                j.drop();
+                retry();
+              },
+            },
+          }),
+        );
+      tray();
+    },
+    drop() {
+      li.remove();
+      jobs.delete(j);
+      tray();
     },
   };
+  jobs.add(j);
+  tray();
+  return j;
 }
 
 async function download(e) {
-  const j = job("下载 " + e.name);
+  // 传输期间用户可能已经换了文件夹。
+  const device = state.device,
+    path = servicePath(state.share.name, joinPath(state.path, e.name));
+  const j = job(e.name, "download");
   try {
-    const saved = await anypath.save(
-      state.device.id,
-      "files",
-      servicePath(state.share.name, joinPath(state.path, e.name)),
-      e.name,
-      (p) => j.progress(p.received, p.total ?? e.size),
-    );
-    const where = state.platform === "android" ? "已保存到手机的「下载」文件夹：" : "已保存 ";
-    j.end(saved ? where + saved.name : "已取消");
+    const saved = await anypath.save(device.id, "files", path, e.name, (p) => j.progress(p.received, p.total ?? e.size));
+    if (!saved) return j.drop();
+    const where =
+      state.platform === "android"
+        ? "已保存到手机的「下载」文件夹"
+        : state.platform === "web"
+          ? "已交给浏览器下载"
+          : "已保存";
+    j.end(where + (saved.name === e.name ? "" : "：" + saved.name));
+    toast(where + "：" + saved.name);
   } catch (err) {
     j.fail("下载失败：" + err.message);
+    toast("下载失败：" + e.name + "（" + err.message + "）", "error");
   }
 }
 
 // ---- 写操作（读写共享，Android 除外） ----
+const call = (path, init) => anypath.call(state.device.id, "files", path, init);
 async function upload(files) {
-  if (readonly()) return;
+  if (readonly() || !files.length) return;
   const where = { device: state.device, share: state.share, path: state.path };
   const taken = new Set(state.entries.map((x) => x.name));
-  for (const file of files) await uploadOne(where, file, taken, false, false);
-  if (state.device === where.device && state.share === where.share && state.path === where.path) load();
+  let done = 0,
+    failed = 0;
+  for (const file of files) {
+    const result = await uploadOne(where, file, taken, false, false);
+    if (result === "done") done++;
+    else if (result === "failed") failed++;
+  }
+  if (done) toast(done === 1 && files.length === 1 ? "已上传 " + files[0].name : "已上传 " + done + " 个文件");
+  if (failed) toast(failed + " 个文件上传失败，可在传输面板续传", "error");
+  if (state.device === where.device && state.share === where.share && state.path === where.path) load("manual");
 }
 
 async function uploadOne(where, file, taken, overwrite, resume, name = file.name) {
   if (!validName(name)) {
-    job("上传 " + name).fail("文件名无效：不能含有 \\ / : * ? \" < > | 等字符");
-    return;
+    job(name, "upload").fail("文件名无效：不能含有 \\ / : * ? \" < > | 等字符");
+    return "failed";
   }
-  const j = job("上传 " + name);
+  const j = job(name, "upload");
   const send = (path, init) => anypath.call(where.device.id, "files", path, init);
   try {
     const result = await uploadFile(send, {
@@ -331,10 +691,10 @@ async function uploadOne(where, file, taken, overwrite, resume, name = file.name
       progress: (done, total) => j.progress(done, total),
     });
     if (result === "exists") {
-      j.li.remove();
+      j.drop();
       const choice = await ask("「" + name + "」已存在", "覆盖时原文件进入共享设备的回收站。", [
-        ["跳过", "skip"],
-        ["保留两者", "both"],
+        ["跳过", "skip", "plain"],
+        ["保留两者", "both", "plain"],
         ["覆盖", "overwrite"],
       ]);
       if (choice === "overwrite") return uploadOne(where, file, taken, true, false, name);
@@ -343,12 +703,20 @@ async function uploadOne(where, file, taken, overwrite, resume, name = file.name
         taken.add(next);
         return uploadOne(where, file, taken, false, false, next);
       }
-      return;
+      return "skipped";
     }
     taken.add(name);
     j.end(where.device.route === "server" ? "已上传（经服务器转发）" : "已上传");
+    return "done";
   } catch (err) {
-    j.fail("上传中断：" + err.message, () => uploadOne(where, file, taken, overwrite, true, name));
+    j.fail("上传中断：" + err.message, async () => {
+      const again = await uploadOne(where, file, taken, overwrite, true, name);
+      if (again === "done") {
+        toast("已上传 " + name);
+        if (state.device === where.device && state.share === where.share && state.path === where.path) load("manual");
+      }
+    });
+    return "failed";
   }
 }
 
@@ -373,40 +741,41 @@ main.addEventListener("drop", (e) => {
 });
 
 $("mkdir").onclick = async () => {
-  const name = await ask("新建文件夹", "", [["取消", ""], ["新建", "ok"]], "新建文件夹");
+  const name = await ask("新建文件夹", "", [["取消", "", "plain"], ["新建", "ok"]], "新建文件夹");
   if (!name) return;
-  if (!validName(name)) return say("文件夹名称无效");
+  if (!validName(name)) return toast("文件夹名称无效", "error");
   const r = await call(servicePath(state.share.name, joinPath(state.path, name), "op=mkdir"), { method: "POST" });
-  if (r.status === 412) return say("已有同名文件或文件夹");
-  if (r.status >= 400) return say(errorOf(r));
-  load();
+  if (r.status === 412) return toast("已有同名文件或文件夹", "error");
+  if (r.status >= 400) return toast(errorOf(r), "error");
+  load("manual");
 };
 
 async function rename(e) {
-  const name = await ask("改名", "", [["取消", ""], ["确定", "ok"]], e.name);
+  const name = await ask("改名", "", [["取消", "", "plain"], ["确定", "ok"]], e.name);
   if (!name || name === e.name) return;
-  if (!validName(name)) return say("名称无效：不能含有 \\ / : * ? \" < > | 等字符");
+  if (!validName(name)) return toast("名称无效：不能含有 \\ / : * ? \" < > | 等字符", "error");
   const to = encodeURIComponent(joinPath(state.path, name));
   const r = await call(servicePath(state.share.name, joinPath(state.path, e.name), "op=move&to=" + to), { method: "POST" });
-  if (r.status === 412) return say("已有同名文件或文件夹");
-  if (r.status >= 400) return say(errorOf(r));
-  load();
+  if (r.status === 412) return toast("已有同名文件或文件夹", "error");
+  if (r.status >= 400) return toast(errorOf(r), "error");
+  load("manual");
 }
 
 async function remove(e) {
+  const device = state.device;
   const ok = await ask(
     "删除「" + e.name + "」？",
-    "删除后可在共享设备「" + state.device.name + "」本机的文件服务设置中，从回收站找回，保留 30 天。",
-    [["取消", false], ["删除", true]],
+    "删除后可在共享设备「" + device.name + "」本机的文件服务设置中，从回收站找回，保留 30 天。",
+    [["取消", false, "plain"], ["删除", true, "danger"]],
   );
   if (!ok) return;
   const r = await call(servicePath(state.share.name, joinPath(state.path, e.name)), { method: "DELETE" });
-  if (r.status >= 400) return say(errorOf(r));
-  await load();
-  say("已移入「" + state.device.name + "」的回收站");
+  if (r.status >= 400) return toast(errorOf(r), "error");
+  await load("manual");
+  toast("已移入「" + device.name + "」的回收站");
 }
 
 anypath.ready.then(() => {
   show();
-  loadDevices();
+  loadDevices(false);
 });

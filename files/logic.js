@@ -20,6 +20,48 @@ function formatTime(ms) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+// 列表里的短时间：今天 09:05、昨天 18:22、12-13 16:58，往年只到日期。
+function shortTime(ms, now = Date.now()) {
+  if (!ms) return "";
+  const d = new Date(ms),
+    n = new Date(now);
+  const pad = (x) => String(x).padStart(2, "0");
+  const clock = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const days = Math.round((day(n) - day(d)) / 86400000);
+  if (days === 0) return "今天 " + clock;
+  if (days === 1) return "昨天 " + clock;
+  if (d.getFullYear() === n.getFullYear()) return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${clock}`;
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+function filterEntries(list, text) {
+  const q = (text || "").trim().toLowerCase();
+  return q ? list.filter((e) => e.name.toLowerCase().includes(q)) : list;
+}
+
+// 两次读取的目录内容是否一样（与顺序无关），用于静默刷新时决定要不要重绘。
+function sameEntries(a, b) {
+  if (a.length !== b.length) return false;
+  const key = (e) => [e.name, e.dir ? 1 : 0, e.size || 0, e.modified || 0].join("\u0000");
+  const seen = new Set(a.map(key));
+  return b.every((e) => seen.has(key(e)));
+}
+
+function iconOf(e) {
+  if (e.dir) return "dir";
+  const ext = (e.name.match(/\.([^.]+)$/) || [])[1]?.toLowerCase() || "";
+  if (/^(png|jpe?g|gif|webp|bmp|avif|heic|svg)$/.test(ext)) return "image";
+  if (/^(mp4|mkv|mov|avi|webm|m4v|flv|wmv)$/.test(ext)) return "video";
+  if (/^(mp3|flac|wav|m4a|aac|ogg|opus)$/.test(ext)) return "audio";
+  if (/^(zip|rar|7z|tar|gz|bz2|xz|zst|iso)$/.test(ext)) return "archive";
+  if (/^(exe|msi|dmg|pkg|apk|appimage|deb|rpm)$/.test(ext)) return "app";
+  if (kind(e.name) === "text" || /^(pdf|docx?|xlsx?|pptx?)$/.test(ext)) return "text";
+  return "file";
+}
+
+const parentPath = (path) => path.split("/").slice(0, -1).join("/");
+
 // 文件夹在前，再按所选列排序；名称按自然顺序比较。
 function sortEntries(list, key = "name", desc = false) {
   const collator = new Intl.Collator("zh-CN", { numeric: true, sensitivity: "base" });
@@ -143,6 +185,11 @@ if (typeof module !== "undefined")
     PREVIEW_LIMIT,
     formatSize,
     formatTime,
+    shortTime,
+    filterEntries,
+    sameEntries,
+    iconOf,
+    parentPath,
     sortEntries,
     joinPath,
     crumbs,

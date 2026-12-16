@@ -1,7 +1,13 @@
 // Settings view of the file service. It runs in the AnyPath host and talks
 // only to this machine's plugin program through anypath.local.
 const $ = (id) => document.getElementById(id);
-const say = (text) => ($("status").textContent = text);
+// The message floats at the bottom of the window and leaves by itself.
+let fading;
+function say(text) {
+  $("status").textContent = text;
+  clearTimeout(fading);
+  if (text && !text.startsWith("文件服务未运行")) fading = setTimeout(() => ($("status").textContent = ""), 6000);
+}
 let shares = [];
 
 async function local(path, init) {
