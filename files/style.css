@@ -148,8 +148,21 @@ td.actions button {
 main.drop {
   outline: 2px dashed var(--accent);
 }
+/* Stays at the bottom edge of the view, so a transfer started from a long
+   list shows without scrolling. */
 #queue {
-  margin-top: 12px;
+  position: sticky;
+  bottom: 0;
+  margin: 12px -12px -12px;
+  padding: 8px 12px;
+  max-height: 40vh;
+  overflow-y: auto;
+  background: var(--paper);
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 10px 10px;
+}
+#queue h3 {
+  margin: 0;
 }
 #jobs li {
   display: flex;

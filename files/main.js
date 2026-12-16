@@ -298,7 +298,8 @@ async function download(e) {
       e.name,
       (p) => j.progress(p.received, p.total ?? e.size),
     );
-    j.end(saved ? "已保存 " + saved.name : "已取消");
+    const where = state.platform === "android" ? "已保存到手机的「下载」文件夹：" : "已保存 ";
+    j.end(saved ? where + saved.name : "已取消");
   } catch (err) {
     j.fail("下载失败：" + err.message);
   }

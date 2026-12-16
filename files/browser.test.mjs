@@ -121,6 +121,19 @@ try {
   assert.deepEqual(Buffer.from(bytes), readFileSync(join(videos, "trip.mp4")));
   await d.cancel().catch(() => {});
   await v.getByText("已保存 trip.mp4").waitFor();
+  // The transfer list stays in view however long the file list is.
+  const size = p.viewportSize();
+  await p.setViewportSize({ width: size.width, height: 260 });
+  const shown = await v.locator("#queue").evaluate((q) => {
+    document.getElementById("table").style.marginBottom = "2000px";
+    scrollTo(0, 0);
+    const r = q.getBoundingClientRect();
+    const ok = r.top >= 0 && r.bottom <= innerHeight + 1 && document.documentElement.scrollHeight > innerHeight;
+    document.getElementById("table").style.marginBottom = "";
+    return ok;
+  });
+  assert.ok(shown, "传输列表不在可见范围内");
+  await p.setViewportSize(size);
 
   // Read-write share through the server: marked as relayed.
   await button("文档 · 读写").click();
