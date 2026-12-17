@@ -3,12 +3,12 @@
   "view": "native",
   "id": "org.anypath.business.drives",
   "name": "网盘",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "engines": { "anypath": ">=1.0.10" },
   "description": "在电脑上添加 PikPak、S3、SMB 或 WebDAV，浏览、下载和上传文件，也可把网盘目录自动下载到本机文件夹。每台电脑只能使用自己添加的网盘。",
-  "changelog": "网盘只在添加它的电脑上使用，不再提供给其他设备；手机和浏览器不再支持。",
+  "changelog": "不再申请访问其他设备的权限，网盘只连接本机。需要 1.0.10-beta.29 及以上版本。",
   "icon": "cloud",
   "network": true,
-  "permissions": ["services"],
+  "permissions": [],
   "services": ["drives"]
 }

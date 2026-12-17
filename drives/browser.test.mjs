@@ -114,6 +114,7 @@ try {
   const click = (name) => p.getByRole("button", { name, exact: true }).first().click();
   await click("插件中心");
   await p.getByLabel("导入插件").setInputFiles(pluginFile);
+  await p.getByText("无需数据权限").waitFor();
   await click("确认安装");
   await click("网盘");
   const v = p.frameLocator("iframe.web-view");
