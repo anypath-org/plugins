@@ -16,7 +16,7 @@
 
 构建：在主仓库根目录运行 `node ../plugins/files/build.mjs programs <目录>` 交叉编译五个目标，签名程序后运行 `node --experimental-strip-types ../plugins/files/build.mjs manifest <目录>` 生成清单，再用官方密钥签名并上传，步骤见主仓库 docs/releasing.md。需要 AnyPath 1.0.10-beta.26 及以上；上架 2.0.0 时从注册表移除文件服务。
 
-## 网盘（AnyPath 1.0.10-beta.27 起，未上架）
+## 网盘（AnyPath 1.0.10-beta.27 起）
 
 官方原生插件「网盘」（`org.anypath.business.drives`），需求与取舍见主仓库 `openspec/changes/drives-plugin`。在电脑上添加 PikPak、S3、SMB、WebDAV，同账号的其他设备经这台电脑浏览和传输文件。
 
