@@ -3,7 +3,7 @@
 //   node ../plugins/files/browser.test.mjs
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { generateKeyPairSync, randomBytes } from "node:crypto";
+import { createHash, createPublicKey, generateKeyPairSync, randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -19,12 +19,35 @@ const { nativeOrigin, nativeSpace, officialMarket, spaceInfo } = await import(
   pathToFileURL(join(host, "web/test-space.mjs"))
 );
 const work = mkdtempSync(join(tmpdir(), "files-"));
-execFileSync(process.execPath, ["--experimental-strip-types", "packages/sdk-js/build.mjs", here, join(work, "plugin.json")], {
+// The view as files/build.mjs bundles it, with a program listed for a
+// desktop target: browsers and Android install the view alone.
+const source = join(work, "source");
+mkdirSync(source);
+for (const name of ["index.html", "logic.js", "main.js", "local.js", "style.css"])
+  writeFileSync(join(source, name), readFileSync(join(here, name)));
+writeFileSync(
+  join(source, "manifest.json"),
+  JSON.stringify({
+    ...JSON.parse(readFileSync(join(here, "manifest.json"), "utf8")),
+    programs: {
+      "windows-x64": {
+        url: "https://releases.anypath.org/plugins/org.example.files/2.0.0/windows-x64.exe",
+        size: 1,
+        sha256: "0".repeat(64),
+      },
+    },
+  }),
+);
+execFileSync(process.execPath, ["--experimental-strip-types", "packages/sdk-js/build.mjs", source, join(work, "plugin.json")], {
   cwd: host,
 });
 // 官方命名空间只接受官方密钥，测试换一个标识用临时密钥签名。
 const manifest = { ...JSON.parse(readFileSync(join(work, "plugin.json"), "utf8")), id: "org.example.files" };
 const key = generateKeyPairSync("ec", { namedCurve: "prime256v1" }).privateKey;
+// Native plugins need a trusted publisher; test pages name the temporary key.
+const fingerprint = createHash("sha256")
+  .update(createPublicKey(key).export({ format: "der", type: "spki" }))
+  .digest("hex");
 const pluginFile = { name: "plugin.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(pack(manifest, key))) };
 
 // The real file service with a read-only and a read-write share.
@@ -72,6 +95,7 @@ try {
   p.on("pageerror", (e) => console.error(e));
   const origin = "https://files.test";
   await officialMarket(p);
+  await p.addInitScript((fp) => (window.__ANYPATH_TEST_PUBLISHER__ = fp), fingerprint);
   await p.route(origin + "/**", (r) => {
     const url = new URL(r.request().url());
     if (url.pathname === "/workspace/info") return r.fulfill({ json: { ...spaceInfo, mesh: true } });
@@ -95,7 +119,7 @@ try {
   await p.getByLabel("导入插件").setInputFiles(pluginFile);
   await p.getByText("访问账号内设备的 files 服务").first().waitFor();
   await click("确认安装");
-  await click("文件管理");
+  await click("文件");
   const v = p.frameLocator("iframe.web-view");
   const button = (name) => v.getByRole("button", { name, exact: true });
 
@@ -103,6 +127,8 @@ try {
   // a known service are not listed.
   await button("视频 · 只读").waitFor();
   assert.equal(await v.getByText("旧电脑").count(), 0);
+  // No program runs in a browser: nothing to share from here.
+  assert.equal(await v.getByRole("button", { name: "本机共享" }).count(), 0);
   await v.getByText("经服务器转发").first().waitFor();
 
   // Read-only share: browse, preview, download; no write operations.
@@ -197,11 +223,11 @@ try {
 
   // New folder, rename, delete with a confirmation naming the trash.
   await button("新建文件夹").click();
-  await v.getByLabel("名称").fill("照片");
+  await v.getByLabel("名称", { exact: true }).fill("照片");
   await button("新建").click();
   await button("照片").waitFor();
   await button("改名 大文件 (1).bin").click();
-  await v.getByLabel("名称").fill("副本.bin");
+  await v.getByLabel("名称", { exact: true }).fill("副本.bin");
   await button("确定").click();
   await button("副本.bin").waitFor();
   await button("删除 副本.bin").click();
@@ -212,7 +238,7 @@ try {
   assert.deepEqual(readdirSync(docs).filter((n) => !n.startsWith(".")).sort(), ["大文件.bin", "照片"]);
   // Invalid names never reach the service.
   await button("新建文件夹").click();
-  await v.getByLabel("名称").fill("CON");
+  await v.getByLabel("名称", { exact: true }).fill("CON");
   await button("新建").click();
   await v.locator("#toasts").getByText("文件夹名称无效").waitFor();
 
@@ -249,6 +275,7 @@ try {
     if (url.origin !== "http://tauri.localhost") return r.abort();
     return r.fulfill({ path: join(host, "web/dist", url.pathname === "/" ? "index.html" : url.pathname) });
   });
+  await a.addInitScript((fp) => (window.__ANYPATH_TEST_PUBLISHER__ = fp), fingerprint);
   await a.addInitScript(
     ([nas]) => {
       window.__ANYPATH_ARCH__ = "aarch64";
@@ -287,7 +314,7 @@ try {
   await a.getByLabel("导入插件").setInputFiles(pluginFile);
   await a.getByRole("button", { name: "确认安装", exact: true }).click();
   await a.getByRole("button", { name: "打开导航" }).click().catch(() => {});
-  await a.getByRole("button", { name: "文件管理", exact: true }).first().click();
+  await a.getByRole("button", { name: "文件", exact: true }).first().click();
   const av = a.frameLocator("iframe.web-view");
   // 手机进入共享: devices and shares first, then only the file list.
   const ab = (name) => av.getByRole("button", { name, exact: true });

@@ -1,4 +1,4 @@
-// 文件管理：经宿主访问账号内设备的 files 服务。插件拿不到代理令牌和会话，
+// 文件：经宿主访问账号内设备的 files 服务；本机共享见 local.js。插件拿不到代理令牌和会话，
 // 宿主替它选路（直连、组网中继或经服务器转发）。
 const $ = (id) => document.getElementById(id);
 const REFRESH_MS = 30000;
@@ -14,6 +14,8 @@ const state = {
   error: "",
   filter: "",
   view: "devices", // 窄屏：devices | files
+  local: false, // 右侧显示本机共享
+  hasLocal: false, // 本机运行着本插件的程序
   sort: { key: "name", desc: false },
   seq: 0, // 丢弃过期的目录结果
 };
@@ -138,6 +140,8 @@ const busy = () => !$("dialog").hidden || !$("sheet").hidden || !$("preview").hi
 async function loadDevices(quiet) {
   const info = await anypath.ready;
   state.platform = info.platform || "web";
+  state.hasLocal = info.local === true;
+  $("local-nav").hidden = !state.hasLocal;
   const hint = $("no-devices");
   if (info.mesh === false) {
     hint.textContent = "此空间未启用设备组网，无法访问其他设备的文件。";
@@ -186,7 +190,9 @@ async function loadShares(device) {
 function drawDevices() {
   const hint = $("no-devices");
   hint.hidden = state.devices.length > 0;
-  hint.textContent = "还没有设备提供文件服务。在共享文件的电脑或服务器上安装「文件服务」插件。";
+  hint.textContent = state.hasLocal
+    ? "还没有设备共享文件。在下方「本机共享」添加文件夹，或在其他电脑上安装「文件」。"
+    : "还没有设备共享文件。在要共享文件的电脑上安装「文件」，在「本机共享」中添加文件夹。";
   // 内容没变就不重画，保住焦点和滚动位置。
   const drawn = JSON.stringify([
     state.devices.map((d) => [d.id, d.name, d.self, d.online, d.route, d.shares]),
@@ -265,6 +271,7 @@ function leave(reason) {
 
 // ---- 目录 ----
 function open(device, share, path) {
+  state.local = false;
   state.device = device;
   state.share = share;
   state.path = path;
@@ -327,10 +334,34 @@ async function load(mode = "open") {
   }
 }
 
+// 本机共享：设置本机程序共享的文件夹，只在本机运行本插件程序时出现。
+function openLocal() {
+  state.device = state.share = null;
+  state.path = "";
+  state.entries = [];
+  state.status = "idle";
+  state.local = true;
+  state.view = "files";
+  state.seq++;
+  drawDevices();
+  show();
+  window.localShares?.load();
+}
+$("local-open").onclick = openLocal;
+
 function show() {
   const has = !!state.device && !!state.share;
   const online = has && state.device.online && state.status !== "offline";
-  $("app").dataset.view = has && state.view === "files" ? "files" : "devices";
+  $("app").dataset.view = (has || state.local) && state.view === "files" ? "files" : "devices";
+  $("local-open").classList.toggle("on", state.local);
+  $("local").hidden = !state.local;
+  $("scroll").hidden = state.local;
+  if (state.local) {
+    $("crumbs").replaceChildren(el("span", { textContent: "本机共享" }));
+    $("title").textContent = "本机共享";
+    for (const id of ["route", "mode", "actions", "head"]) $(id).hidden = true;
+    return;
+  }
   const nav = $("crumbs");
   nav.replaceChildren();
   if (has) {
@@ -765,7 +796,7 @@ async function remove(e) {
   const device = state.device;
   const ok = await ask(
     "删除「" + e.name + "」？",
-    "删除后可在共享设备「" + device.name + "」本机的文件服务设置中，从回收站找回，保留 30 天。",
+    "删除后可在共享设备「" + device.name + "」上打开「文件」→「本机共享」，从回收站找回，保留 30 天。",
     [["取消", false, "plain"], ["删除", true, "danger"]],
   );
   if (!ok) return;

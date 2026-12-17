@@ -1,12 +1,15 @@
 {
   "apiVersion": 1,
-  "view": "web",
+  "view": "native",
   "id": "org.anypath.business.files",
-  "name": "文件管理",
-  "version": "1.1.1",
+  "name": "文件",
+  "version": "2.0.0",
   "engines": { "anypath": ">=1.0.10" },
-  "description": "浏览账号内设备共享的文件夹，预览和下载文件；电脑和浏览器还能上传、新建文件夹、改名和删除。",
+  "description": "浏览账号内设备共享的文件夹，预览、下载和管理文件；在电脑上还能把本机文件夹共享给同账号的其他设备。",
+  "changelog": "「文件管理」与「文件服务」合并为「文件」：电脑上在左侧「本机共享」设置共享文件夹和回收站，原有共享自动保留；Android 和浏览器只浏览。",
   "icon": "folder",
   "permissions": ["services"],
+  "platforms": ["web", "windows", "macos", "linux", "android"],
+  "replaces": ["org.anypath.business.fileservice"],
   "services": ["files"]
 }

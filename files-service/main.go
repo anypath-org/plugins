@@ -1,5 +1,6 @@
-// Command files-service is the official native plugin 文件服务
-// (org.anypath.business.fileservice). The AnyPath device program starts it
+// Command files-service is the program of the official native plugin 文件
+// (org.anypath.business.files, formerly 文件服务
+// org.anypath.business.fileservice). The AnyPath device program starts it
 // with ANYPATH_DATA, ANYPATH_LISTEN and ANYPATH_TOKEN; it serves shared
 // folders as the device service "files" and its settings on /local/.
 // With arguments it is the command line of `anypath-agent plugin exec`:
@@ -26,7 +27,7 @@ import (
 func main() {
 	data := os.Getenv("ANYPATH_DATA")
 	if !filepath.IsAbs(data) {
-		fmt.Fprintln(os.Stderr, "请通过 AnyPath 设备程序运行：anypath-agent plugin exec org.anypath.business.fileservice …")
+		fmt.Fprintln(os.Stderr, "请通过 AnyPath 设备程序运行：anypath-agent plugin exec org.anypath.business.files …")
 		os.Exit(2)
 	}
 	s := NewService(data, os.Getenv("ANYPATH_TOKEN"))
@@ -103,7 +104,7 @@ func command(s *Service, args []string, out io.Writer) error {
 		if err := s.store.Save(append(list, Share{Name: rest[0], Path: path, Mode: mode})); err != nil {
 			return err
 		}
-		fmt.Fprintln(out, "已添加，正在运行的文件服务会立即生效")
+		fmt.Fprintln(out, "已添加，正在运行的插件程序会立即生效")
 		return nil
 	case len(args) == 3 && args[0] == "share" && args[1] == "remove":
 		i := find(args[2])

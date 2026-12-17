@@ -1,13 +1,17 @@
-// Builds the 文件服务 native plugin. Run from the AnyPath main repository:
+// Builds the 文件 native plugin: the view in this directory and the
+// program in ../files-service. Run from the AnyPath main repository:
 //
-//   node ../plugins/files-service/build.mjs programs <输出目录>
+//   node ../plugins/files/build.mjs programs <输出目录>
 //     Cross-compiles the five programs (CGO_ENABLED=0) into <输出目录>.
 //     Sign the macOS programs with Developer ID and the Windows program on
 //     the signing machine before the next step: signing changes the bytes.
-//   node --experimental-strip-types ../plugins/files-service/build.mjs manifest <输出目录>
+//   node --experimental-strip-types ../plugins/files/build.mjs manifest <输出目录>
 //     Hashes the programs in <输出目录> and writes <输出目录>/manifest.json
-//     with the settings view inlined and the program addresses under
+//     with the view inlined and the program addresses under
 //     https://releases.anypath.org/plugins/<id>/<version>/.
+//
+// Android and browsers have no program: the manifest lists `platforms`, so
+// they install the view alone (openspec merge-file-plugins).
 //
 // Then sign the manifest with the official key (packages/sdk-js/sign.mjs
 // pack) and upload the programs; see docs/releasing.md in the main repository.
@@ -48,7 +52,7 @@ if (command === "programs") {
       "go",
       ["build", "-trimpath", "-ldflags", "-s -w", "-o", join(dir, target + ext), "."],
       {
-        cwd: here,
+        cwd: join(here, "../files-service"),
         stdio: "inherit",
         env: { ...process.env, CGO_ENABLED: "0", GOOS: goos, GOARCH: goarch },
       },
@@ -67,9 +71,9 @@ if (command === "programs") {
       sha256: createHash("sha256").update(bytes).digest("hex"),
     };
   }
-  // The settings view is bundled like a web view by the host's author tool.
-  const work = mkdtempSync(join(tmpdir(), "fileservice-"));
-  for (const name of ["index.html", "settings.js", "style.css"])
+  // The view is bundled like a web view by the host's author tool.
+  const work = mkdtempSync(join(tmpdir(), "files-"));
+  for (const name of ["index.html", "logic.js", "main.js", "local.js", "style.css"])
     copyFileSync(join(here, name), join(work, name));
   writeFileSync(
     join(work, "manifest.json"),
