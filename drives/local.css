@@ -163,3 +163,7 @@
 .chooser .actions {
   margin: 0;
 }
+/* 左侧直接列出网盘，没有设备一层。 */
+#devices .share {
+  padding-left: 8px;
+}

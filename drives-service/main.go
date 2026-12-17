@@ -1,8 +1,7 @@
 // Command drives-service is the program of the official native plugin 网盘
 // (org.anypath.business.drives). The AnyPath device program starts it with
 // ANYPATH_DATA, ANYPATH_LISTEN and ANYPATH_TOKEN; it serves the drives added
-// on this computer as the device service "drives" and their settings on
-// /local/. With arguments it is the command line of
+// on this computer to the view on this computer. With arguments it is the command line of
 // `anypath-agent plugin exec`:
 //
 //	list
@@ -45,7 +44,11 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	s := NewService(drives, token)
+	s, err := NewService(drives, token)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
 	if len(os.Args) > 1 {
 		if err := command(s, os.Args[1:], os.Stdin, os.Stdout); err != nil {
 			fmt.Fprintln(os.Stderr, err)

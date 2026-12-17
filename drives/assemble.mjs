@@ -20,7 +20,9 @@ function index() {
     end = "          <!-- 本机设置页结束 -->\n";
   replace(html.slice(html.indexOf(start), html.indexOf(end) + end.length), own("local.html"));
   replace("<title>文件</title>", "<title>网盘</title>");
-  replace("设备与共享", "设备与网盘");
+  replace('aria-label="设备与共享"', 'aria-label="网盘"');
+  replace("<h2>设备</h2>", "<h2>网盘</h2>");
+  replace("<h2>本机</h2>", "<h2>设置</h2>");
   replace("本机共享", "本机网盘");
   replace('      <symbol id="i-dir"', cloud + '      <symbol id="i-dir"');
   replace('<use href="#i-share" />', '<use href="#i-cloud" />');

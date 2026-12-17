@@ -43,17 +43,20 @@ export async function start() {
   const base = `http://${program.address}`;
   const request = (path, init = {}) =>
     fetch(base + path, { ...init, headers: { ...init.headers, "X-AnyPath-Token": token, "X-AnyPath-Peer": "session" } });
+  const local = async (path, init = {}) => {
+    const r = await request("/local/" + path, init);
+    return { status: r.status, body: await r.text() };
+  };
   return {
     dav: { url: `http://${server.address}/`, dir, stop: server.stop },
     base,
     token,
     // As the host answers anypath.local.
-    local: async (path, init = {}) => {
-      const r = await request("/local/" + path, init);
-      return { status: r.status, body: await r.text() };
-    },
-    // What other devices see.
-    drive: async () => (await request("/svc/drives/v1/")).json(),
+    local,
+    // What the view lists.
+    drive: async () => (await request(`/svc/drives/v1/${JSON.parse((await local("drives")).body).key}/`)).json(),
+    // What other devices get.
+    other: async (path) => (await request("/svc/drives/v1/" + path)).status,
     stop: async () => {
       await program.stop();
       await server.stop();

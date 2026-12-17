@@ -308,8 +308,9 @@ type driveError struct{ err error }
 func (e *driveError) Unwrap() error { return e.err }
 func (e *driveError) Error() string { return explain(e.err) + "（" + e.err.Error() + "）" }
 
-// explain puts an error in words that name neither server nor account:
-// other devices see them too.
+const unexplained = "网盘返回错误"
+
+// explain puts an error in words.
 func explain(err error) string {
 	text := strings.ToLower(err.Error())
 	has := func(parts ...string) bool {
@@ -332,7 +333,7 @@ func explain(err error) string {
 		return "无法连接代理"
 	case has("invalid_grant", "invalid_account", "unauthenticated", "unauthorized", "couldn't fetch token", "empty token",
 		"invalidaccesskeyid", "signaturedoesnotmatch", "logon", "bad username"):
-		return "网盘登录失败，请在添加网盘的电脑上检查账号"
+		return "网盘登录失败，请检查账号"
 	case has("captcha"):
 		return "网盘要求人机验证，请先在官方应用或网页登录一次再试"
 	case has("accessdenied", "access denied", "permission denied", "forbidden"):
@@ -342,7 +343,7 @@ func explain(err error) string {
 	case errors.As(err, &opErr), errors.As(err, &urlErr), errors.As(err, &netErr), has("connection refused", "no such host"):
 		return "无法连接网盘"
 	}
-	return "网盘返回错误，详情见添加网盘的电脑"
+	return unexplained
 }
 
 // status is the answer to a device for an error of a drive. 424 rather

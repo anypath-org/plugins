@@ -143,17 +143,23 @@ async function loadDevices(quiet) {
   state.hasLocal = info.local === true;
   $("local-nav").hidden = !state.hasLocal;
   const hint = $("no-devices");
+  if (product.own && !state.hasLocal) {
+    hint.textContent = product.noDevices(false);
+    hint.hidden = false;
+    return;
+  }
   if (info.mesh === false) {
-    hint.textContent = "此空间未启用设备组网，无法使用「" + product.name + "」。";
+    hint.textContent = product.noMesh || "此空间未启用设备组网，无法使用「" + product.name + "」。";
     hint.hidden = false;
     return;
   }
   let list;
   try {
     list = await anypath.devices();
+    if (product.own) list = await product.own(list);
   } catch (e) {
     if (quiet) return;
-    hint.textContent = "无法读取设备：" + e.message;
+    hint.textContent = (product.offline || "无法读取设备") + "：" + e.message;
     hint.hidden = false;
     return;
   }
@@ -177,7 +183,7 @@ async function loadDevices(quiet) {
 
 async function loadShares(device) {
   try {
-    const r = await anypath.call(device.id, product.service, "v1/");
+    const r = await anypath.call(device.id, product.service, serviceRoot);
     if (r.status !== 200) throw Error(errorOf(r));
     device.shares = decodeJSON(r);
     device.route = r.headers["x-anypath-route"] || device.route;
@@ -204,13 +210,15 @@ function drawDevices() {
       el(
         "li",
         {},
-        el(
-          "div",
-          { className: "device" + (d.online ? "" : " off") },
-          el("span", { className: "dot" }),
-          el("span", { textContent: d.name + (d.self ? "（本机）" : "") }),
-          el("small", { textContent: d.online ? routeText(d.route) || "在线" : "离线" }),
-        ),
+        product.own
+          ? null
+          : el(
+              "div",
+              { className: "device" + (d.online ? "" : " off") },
+              el("span", { className: "dot" }),
+              el("span", { textContent: d.name + (d.self ? "（本机）" : "") }),
+              el("small", { textContent: d.online ? routeText(d.route) || "在线" : "离线" }),
+            ),
         ...(d.online && d.shares
           ? d.shares.length
             ? d.shares.map((s) =>
@@ -230,7 +238,9 @@ function drawDevices() {
             : [el("small", { className: "hint", textContent: product.noShares })]
           : d.online
             ? [el("small", { className: "hint", textContent: "读取中…" })]
-            : []),
+            : product.own
+              ? [el("small", { className: "hint", textContent: product.offline })]
+              : []),
       ),
     ),
   );
@@ -327,7 +337,7 @@ async function load(mode = "open") {
     // 不显示过期内容。
     state.entries = [];
     state.status = "error";
-    state.error = "设备离线或无法访问：" + e.message;
+    state.error = (product.offline || "设备离线或无法访问") + "：" + e.message;
     show();
   }
 }
@@ -364,7 +374,7 @@ function show() {
   nav.replaceChildren();
   if (has) {
     nav.append(
-      el("span", { textContent: state.device.name + " / " }),
+      product.own ? "" : el("span", { textContent: state.device.name + " / " }),
       el("button", { type: "button", textContent: state.share.name, on: { click: () => open(state.device, state.share, "") } }),
     );
     for (const c of crumbs(state.path))
@@ -378,7 +388,7 @@ function show() {
     $("title").textContent = "";
   }
   const route = $("route");
-  const via = online ? state.device.route : "";
+  const via = online && !product.own ? state.device.route : "";
   route.hidden = !via;
   route.textContent = via === "server" ? "当前经服务器转发" : routeText(via);
   route.className = "badge" + (via === "server" ? " server" : "");
@@ -397,7 +407,7 @@ function show() {
   $("message").textContent = !has
     ? product.choose
     : !online
-      ? "设备离线"
+      ? product.offline || "设备离线"
       : state.status === "loading"
         ? "读取中…"
         : state.status === "error"

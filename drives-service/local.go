@@ -107,7 +107,7 @@ func (s *Service) local(w http.ResponseWriter, r *http.Request, rest string) {
 		fail(w, 500, err.Error())
 		return
 	}
-	writeJSON(w, code, map[string]any{"proxied": s.drives.proxied, "drives": list})
+	writeJSON(w, code, map[string]any{"key": s.key, "proxied": s.drives.proxied, "drives": list})
 }
 
 // removeDrive also ends the downloads from it.

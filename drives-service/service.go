@@ -8,7 +8,9 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"os"
 	"path"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -25,11 +27,13 @@ var (
 	slowLimit = 15 * time.Second
 )
 
-// Service answers the device program: /svc/drives/v1/... from the account's
-// devices, in the form of the service of 文件, and /local/... from the view
-// on this machine. The device program adds the token; nothing else reaches
-// the program.
+// Service answers the device program: /local/... from the view on this
+// machine and /svc/drives/v1/<key>/..., in the form of the service of 文件.
+// The account's other devices could ask for the latter too, but only the
+// local channel tells the key: drives are for the computer they were added
+// on. The device program adds the token; nothing else reaches the program.
 type Service struct {
+	key     string
 	drives  *Drives
 	uploads *uploads
 	runner  *Runner
@@ -39,8 +43,17 @@ type Service struct {
 	failed map[string]string // drive ID → last error, shown on this machine only
 }
 
-func NewService(drives *Drives, token string) *Service {
-	return &Service{drives: drives, uploads: newUploads(drives.store.data), runner: NewRunner(drives), token: token, failed: map[string]string{}}
+func NewService(drives *Drives, token string) (*Service, error) {
+	data := drives.store.data
+	file := filepath.Join(data, "view.key")
+	key, err := os.ReadFile(file)
+	if err != nil || len(key) != 32 {
+		key = []byte(newID() + newID())[:32]
+		if err := writeFile(file, key); err != nil {
+			return nil, err
+		}
+	}
+	return &Service{key: string(key), drives: drives, uploads: newUploads(data), runner: NewRunner(drives), token: token, failed: map[string]string{}}, nil
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
@@ -67,7 +80,11 @@ func (s *Service) note(id string, err error) {
 
 func (s *Service) driveFailed(w http.ResponseWriter, id string, err error) {
 	s.note(id, err)
-	fail(w, status(err), explain(err))
+	text := explain(err)
+	if text == unexplained {
+		text = reason(err)
+	}
+	fail(w, status(err), text)
 }
 
 func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -75,15 +92,19 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fail(w, 403, "forbidden")
 		return
 	}
-	switch p := r.URL.Path; {
-	case p == "/svc/drives/v1" || p == "/svc/drives/v1/":
-		s.list(w, r)
-	case strings.HasPrefix(p, "/svc/drives/v1/"):
-		s.files(w, r, strings.TrimPrefix(p, "/svc/drives/v1/"))
-	case strings.HasPrefix(p, "/local/"):
-		s.local(w, r, strings.TrimPrefix(p, "/local/"))
-	default:
+	if rest, ok := strings.CutPrefix(r.URL.Path, "/local/"); ok {
+		s.local(w, r, rest)
+		return
+	}
+	rest, ok := strings.CutPrefix(r.URL.Path, "/svc/drives/v1/")
+	key, rest, _ := strings.Cut(rest, "/")
+	switch {
+	case !ok || subtle.ConstantTimeCompare([]byte(key), []byte(s.key)) != 1:
 		fail(w, 404, "not found")
+	case rest == "":
+		s.list(w, r)
+	default:
+		s.files(w, r, rest)
 	}
 }
 

@@ -21,9 +21,9 @@ try {
   const button = (name) => v.getByRole("button", { name, exact: true });
   const toast = (text) => v.locator("#toasts").getByText(text).first().waitFor();
 
-  // No program here: only a hint where to add drives.
+  // No program here: only a hint where drives can be used.
   await open(false);
-  await v.getByText("在一台电脑上安装「网盘」").waitFor();
+  await v.getByText("网盘只能在 Windows、macOS 或 Linux 电脑上使用", { exact: false }).waitFor();
   assert.equal(await button("本机网盘").count(), 0);
 
   await open(true);

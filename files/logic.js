@@ -86,8 +86,10 @@ function crumbs(path) {
 }
 
 // 服务路径，如 v1/文档/a/b.txt?upload。
+// 服务根路径；「网盘」在取得本机钥匙后改写。
+let serviceRoot = "v1/";
 function servicePath(share, path, query) {
-  return "v1/" + share + "/" + (path || "") + (query ? "?" + query : "");
+  return serviceRoot + share + "/" + (path || "") + (query ? "?" + query : "");
 }
 
 // 「保留两者」的新名称：a.txt → a (1).txt，避开已有名称。

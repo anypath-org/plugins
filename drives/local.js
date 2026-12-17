@@ -140,7 +140,7 @@
     const tasks = window.downloadsPage.count(d.id);
     const ok = await ask(
       "移除「" + d.name + "」？",
-      "这台电脑会删除保存的账号，其他设备不能再经它使用此网盘。网盘中的文件不受影响。" +
+      "这台电脑会删除保存的账号。网盘中的文件不受影响。" +
         (tasks ? "它的 " + tasks + " 个自动下载任务也会移除，已下载的文件保留。" : ""),
       [["取消", false, "plain"], ["移除", true, "danger"]],
     );

@@ -25,7 +25,8 @@ import (
 )
 
 const token = "t0ken"
-const svc = "/svc/drives/v1/"
+const viewKey = "0123456789abcdef0123456789abcdef"
+const svc = "/svc/drives/v1/" + viewKey + "/"
 
 func TestMain(m *testing.M) {
 	keyring.MockInit()
@@ -40,11 +41,16 @@ type rig struct {
 }
 
 func newRig(t *testing.T, data string, proxy *httpproxy.Config) *rig {
+	write(t, filepath.Join(data, "view.key"), viewKey)
 	d, err := NewDrives(NewStore(data), proxy)
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := &rig{t: t, s: NewService(d, token), data: data}
+	s, err := NewService(d, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &rig{t: t, s: s, data: data}
 	r.srv = httptest.NewServer(r.s)
 	t.Cleanup(r.srv.Close)
 	return r
@@ -125,6 +131,48 @@ func (r *rig) drives() listed {
 }
 
 var noProxy = &httpproxy.Config{}
+
+// Only the view on this computer gets the key, over the local channel.
+func TestOtherDevicesSeeNothing(t *testing.T) {
+	r, d := newRig(t, t.TempDir(), noProxy), newDav(t)
+	write(t, filepath.Join(d.dir, "a.txt"), "a")
+	r.want(201, "POST", "/local/drives", body(d.request("家", "rw")))
+	r.want(200, "GET", svc+"家/a.txt", "")
+	for _, p := range []string{"", "家/", "家/a.txt", "x/家/a.txt", strings.Repeat("0", 32) + "/", strings.Repeat("0", 32) + "/家/a.txt", viewKey[:31] + "/家/a.txt"} {
+		for _, m := range []string{"GET", "PUT", "DELETE", "POST"} {
+			if b := r.want(404, m, "/svc/drives/v1/"+p, "x"); strings.Contains(b, "家") || strings.Contains(b, "网盘") {
+				t.Fatal(p, b)
+			}
+		}
+	}
+	if _, err := os.Stat(filepath.Join(d.dir, "a.txt")); err != nil {
+		t.Fatal(err)
+	}
+
+	// Every installation has its own key and keeps it.
+	data := t.TempDir()
+	key := func() string {
+		d, err := NewDrives(NewStore(data), noProxy)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, err := NewService(d, token)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s.key
+	}
+	a := key()
+	if len(a) != 32 || a == viewKey || key() != a {
+		t.Fatal(a)
+	}
+	if fi, _ := os.Stat(filepath.Join(data, "view.key")); fi.Mode().Perm() != 0600 {
+		t.Fatal(fi.Mode())
+	}
+	if !strings.Contains(r.want(200, "GET", "/local/drives", ""), `"key":"`+viewKey+`"`) {
+		t.Fatal("the view does not get the key")
+	}
+}
 
 func TestToken(t *testing.T) {
 	r := newRig(t, t.TempDir(), noProxy)
