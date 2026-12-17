@@ -1,0 +1,80 @@
+/* 本机网盘，接在共用的 style.css 之后。 */
+.local-list .drive-name {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.local-list .drive-name small {
+  overflow-wrap: anywhere;
+}
+.local-list .drive-name .bad,
+.form-error {
+  color: var(--danger);
+}
+.form-error {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.drive-form {
+  max-width: 560px;
+}
+.kinds {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 8px;
+  margin: 12px 0;
+}
+.kinds button {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 12px;
+  text-align: left;
+}
+.kinds button:hover {
+  background: var(--hover);
+}
+.kinds button[aria-checked="true"] {
+  border-color: var(--accent);
+  background: var(--wash);
+}
+.kinds small {
+  display: block;
+  color: var(--muted);
+}
+.fields {
+  display: grid;
+  gap: 12px;
+  margin: 12px 0;
+}
+.fields label {
+  display: grid;
+  gap: 4px;
+}
+.fields label > span {
+  color: var(--muted);
+}
+.fields input:not([type="checkbox"]),
+.fields select {
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+  color: inherit;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 7px 10px;
+}
+.fields label.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.fields label.check > span {
+  color: inherit;
+}
+.drive-form .actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}

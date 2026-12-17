@@ -125,37 +125,47 @@ const routes = {
 };
 const routeText = (r) => routes[r] || "";
 
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 const decode = (r) => JSON.parse(new TextDecoder().decode(r.body || new ArrayBuffer(0)));
 
 // 分块上传一个文件。call(path, init) 即 anypath.call 绑定设备与服务。
 // 已有同名文件且未选择覆盖时返回 "exists"；成功返回 "done"。
-async function uploadFile(call, { share, path, file, overwrite = false, resume = false, progress = () => {}, retries = 3 }) {
+// 服务回答 pending 表示内容已收齐、正在写入最终位置（网盘），每隔 poll 毫秒查询一次，
+// 进度的第三个参数是已写入的字节数。
+async function uploadFile(call, { share, path, file, overwrite = false, resume = false, progress = () => {}, retries = 3, poll = 1000 }) {
   const size = file.size;
   let offset = 0;
   if (resume) {
     const r = await call(servicePath(share, path, "upload"), { method: "GET" });
-    if (r.status === 200) offset = decode(r).offset || 0;
+    // 201：上次其实已经写完；424：内容已收齐但没写进网盘，从收齐处重试。
+    if (r.status === 201) return "done";
+    if ([200, 202, 424].includes(r.status)) offset = decode(r).offset || 0;
     if (offset > size) offset = 0;
   }
   progress(offset, size);
-  let failures = 0;
+  let failures = 0,
+    pending = false;
   for (;;) {
+    if (pending) await wait(poll);
     const end = Math.min(size, offset + CHUNK);
     const headers = overwrite ? {} : { "If-None-Match": "*" };
     let r;
     try {
-      r = await call(servicePath(share, path, `offset=${offset}&size=${size}`), {
-        method: "PUT",
-        headers,
-        body: file.slice(offset, end),
-      });
+      r = pending
+        ? await call(servicePath(share, path, "upload"), { method: "GET" })
+        : await call(servicePath(share, path, `offset=${offset}&size=${size}`), {
+            method: "PUT",
+            headers,
+            body: file.slice(offset, end),
+          });
     } catch (e) {
       if (++failures > retries) throw e;
       continue;
     }
     if (r.status === 412) return "exists";
     if (r.status === 409) {
-      const at = decode(r).offset;
+      const { offset: at, error } = decode(r);
+      if (typeof at !== "number" && error) throw Error(error);
       if (typeof at !== "number" || ++failures > retries) throw Error("上传位置不一致");
       offset = at;
       continue;
@@ -172,10 +182,16 @@ async function uploadFile(call, { share, path, file, overwrite = false, resume =
       throw Error(msg || "上传失败（" + r.status + "）");
     }
     const body = decode(r);
-    offset = body.offset;
     failures = 0;
-    progress(offset, size);
-    if (body.done) return "done";
+    if (body.done) {
+      progress(size, size);
+      return "done";
+    }
+    // 查询时只收到位置：电脑上的程序重启过，从该位置继续。
+    pending = !!body.pending;
+    offset = body.offset;
+    if (pending) progress(size, size, body.written || 0);
+    else progress(offset, size);
   }
 }
 

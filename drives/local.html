@@ -1,0 +1,20 @@
+          <section id="drives-list">
+            <h3>本机网盘</h3>
+            <p class="hint">
+              网盘账号加密保存在这台电脑上。同账号的其他设备可以经这台电脑使用这些网盘，但看不到也改不了账号。电脑关机或退出 AnyPath 后，其他设备无法使用。
+            </p>
+            <ul id="drives" class="local-list"></ul>
+            <p id="drives-empty" class="hint" hidden>还没有添加网盘。</p>
+            <p><button type="button" id="drive-add" class="btn primary">添加网盘</button></p>
+          </section>
+          <section id="drive-form" class="drive-form" hidden>
+            <h3 id="drive-title"></h3>
+            <div id="drive-kinds" class="kinds" role="radiogroup" aria-label="网盘类型"></div>
+            <p id="drive-hint" class="hint" hidden></p>
+            <div id="drive-fields" class="fields"></div>
+            <p id="drive-error" class="form-error" role="alert" hidden></p>
+            <div class="actions">
+              <button type="button" id="drive-cancel" class="btn">取消</button>
+              <button type="button" id="drive-save" class="btn primary"></button>
+            </div>
+          </section>

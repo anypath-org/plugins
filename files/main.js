@@ -1,5 +1,5 @@
-// 文件：经宿主访问账号内设备的 files 服务；本机共享见 local.js。插件拿不到代理令牌和会话，
-// 宿主替它选路（直连、组网中继或经服务器转发）。
+// 经宿主访问账号内设备的文件类服务。服务名和文案在 product.js，本机设置页在 local.js；
+// 「网盘」插件复用本文件。插件拿不到代理令牌和会话，宿主替它选路（直连、组网中继或经服务器转发）。
 const $ = (id) => document.getElementById(id);
 const REFRESH_MS = 30000;
 const state = {
@@ -14,7 +14,7 @@ const state = {
   error: "",
   filter: "",
   view: "devices", // 窄屏：devices | files
-  local: false, // 右侧显示本机共享
+  local: false, // 右侧显示本机设置页
   hasLocal: false, // 本机运行着本插件的程序
   sort: { key: "name", desc: false },
   seq: 0, // 丢弃过期的目录结果
@@ -144,7 +144,7 @@ async function loadDevices(quiet) {
   $("local-nav").hidden = !state.hasLocal;
   const hint = $("no-devices");
   if (info.mesh === false) {
-    hint.textContent = "此空间未启用设备组网，无法访问其他设备的文件。";
+    hint.textContent = "此空间未启用设备组网，无法使用「" + product.name + "」。";
     hint.hidden = false;
     return;
   }
@@ -160,7 +160,7 @@ async function loadDevices(quiet) {
   // 同一台设备沿用原对象，进行中的传输和当前位置仍指向它。
   const known = new Map(state.devices.map((d) => [d.id, d]));
   state.devices = list
-    .filter((d) => d.services.includes("files"))
+    .filter((d) => d.services.includes(product.service))
     .map((d) => {
       const old = known.get(d.id);
       return Object.assign(old || {}, d, { shares: d.online ? (old ? old.shares : undefined) : undefined });
@@ -177,7 +177,7 @@ async function loadDevices(quiet) {
 
 async function loadShares(device) {
   try {
-    const r = await anypath.call(device.id, "files", "v1/");
+    const r = await anypath.call(device.id, product.service, "v1/");
     if (r.status !== 200) throw Error(errorOf(r));
     device.shares = decodeJSON(r);
     device.route = r.headers["x-anypath-route"] || device.route;
@@ -190,9 +190,7 @@ async function loadShares(device) {
 function drawDevices() {
   const hint = $("no-devices");
   hint.hidden = state.devices.length > 0;
-  hint.textContent = state.hasLocal
-    ? "还没有设备共享文件。在下方「本机共享」添加文件夹，或在其他电脑上安装「文件」。"
-    : "还没有设备共享文件。在要共享文件的电脑上安装「文件」，在「本机共享」中添加文件夹。";
+  hint.textContent = product.noDevices(state.hasLocal);
   // 内容没变就不重画，保住焦点和滚动位置。
   const drawn = JSON.stringify([
     state.devices.map((d) => [d.id, d.name, d.self, d.online, d.route, d.shares]),
@@ -224,12 +222,12 @@ function drawDevices() {
                     ariaLabel: s.name + (s.mode === "rw" ? " · 读写" : " · 只读"),
                     on: { click: () => open(d, s, "") },
                   },
-                  icon("dir"),
+                  icon(product.icon),
                   el("span", { className: "label", textContent: s.name }),
                   el("span", { className: "badge" + (s.mode === "rw" ? " rw" : ""), textContent: s.mode === "rw" ? "读写" : "只读" }),
                 ),
               )
-            : [el("small", { className: "hint", textContent: "没有共享文件夹" })]
+            : [el("small", { className: "hint", textContent: product.noShares })]
           : d.online
             ? [el("small", { className: "hint", textContent: "读取中…" })]
             : []),
@@ -251,7 +249,7 @@ function follow() {
     return;
   }
   const share = (state.device.shares || []).find((s) => s.name === state.share.name);
-  if (!share) return leave("「" + state.share.name + "」已停止共享");
+  if (!share) return leave(product.gone(state.share.name));
   const changed = share.mode !== state.share.mode;
   state.share = share;
   if (state.status === "offline") load("open");
@@ -296,7 +294,7 @@ async function load(mode = "open") {
   if (!state.device.online) return;
   const device = state.device;
   try {
-    const r = await anypath.call(device.id, "files", servicePath(state.share.name, state.path ? state.path + "/" : ""), {
+    const r = await anypath.call(device.id, product.service, servicePath(state.share.name, state.path ? state.path + "/" : ""), {
       method: "GET",
     });
     if (seq !== state.seq) return;
@@ -334,7 +332,7 @@ async function load(mode = "open") {
   }
 }
 
-// 本机共享：设置本机程序共享的文件夹，只在本机运行本插件程序时出现。
+// 本机设置页，只在本机运行本插件程序时出现。
 function openLocal() {
   state.device = state.share = null;
   state.path = "";
@@ -345,7 +343,7 @@ function openLocal() {
   state.seq++;
   drawDevices();
   show();
-  window.localShares?.load();
+  window.localPage?.load();
 }
 $("local-open").onclick = openLocal;
 
@@ -357,8 +355,8 @@ function show() {
   $("local").hidden = !state.local;
   $("scroll").hidden = state.local;
   if (state.local) {
-    $("crumbs").replaceChildren(el("span", { textContent: "本机共享" }));
-    $("title").textContent = "本机共享";
+    $("crumbs").replaceChildren(el("span", { textContent: product.local }));
+    $("title").textContent = product.local;
     for (const id of ["route", "mode", "actions", "head"]) $(id).hidden = true;
     return;
   }
@@ -376,7 +374,7 @@ function show() {
       );
     $("title").textContent = state.path ? state.path.split("/").pop() : state.share.name;
   } else {
-    nav.append(el("span", { textContent: "文件" }));
+    nav.append(el("span", { textContent: product.name }));
     $("title").textContent = "";
   }
   const route = $("route");
@@ -397,7 +395,7 @@ function show() {
   }
   const list = online ? filterEntries(state.entries, state.filter) : [];
   $("message").textContent = !has
-    ? "选择左侧的共享文件夹"
+    ? product.choose
     : !online
       ? "设备离线"
       : state.status === "loading"
@@ -546,7 +544,7 @@ async function preview(e) {
   if (!type || e.size > PREVIEW_LIMIT) return download(e);
   const device = state.device;
   try {
-    const r = await anypath.call(device.id, "files", servicePath(state.share.name, joinPath(state.path, e.name)), {
+    const r = await anypath.call(device.id, product.service, servicePath(state.share.name, joinPath(state.path, e.name)), {
       method: "GET",
     });
     if (r.status !== 200) return toast(errorOf(r), "error");
@@ -612,8 +610,13 @@ function job(label, direction) {
     li,
     state: "run",
     done: 0,
-    progress(done, total) {
-      if (total) {
+    progress(done, total, written) {
+      if (written !== undefined) {
+        bar.max = total || 1;
+        bar.value = written;
+        j.done = total ? written / total : 1;
+        text.textContent = "正在写入网盘 " + formatSize(written) + " / " + formatSize(total);
+      } else if (total) {
         bar.max = total;
         bar.value = done;
         j.done = done / total;
@@ -671,7 +674,7 @@ async function download(e) {
     path = servicePath(state.share.name, joinPath(state.path, e.name));
   const j = job(e.name, "download");
   try {
-    const saved = await anypath.save(device.id, "files", path, e.name, (p) => j.progress(p.received, p.total ?? e.size));
+    const saved = await anypath.save(device.id, product.service, path, e.name, (p) => j.progress(p.received, p.total ?? e.size));
     if (!saved) return j.drop();
     const where =
       state.platform === "android"
@@ -688,7 +691,9 @@ async function download(e) {
 }
 
 // ---- 写操作（读写共享，Android 除外） ----
-const call = (path, init) => anypath.call(state.device.id, "files", path, init);
+// 服务回答 202：还没做完，正在后台继续。
+const SLOW = "需要较长时间，正在后台继续，稍后刷新查看";
+const call = (path, init) => anypath.call(state.device.id, product.service, path, init);
 async function upload(files) {
   if (readonly() || !files.length) return;
   const where = { device: state.device, share: state.share, path: state.path };
@@ -711,7 +716,7 @@ async function uploadOne(where, file, taken, overwrite, resume, name = file.name
     return "failed";
   }
   const j = job(name, "upload");
-  const send = (path, init) => anypath.call(where.device.id, "files", path, init);
+  const send = (path, init) => anypath.call(where.device.id, product.service, path, init);
   try {
     const result = await uploadFile(send, {
       share: where.share.name,
@@ -719,11 +724,11 @@ async function uploadOne(where, file, taken, overwrite, resume, name = file.name
       file,
       overwrite,
       resume,
-      progress: (done, total) => j.progress(done, total),
+      progress: (...at) => j.progress(...at),
     });
     if (result === "exists") {
       j.drop();
-      const choice = await ask("「" + name + "」已存在", "覆盖时原文件进入共享设备的回收站。", [
+      const choice = await ask("「" + name + "」已存在", product.overwrite(where.share), [
         ["跳过", "skip", "plain"],
         ["保留两者", "both", "plain"],
         ["覆盖", "overwrite"],
@@ -789,21 +794,23 @@ async function rename(e) {
   const r = await call(servicePath(state.share.name, joinPath(state.path, e.name), "op=move&to=" + to), { method: "POST" });
   if (r.status === 412) return toast("已有同名文件或文件夹", "error");
   if (r.status >= 400) return toast(errorOf(r), "error");
+  if (r.status === 202) return toast(SLOW);
   load("manual");
 }
 
 async function remove(e) {
-  const device = state.device;
+  const { device, share } = state;
   const ok = await ask(
     "删除「" + e.name + "」？",
-    "删除后可在共享设备「" + device.name + "」上打开「文件」→「本机共享」，从回收站找回，保留 30 天。",
+    product.remove(e, share, device),
     [["取消", false, "plain"], ["删除", true, "danger"]],
   );
   if (!ok) return;
   const r = await call(servicePath(state.share.name, joinPath(state.path, e.name)), { method: "DELETE" });
   if (r.status >= 400) return toast(errorOf(r), "error");
+  if (r.status === 202) return toast(SLOW);
   await load("manual");
-  toast("已移入「" + device.name + "」的回收站");
+  toast(product.removed(share, device));
 }
 
 anypath.ready.then(() => {

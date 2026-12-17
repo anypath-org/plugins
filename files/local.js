@@ -119,7 +119,7 @@
       add();
     };
 
-  window.localShares = {
+  window.localPage = {
     async load() {
       try {
         if (!loaded) {

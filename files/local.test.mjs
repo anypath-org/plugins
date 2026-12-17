@@ -39,6 +39,7 @@ const page = (local) =>
       '<script src="logic.js"></script>',
       `<script>${bridge(local)}</script><script>${read("logic.js")}</script>`,
     )
+    .replace('<script src="product.js"></script>', `<script>${read("product.js")}</script>`)
     .replace('<script src="main.js"></script>', `<script>${read("main.js")}</script>`)
     .replace('<script src="local.js"></script>', `<script>${read("local.js")}</script>`);
 

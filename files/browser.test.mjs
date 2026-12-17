@@ -23,7 +23,7 @@ const work = mkdtempSync(join(tmpdir(), "files-"));
 // desktop target: browsers and Android install the view alone.
 const source = join(work, "source");
 mkdirSync(source);
-for (const name of ["index.html", "logic.js", "main.js", "local.js", "style.css"])
+for (const name of ["index.html", "logic.js", "product.js", "main.js", "local.js", "style.css"])
   writeFileSync(join(source, name), readFileSync(join(here, name)));
 writeFileSync(
   join(source, "manifest.json"),

@@ -9,12 +9,23 @@
 
 官方原生插件「文件」（`org.anypath.business.files` 2.0.0 起），由原「文件管理」（网页插件）和「文件服务」（原生插件 `org.anypath.business.fileservice`）合并而成，清单声明 `replaces` 接管文件服务的共享设置和回收站。
 
-- [files](files/)：界面。浏览、预览、下载账号内设备共享的文件夹；电脑和浏览器还能上传（8 MiB 分块、断点续传、同名时覆盖/保留两者/跳过）、新建文件夹、改名和删除；Android 只读。本机运行插件程序时（`anypath.ready` 的 `local` 为真），左侧多出「本机共享」，设置共享文件夹（只读或读写）并还原回收站中的文件（`local.js`，只经本机通道）。清单声明全部 `platforms`，Android 和浏览器只安装界面。
+- [files](files/)：界面。服务名和文案在 `product.js`，`main.js`、`logic.js`、`style.css` 与「网盘」共用，改动后两个插件的测试都要运行。浏览、预览、下载账号内设备共享的文件夹；电脑和浏览器还能上传（8 MiB 分块、断点续传、同名时覆盖/保留两者/跳过）、新建文件夹、改名和删除；Android 只读。本机运行插件程序时（`anypath.ready` 的 `local` 为真），左侧多出「本机共享」，设置共享文件夹（只读或读写）并还原回收站中的文件（`local.js`，只经本机通道）。清单声明全部 `platforms`，Android 和浏览器只安装界面。
 - [files-service](files-service/)：程序，Go 只用标准库。把共享文件夹作为设备服务 `files` 提供给同账号的其他设备；远程删除和覆盖的文件进共享设备的回收站，保留 30 天，只能在本机还原。服务器用 `anypath-agent plugin exec org.anypath.business.files share add [--rw] 名称 路径`。首次运行时以只读方式导入旧版内置共享。
 
 测试：`cd files-service && go test ./...`、`node files/test.mjs`；在主仓库根目录先 `npm --prefix web run build`，再运行 `node ../plugins/files/browser.test.mjs`（会构建并运行真实的程序）和 `node ../plugins/files/local.test.mjs`（本机共享，隔离框架内不能依赖表单提交）。
 
 构建：在主仓库根目录运行 `node ../plugins/files/build.mjs programs <目录>` 交叉编译五个目标，签名程序后运行 `node --experimental-strip-types ../plugins/files/build.mjs manifest <目录>` 生成清单，再用官方密钥签名并上传，步骤见主仓库 docs/releasing.md。需要 AnyPath 1.0.10-beta.26 及以上；上架 2.0.0 时从注册表移除文件服务。
+
+## 网盘（AnyPath 1.0.10-beta.27 起，未上架）
+
+官方原生插件「网盘」（`org.anypath.business.drives`），需求与取舍见主仓库 `openspec/changes/drives-plugin`。在电脑上添加 PikPak、S3、SMB、WebDAV，同账号的其他设备经这台电脑浏览和传输文件。
+
+- [drives](drives/)：界面。`assemble.mjs` 取 `files/` 的共用部分，换上自己的文案（`product.js`）和设置页（`local.html`、`local.js`、`local.css`）。
+- [drives-service](drives-service/)：程序，内置 rclone 库，只编入四种类型。账号加密保存，密钥在 Windows、macOS 的系统凭据库，Linux 为数据目录中的 `key` 文件；不读写用户自己的 rclone 配置。服务器用 `anypath-agent plugin exec org.anypath.business.drives add [--rw] [--direct] 名称 类型 [选项=值…]`，不带参数运行 `add` 会列出各类型的选项。`sddl/` 是空实现，用来替换 LGPL 许可的同名依赖。
+
+测试：`cd drives-service && go test ./...`（SMB 需真实服务器：`DRIVES_SMB=主机:端口,用户,密码,共享`，共享应为空）；在主仓库根目录运行 `node ../plugins/drives/local.test.mjs` 和 `node ../plugins/drives/browser.test.mjs`（后者需先构建 `web/dist`）。PikPak 没有自动测试，要用真实账号手动验证。
+
+升级 rclone 或其他依赖后运行 `node drives-service/licenses.mjs` 更新许可清单，它会拒绝 GPL/LGPL 依赖。构建步骤与「文件」相同，命令换成 `../plugins/drives/build.mjs`。
 
 汇率计算器的源码在 [currency](currency/)，是网页视图插件（AnyPath 1.0.10 起）。1.0.0 已签名上架，清单见 [manifests](manifests/org.anypath.business.currency.json)。汇率来自 `https://anypath.org/data/rates.json`（由 infrastructure 仓库的 rates 定时任务生成）。在主仓库根目录运行 `node ../plugins/currency/test.mjs` 和 `node ../plugins/currency/browser.test.mjs`（后者需先 `npm --prefix web run build`），用 `node --experimental-strip-types packages/sdk-js/build.mjs ../plugins/currency <输出>` 打包。
 

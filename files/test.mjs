@@ -102,4 +102,35 @@ s.stored = L.CHUNK;
 assert.equal(await L.uploadFile(s.call, { share: "文档", path: "a.bin", file, resume: true }), "done");
 assert.deepEqual(s.calls[0].slice(0, 2), ["GET", "v1/文档/a.bin?upload"]);
 assert.equal(s.calls.length, 3);
+// A drive writes the collected file in the background: ask until it is there.
+{
+  const answers = [
+    { status: 200, offset: L.CHUNK },
+    { status: 200, offset: L.CHUNK * 2 },
+    { status: 202, offset: file.size, pending: true, written: 0 },
+    { status: 202, offset: file.size, pending: true, written: 100 },
+    { status: 201, done: true },
+  ];
+  const calls = [],
+    shown = [];
+  const call = async (path, init) => {
+    calls.push(init.method);
+    const { status, ...body } = answers.shift();
+    return { status, body: enc(body) };
+  };
+  assert.equal(await L.uploadFile(call, { share: "盘", path: "a.bin", file, poll: 1, progress: (...a) => shown.push(a) }), "done");
+  assert.deepEqual(calls, ["PUT", "PUT", "PUT", "GET", "GET"]);
+  assert.deepEqual(shown.slice(-3), [[file.size, file.size, 0], [file.size, file.size, 100], [file.size, file.size]]);
+  // The drive refuses: the reason is shown; resuming sends no data again.
+  const refuse = async () => ({ status: 424, body: enc({ offset: file.size, error: "空间不足" }) });
+  await assert.rejects(L.uploadFile(refuse, { share: "盘", path: "a.bin", file }), /空间不足/);
+  const sent = [];
+  const retry = async (path, init) => {
+    if (init.method === "GET") return refuse();
+    sent.push(init.body.size);
+    return { status: 201, body: enc({ done: true }) };
+  };
+  assert.equal(await L.uploadFile(retry, { share: "盘", path: "a.bin", file, resume: true }), "done");
+  assert.deepEqual(sent, [0]);
+}
 console.log("files logic ok");
