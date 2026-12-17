@@ -14,7 +14,7 @@
 
 测试：`cd files-service && go test ./...`、`node files/test.mjs`；在主仓库根目录先 `npm --prefix web run build`，再运行 `node ../plugins/files/browser.test.mjs`（会构建并运行真实的程序）和 `node ../plugins/files/local.test.mjs`（本机共享，隔离框架内不能依赖表单提交）。
 
-构建：在主仓库根目录运行 `node ../plugins/files/build.mjs programs <目录>` 交叉编译五个目标，签名程序后运行 `node --experimental-strip-types ../plugins/files/build.mjs manifest <目录>` 生成清单，再用官方密钥签名并上传，步骤见主仓库 docs/releasing.md。旧客户端不认识 `replaces`，会跳过 2.0.0 并继续使用 registry 中保留的文件管理 1.1.1 和文件服务 1.0.2。
+构建：在主仓库根目录运行 `node ../plugins/files/build.mjs programs <目录>` 交叉编译五个目标，签名程序后运行 `node --experimental-strip-types ../plugins/files/build.mjs manifest <目录>` 生成清单，再用官方密钥签名并上传，步骤见主仓库 docs/releasing.md。需要 AnyPath 1.0.10-beta.26 及以上；上架 2.0.0 时从注册表移除文件服务。
 
 汇率计算器的源码在 [currency](currency/)，是网页视图插件（AnyPath 1.0.10 起）。1.0.0 已签名上架，清单见 [manifests](manifests/org.anypath.business.currency.json)。汇率来自 `https://anypath.org/data/rates.json`（由 infrastructure 仓库的 rates 定时任务生成）。在主仓库根目录运行 `node ../plugins/currency/test.mjs` 和 `node ../plugins/currency/browser.test.mjs`（后者需先 `npm --prefix web run build`），用 `node --experimental-strip-types packages/sdk-js/build.mjs ../plugins/currency <输出>` 打包。
 
