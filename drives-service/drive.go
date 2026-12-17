@@ -33,6 +33,9 @@ type Drives struct {
 	store    *Store
 	proxied  bool
 	proxyFor func(*url.URL) (*url.URL, error)
+	// replaced is told when a changed account got a new ID; moved if it may
+	// show other files than before.
+	replaced func(old, id string, moved bool)
 
 	mu   sync.Mutex
 	open map[string]*conn
@@ -287,6 +290,13 @@ func (d *Drives) Put(ctx context.Context, old string, r request) error {
 		return err
 	}
 	if old != "" {
+		moved := root != saved[rootKey]
+		for _, f := range k.fields {
+			moved = moved || !f.secret && o[f.key] != saved[f.key]
+		}
+		if d.replaced != nil {
+			d.replaced(old, dr.ID, moved)
+		}
 		d.Close(old)
 	}
 	return nil

@@ -18,3 +18,28 @@
               <button type="button" id="drive-save" class="btn primary"></button>
             </div>
           </section>
+          <section id="downloads-list">
+            <h3>自动下载</h3>
+            <p class="hint">
+              把网盘目录里的文件自动下载到这台电脑的文件夹。电脑开着、AnyPath 在运行时按间隔检查，错过的会在下次启动后补上。不会改动网盘里的文件。
+            </p>
+            <ul id="downloads" class="local-list"></ul>
+            <p id="downloads-empty" class="hint" hidden></p>
+            <p><button type="button" id="download-add" class="btn">添加自动下载</button></p>
+          </section>
+          <section id="local-trash">
+            <div id="local-trash-box" hidden>
+              <h3>本地回收站</h3>
+              <p class="hint">「与网盘保持一致」的任务替换或移走的本地文件，保留 30 天。</p>
+              <ul id="local-trash-items" class="local-list"></ul>
+            </div>
+          </section>
+          <section id="download-form" class="drive-form" hidden>
+            <h3 id="download-title"></h3>
+            <div id="download-fields" class="fields"></div>
+            <p id="download-error" class="form-error" role="alert" hidden></p>
+            <div class="actions">
+              <button type="button" id="download-cancel" class="btn">取消</button>
+              <button type="button" id="download-save" class="btn primary"></button>
+            </div>
+          </section>

@@ -543,10 +543,62 @@ func (r *rig) suite(q request, top string) {
 	if b := r.want(200, "GET", at+"夹/", ""); !strings.Contains(b, "小.bin") {
 		t.Fatal(b)
 	}
+	r.downloads(data)
 	r.want(200, "DELETE", at+"夹/小.bin", "")
 	r.want(200, "DELETE", at+"夹", "")
 	if b := r.want(200, "GET", at, ""); strings.TrimSpace(b) != "[]" {
 		t.Fatal(b)
+	}
+}
+
+// downloads gets 夹/小.bin of the suite with a task, from the middle on and
+// then again after it was replaced.
+func (r *rig) downloads(data string) {
+	t := r.t
+	t.Helper()
+	drive, _ := r.s.drives.store.Find("网盘")
+	task := Task{ID: "t", Drive: drive.ID, Dir: "夹", Local: t.TempDir(), Mirror: true}
+	file := filepath.Join(task.Local, "小.bin")
+	c := &check{task: task, st: loadState(stateFile(r.data, "t"))}
+	ctx := context.Background()
+	f, err := r.s.drives.Fs(ctx, drive.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	items, whole, err := c.scan(ctx, f)
+	if err != nil || !whole || len(items) != 1 || items[0].path != "小.bin" {
+		t.Fatal(items, whole, err)
+	}
+	write(t, filepath.Join(task.Local, partDir, partName(items[0])), data[:1<<20+7])
+	run := func(got, moved int, want string) {
+		t.Helper()
+		c := &check{task: task, st: c.st}
+		if !c.run(ctx, r.s.drives) || c.got != got || c.moved != moved {
+			t.Fatalf("%+v", c.st.Last)
+		}
+		if b, _ := os.ReadFile(file); string(b) != want {
+			t.Fatal("content differs", len(b))
+		}
+	}
+	run(1, 0, data)
+	run(0, 0, data)
+	// The same size: told apart by the time.
+	time.Sleep(1100 * time.Millisecond)
+	next := strings.ToUpper(data)
+	r.want(201, "PUT", put("夹/小.bin", 0, len(next)), next)
+	run(1, 1, next)
+	run(0, 0, next)
+	if sum := md5Of(ctx, items[0].obj); kinds[drive.Type].container && drive.Type == "s3" && sum == "" {
+		t.Fatal("S3 without MD5")
+	}
+	// Same size, other content: the MD5 tells where there is one.
+	os.Remove(c.st.file)
+	c.st = loadState(c.st.file)
+	run(0, 0, next)
+	if drive.Type == "s3" {
+		write(t, file, data)
+		c.st = loadState(filepath.Join(t.TempDir(), "none"))
+		run(1, 1, next)
 	}
 }
 

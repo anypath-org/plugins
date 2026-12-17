@@ -32,6 +32,7 @@ var (
 type Service struct {
 	drives  *Drives
 	uploads *uploads
+	runner  *Runner
 	token   string
 
 	mu     sync.Mutex
@@ -39,7 +40,7 @@ type Service struct {
 }
 
 func NewService(drives *Drives, token string) *Service {
-	return &Service{drives: drives, uploads: newUploads(drives.store.data), token: token, failed: map[string]string{}}
+	return &Service{drives: drives, uploads: newUploads(drives.store.data), runner: NewRunner(drives), token: token, failed: map[string]string{}}
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {

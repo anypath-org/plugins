@@ -18,12 +18,12 @@
 
 ## 网盘（AnyPath 1.0.10-beta.27 起）
 
-官方原生插件「网盘」（`org.anypath.business.drives`），需求与取舍见主仓库 `openspec/changes/drives-plugin`。在电脑上添加 PikPak、S3、SMB、WebDAV，同账号的其他设备经这台电脑浏览和传输文件。
+官方原生插件「网盘」（`org.anypath.business.drives`），需求与取舍见主仓库 `openspec/changes/drives-plugin`。在电脑上添加 PikPak、S3、SMB、WebDAV，同账号的其他设备经这台电脑浏览和传输文件。1.1.0 起可把网盘目录自动下载到本机文件夹，需求与取舍见 `openspec/changes/drives-download`。
 
 - [drives](drives/)：界面。`assemble.mjs` 取 `files/` 的共用部分，换上自己的文案（`product.js`）和设置页（`local.html`、`local.js`、`local.css`）。
 - [drives-service](drives-service/)：程序，内置 rclone 库，只编入四种类型。账号加密保存，密钥在 Windows、macOS 的系统凭据库，Linux 为数据目录中的 `key` 文件；不读写用户自己的 rclone 配置。服务器用 `anypath-agent plugin exec org.anypath.business.drives add [--rw] [--direct] 名称 类型 [选项=值…]`，不带参数运行 `add` 会列出各类型的选项。`sddl/` 是空实现，用来替换 LGPL 许可的同名依赖。
 
-测试：`cd drives-service && go test ./...`（SMB 需真实服务器：`DRIVES_SMB=主机:端口,用户,密码,共享`，共享应为空）；在主仓库根目录运行 `node ../plugins/drives/local.test.mjs` 和 `node ../plugins/drives/browser.test.mjs`（后者需先构建 `web/dist`）。PikPak 没有自动测试，要用真实账号手动验证。
+测试：`cd drives-service && go test ./...`（SMB 需真实服务器：`DRIVES_SMB=主机:端口,用户,密码,共享`，共享应为空）；在主仓库根目录运行 `node ../plugins/drives/local.test.mjs`、`node ../plugins/drives/downloads.test.mjs` 和 `node ../plugins/drives/browser.test.mjs`（后者需先构建 `web/dist`）。PikPak 没有自动测试，要用真实账号手动验证。
 
 升级 rclone 或其他依赖后运行 `node drives-service/licenses.mjs` 更新许可清单，它会拒绝 GPL/LGPL 依赖。构建步骤与「文件」相同，命令换成 `../plugins/drives/build.mjs`。
 

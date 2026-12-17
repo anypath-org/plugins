@@ -30,9 +30,11 @@ func validName(name string) bool {
 	if strings.HasSuffix(name, ".") || strings.HasSuffix(name, " ") {
 		return false
 	}
+	return !device(name)
+}
+
+// device reports whether Windows takes name for a device such as CON.
+func device(name string) bool {
 	base, _, _ := strings.Cut(name, ".")
-	if reserved[strings.ToUpper(strings.TrimRight(base, " "))] {
-		return false
-	}
-	return true
+	return reserved[strings.ToUpper(strings.TrimRight(base, " "))]
 }

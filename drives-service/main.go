@@ -9,6 +9,9 @@
 //	add [--rw] [--direct] 名称 类型 [选项=值…]   (passwords are read from standard input)
 //	mode 名称 ro|rw
 //	remove 名称
+//	downloads
+//	download add [--mirror] [--later] [--every=分钟] 名称[:目录] 本地文件夹
+//	download remove 编号
 //	licenses                                  (of the software it contains)
 package main
 
@@ -23,6 +26,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -65,6 +69,7 @@ func main() {
 			time.Sleep(time.Hour)
 		}
 	}()
+	go s.runner.Loop(context.Background())
 	srv := &http.Server{Handler: s, ReadHeaderTimeout: 30 * time.Second}
 	srv.Serve(ln)
 }
@@ -77,7 +82,11 @@ const usage = `用法：
   add [--rw] [--direct] 名称 类型 [选项=值…]
   mode 名称 ro|rw
   remove 名称
+  downloads
+  download add [--mirror] [--later] [--every=分钟] 名称[:目录] 本地文件夹
+  download remove 编号
   licenses
+自动下载默认只下载新文件；--mirror 与网盘保持一致，--later 不下载现有的文件。
 类型与选项（密码不写在命令里，按提示输入；root 为起始目录，可省略）：
   pikpak  user
   s3      provider endpoint region access_key_id
@@ -191,11 +200,91 @@ func command(s *Service, args []string, in io.Reader, out io.Writer) error {
 		if err != nil {
 			return err
 		}
-		if err := store.Remove(d.ID); err != nil {
+		if err := s.removeDrive(d.ID); err != nil {
 			return err
 		}
 		fmt.Fprintln(out, "已移除，网盘中的文件不受影响")
 		return nil
+	case len(args) == 1 && args[0] == "downloads":
+		list, err := s.runner.Shown()
+		if err != nil {
+			return err
+		}
+		if len(list) == 0 {
+			fmt.Fprintln(out, "尚未设置自动下载")
+		}
+		for i, t := range list {
+			fmt.Fprintln(out, strings.Join(describe(i+1, t), "\t"))
+			for _, f := range t.Last.Failed {
+				fmt.Fprintln(out, "\t"+f.Path+"："+f.Error)
+			}
+		}
+		return nil
+	case len(args) > 2 && args[0] == "download" && args[1] == "add":
+		var t Task
+		rest := []string{}
+		for _, a := range args[2:] {
+			switch {
+			case a == "--mirror":
+				t.Mirror = true
+			case a == "--later":
+				t.Later = true
+			case strings.HasPrefix(a, "--every="):
+				n, err := strconv.Atoi(strings.TrimPrefix(a, "--every="))
+				if err != nil || n < 1 {
+					return errors.New(usage)
+				}
+				t.Every = n
+			default:
+				rest = append(rest, a)
+			}
+		}
+		if len(rest) != 2 {
+			return errors.New(usage)
+		}
+		name, dir, _ := strings.Cut(rest[0], ":") // names have no colon
+		d, err := find(name)
+		if err != nil {
+			return err
+		}
+		t.Drive, t.Dir, t.Local = d.ID, dir, rest[1]
+		if err := s.runner.Add(t); err != nil {
+			return err
+		}
+		fmt.Fprintln(out, "已添加，正在运行的插件程序会立即开始")
+		return nil
+	case len(args) == 3 && args[0] == "download" && args[1] == "remove":
+		list, err := s.runner.tasks.List()
+		if err != nil {
+			return err
+		}
+		n, err := strconv.Atoi(args[2])
+		if err != nil || n < 1 || n > len(list) {
+			return errNoTask
+		}
+		id := list[n-1].ID
+		if _, err := s.runner.tasks.Remove(func(t Task) bool { return t.ID == id }); err != nil {
+			return err
+		}
+		fmt.Fprintln(out, "已移除，下载的文件保留")
+		return nil
 	}
 	return errors.New(usage)
+}
+
+func describe(n int, t shownTask) []string {
+	way := "只下载新文件"
+	if t.Mirror {
+		way = "与网盘保持一致"
+	}
+	line := []string{strconv.Itoa(n), t.DriveName + ":" + t.Dir, t.Local, way, fmt.Sprintf("每 %d 分钟", t.Every)}
+	switch {
+	case t.Paused:
+		line = append(line, "已暂停", t.Note)
+	case t.Last.Error != "":
+		line = append(line, t.Last.Error)
+	case t.Last.Checked > 0:
+		line = append(line, fmt.Sprintf("%s 检查，下载 %d 个，失败 %d 个", time.UnixMilli(t.Last.Checked).Format("01-02 15:04"), t.Last.Got, t.Last.Fails))
+	}
+	return line
 }

@@ -24,6 +24,7 @@ function index() {
   replace("本机共享", "本机网盘");
   replace('      <symbol id="i-dir"', cloud + '      <symbol id="i-dir"');
   replace('<use href="#i-share" />', '<use href="#i-cloud" />');
+  replace('    <script src="local.js"></script>\n', '    <script src="local.js"></script>\n    <script src="downloads.js"></script>\n');
   return html;
 }
 
@@ -34,5 +35,6 @@ export const files = () => ({
   "product.js": own("product.js"),
   "main.js": shared("main.js"),
   "local.js": own("local.js"),
+  "downloads.js": own("downloads.js"),
   "style.css": shared("style.css") + own("local.css"),
 });

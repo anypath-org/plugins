@@ -4,28 +4,11 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { chromium, start } from "./rig.mjs";
-import { files } from "./assemble.mjs";
+import { chromium, openLocal, start } from "./rig.mjs";
 
 const { drive, dav, local, stop } = await start();
 mkdirSync(join(dav.dir, "电影"));
 writeFileSync(join(dav.dir, "电影", "a.txt"), "hi");
-const parts = files();
-// A stand-in for the host bridge; local requests reach the real program.
-const page = (hasLocal) => {
-  let html = parts["index.html"].replace('<link rel="stylesheet" href="style.css" />', () => `<style>${parts["style.css"]}</style>`);
-  for (const name of ["logic.js", "product.js", "main.js", "local.js"])
-    html = html.replace(`<script src="${name}"></script>`, () => `<script>${parts[name]}</script>`);
-  const bridge = `let n = 0; const waiting = new Map();
-    addEventListener("message", (e) => { waiting.get(e.data.n)?.(e.data.r); });
-    window.anypath = {
-      ready: Promise.resolve({ platform: "macos", mesh: true, local: ${hasLocal} }),
-      devices: async () => [],
-      local: (path, init) => new Promise((done) => { waiting.set(++n, done); parent.postMessage({ n, path, init }, "*"); }),
-    };`;
-  return html.replace("<script>", () => `<script>${bridge}</script><script>`);
-};
-
 const browser = await chromium.launch({ executablePath: process.env.CHROME });
 const shot = (tab, name) => (process.env.SHOTS ? tab.screenshot({ path: join(process.env.SHOTS, name + ".png") }) : null);
 try {
@@ -33,14 +16,7 @@ try {
   tab.setDefaultTimeout(8000);
   const errors = [];
   tab.on("pageerror", (e) => errors.push(e));
-  await tab.exposeFunction("toProgram", local);
-  await tab.setContent('<body style="margin:0"><iframe sandbox="allow-scripts" style="border:0;width:100vw;height:100vh"></iframe>');
-  await tab.evaluate(() =>
-    addEventListener("message", async (e) =>
-      e.source.postMessage({ n: e.data.n, r: await window.toProgram(e.data.path, e.data.init) }, "*"),
-    ),
-  );
-  const open = (hasLocal) => tab.locator("iframe").evaluate((f, html) => (f.srcdoc = html), page(hasLocal));
+  const open = await openLocal(tab, local);
   const v = tab.frameLocator("iframe");
   const button = (name) => v.getByRole("button", { name, exact: true });
   const toast = (text) => v.locator("#toasts").getByText(text).first().waitFor();

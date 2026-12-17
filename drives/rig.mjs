@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
+import { files } from "./assemble.mjs";
 
 export const host = resolve(process.env.ANYPATH || process.cwd());
 const here = dirname(fileURLToPath(import.meta.url));
@@ -58,4 +59,33 @@ export async function start() {
       await server.stop();
     },
   };
+}
+
+// openLocal puts the view into a frame isolated as by the host, with a
+// stand-in for the host bridge whose local requests reach the real program.
+// The result opens the view, with or without a program on this machine.
+export async function openLocal(tab, local, directory = null) {
+  const parts = files();
+  const page = (hasLocal) => {
+    let html = parts["index.html"].replace('<link rel="stylesheet" href="style.css" />', () => `<style>${parts["style.css"]}</style>`);
+    for (const name of ["logic.js", "product.js", "main.js", "local.js", "downloads.js"])
+      html = html.replace(`<script src="${name}"></script>`, () => `<script>${parts[name]}</script>`);
+    const bridge = `let n = 0; const waiting = new Map();
+      addEventListener("message", (e) => { waiting.get(e.data.n)?.(e.data.r); });
+      window.anypath = {
+        ready: Promise.resolve({ platform: "macos", mesh: true, local: ${hasLocal} }),
+        devices: async () => [],
+        pickDirectory: async () => ${JSON.stringify(directory)},
+        local: (path, init) => new Promise((done) => { waiting.set(++n, done); parent.postMessage({ n, path, init }, "*"); }),
+      };`;
+    return html.replace("<script>", () => `<script>${bridge}</script><script>`);
+  };
+  await tab.exposeFunction("toProgram", local);
+  await tab.setContent('<body style="margin:0"><iframe sandbox="allow-scripts" style="border:0;width:100vw;height:100vh"></iframe>');
+  await tab.evaluate(() =>
+    addEventListener("message", async (e) =>
+      e.source.postMessage({ n: e.data.n, r: await window.toProgram(e.data.path, e.data.init) }, "*"),
+    ),
+  );
+  return (hasLocal) => tab.locator("iframe").evaluate((f, html) => (f.srcdoc = html), page(hasLocal));
 }

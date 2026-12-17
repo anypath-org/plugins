@@ -78,3 +78,88 @@
   gap: 8px;
   margin-top: 12px;
 }
+/* 自动下载 */
+.local-list .task {
+  display: grid;
+  flex: 1 1 100%;
+  gap: 2px;
+  min-width: 0;
+}
+.local-list .task small {
+  overflow-wrap: anywhere;
+}
+.local-list .task .bad {
+  color: var(--danger);
+}
+.local-list .task progress {
+  width: 100%;
+  margin: 4px 0;
+}
+.local-list .task details {
+  font-size: 13px;
+}
+.local-list .task summary {
+  color: var(--danger);
+  cursor: pointer;
+}
+.local-list .task details ul {
+  margin: 4px 0;
+  padding-left: 18px;
+}
+.local-list .task details li {
+  display: list-item;
+  padding: 0;
+  border: 0;
+  overflow-wrap: anywhere;
+}
+.fields .with-button {
+  display: flex;
+  gap: 8px;
+}
+.fields .with-button input {
+  flex: 1;
+}
+.fields .with-button .btn {
+  flex: none;
+}
+.fields .pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+}
+.fields .kinds {
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  margin: 0;
+}
+.chooser {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+.chooser p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.chooser ul {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+  max-height: 240px;
+  overflow: auto;
+}
+.chooser li button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 4px;
+  border-radius: 6px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.chooser li button:hover {
+  background: var(--hover);
+}
+.chooser .actions {
+  margin: 0;
+}

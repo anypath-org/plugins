@@ -64,6 +64,11 @@
       root: ["起始目录（可不填）", "例如 电影"],
     },
   };
+  // 打开表单时收起其他部分；不带参数则恢复列表。
+  function only(id) {
+    for (const s of $("local").querySelectorAll("section")) s.hidden = id ? s.id !== id : s.classList.contains("drive-form");
+    $("local").scrollTop = 0;
+  }
   let drives = [];
   let proxied = false;
   let editing = null; // 正在修改的网盘
@@ -79,6 +84,7 @@
     if (r.status >= 400) throw Error((body && body.error) || "操作失败");
     ({ drives, proxied } = body);
     render();
+    window.downloadsPage.load(drives);
     return body;
   }
   // 左侧列表随之更新。
@@ -131,9 +137,11 @@
   }
 
   async function remove(d) {
+    const tasks = window.downloadsPage.count(d.id);
     const ok = await ask(
       "移除「" + d.name + "」？",
-      "这台电脑会删除保存的账号，其他设备不能再经它使用此网盘。网盘中的文件不受影响。",
+      "这台电脑会删除保存的账号，其他设备不能再经它使用此网盘。网盘中的文件不受影响。" +
+        (tasks ? "它的 " + tasks + " 个自动下载任务也会移除，已下载的文件保留。" : ""),
       [["取消", false, "plain"], ["移除", true, "danger"]],
     );
     if (ok) change("drives/" + d.id, "DELETE", undefined, "已移除「" + d.name + "」");
@@ -144,18 +152,15 @@
   function form(d) {
     editing = d || null;
     if (d) type = d.type;
-    $("drives-list").hidden = true;
-    $("drive-form").hidden = false;
+    only("drive-form");
     $("drive-title").textContent = d ? "修改「" + d.name + "」" : "添加网盘";
     $("drive-kinds").hidden = !!d;
     $("drive-save").textContent = d ? "验证并保存" : "验证并添加";
     fields(d || { options: {}, mode: "ro" });
-    $("local").scrollTop = 0;
   }
   function close() {
     editing = null;
-    $("drive-form").hidden = true;
-    $("drives-list").hidden = false;
+    only();
     $("drive-fields").replaceChildren(); // 不把密码留在页面上
   }
 
@@ -270,6 +275,9 @@
   $("drive-save").onclick = save;
 
   window.localPage = {
+    only,
+    select,
+    button,
     async load() {
       try {
         await call("drives", "GET");
