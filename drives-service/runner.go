@@ -49,7 +49,8 @@ func (r *Runner) Loop(ctx context.Context) {
 	for ctx.Err() == nil {
 		now := time.Now().Round(0)
 		r.tick(ctx, now)
-		if now.Sub(cleaned).Abs() > time.Hour {
+		// Once a day: reading the trash wakes a sleeping disk.
+		if now.Sub(cleaned).Abs() > 24*time.Hour {
 			cleaned = now
 			if list, err := r.tasks.List(); err == nil {
 				cleanTrash(list, now)

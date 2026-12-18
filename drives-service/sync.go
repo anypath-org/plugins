@@ -129,6 +129,21 @@ type check struct {
 	got    int
 	moved  int
 	taken  map[string]bool // local names spoken for, folded
+
+	looked sync.Once
+	absent error // the local folder cannot be used
+}
+
+// ready reports whether the local folder can be used. It is looked at only
+// when a file there has to be read, written or moved, so a check that finds
+// nothing new on the drive leaves a sleeping or unplugged disk alone.
+func (c *check) ready() error {
+	c.looked.Do(func() {
+		if fi, err := os.Stat(c.task.Local); err != nil || !fi.IsDir() {
+			c.absent = plain("本地文件夹不存在，可能是磁盘没有连接：" + c.task.Local)
+		}
+	})
+	return c.absent
 }
 
 func (c *check) fail(p string, err error) {
@@ -168,9 +183,6 @@ func (c *check) run(ctx context.Context, drives *Drives) bool {
 }
 
 func (c *check) all(ctx context.Context, drives *Drives) error {
-	if fi, err := os.Stat(c.task.Local); err != nil || !fi.IsDir() {
-		return plain("本地文件夹不存在，可能是磁盘没有连接：" + c.task.Local)
-	}
 	f, err := drives.Fs(ctx, c.task.Drive)
 	if err != nil {
 		return err
@@ -182,7 +194,22 @@ func (c *check) all(ctx context.Context, drives *Drives) error {
 	if err != nil {
 		return err
 	}
-	return c.apply(ctx, items, whole)
+	// Without the local folder the record stays as it was.
+	c.st.mu.Lock()
+	before := make(map[string]*record, len(c.st.Files))
+	for p, r := range c.st.Files {
+		cp := *r
+		before[p] = &cp
+	}
+	c.st.mu.Unlock()
+	err = c.apply(ctx, items, whole)
+	if c.absent != nil {
+		c.st.mu.Lock()
+		c.st.Files = before
+		c.st.mu.Unlock()
+		return c.absent
+	}
+	return err
 }
 
 // scan lists the files below the folder of the task. whole is false if a
@@ -259,6 +286,9 @@ func (c *check) apply(ctx context.Context, items []item, whole bool) error {
 		there[it.path] = true
 	}
 	c.renamed(items, there)
+	if c.absent != nil {
+		return c.absent
+	}
 
 	c.taken = map[string]bool{}
 	var list []item
@@ -299,9 +329,15 @@ func (c *check) apply(ctx context.Context, items []item, whole bool) error {
 		if j := c.decide(ctx, it, locals[it.path]); j != nil {
 			jobs = append(jobs, *j)
 		}
+		if c.absent != nil {
+			return c.absent
+		}
 	}
 	if whole {
 		c.missing(there)
+		if c.absent != nil {
+			return c.absent
+		}
 	}
 	err := c.download(ctx, jobs)
 	st.mu.Lock()
@@ -330,6 +366,9 @@ func (c *check) renamed(items []item, there map[string]bool) {
 		}
 		r := st.Files[old]
 		if to := localName(it.path); c.task.Mirror && r.Local != "" && r.Local != to && to != "" {
+			if c.ready() != nil {
+				return
+			}
 			if _, err := os.Lstat(at(c.task.Local, to)); err == nil {
 				continue
 			}
@@ -371,6 +410,12 @@ func (c *check) decide(ctx context.Context, it item, local string) *job {
 			return nil
 		case same:
 			r.Mod, r.Gone, r.Fresh = it.mod, false, false
+			if r.Local != "" {
+				// Only changes on the drive are followed; what was deleted
+				// or changed here stays so.
+				st.mu.Unlock()
+				return nil
+			}
 		}
 		st.mu.Unlock()
 	}
@@ -383,6 +428,9 @@ func (c *check) decide(ctx context.Context, it item, local string) *job {
 	}
 	if it.size < 0 {
 		c.fail(it.path, plain("网盘没有给出文件大小，无法下载"))
+		return nil
+	}
+	if c.ready() != nil {
 		return nil
 	}
 	if r != nil && r.Local != "" {
@@ -449,6 +497,9 @@ func (c *check) missing(there map[string]bool) {
 		}
 		// What was gone before the task became a mirror stays.
 		if r.Local != "" && !r.Gone {
+			if c.ready() != nil {
+				return
+			}
 			if fi, err := os.Lstat(at(c.task.Local, r.Local)); err == nil && !fi.IsDir() {
 				if err := toTrash(c.task.Local, r.Local, time.Now()); err != nil {
 					c.fail(p, &localError{err})
@@ -479,6 +530,11 @@ func partName(it item) string {
 }
 
 func (c *check) download(ctx context.Context, jobs []job) error {
+	if len(jobs) == 0 {
+		// Leftover parts go with the next download; the folder is not
+		// touched when nothing changed.
+		return nil
+	}
 	parts := filepath.Join(c.task.Local, partDir)
 	wanted := map[string]bool{}
 	c.mu.Lock()
@@ -495,9 +551,6 @@ func (c *check) download(ctx context.Context, jobs []job) error {
 		}
 	}
 	defer os.Remove(parts) // if empty
-	if len(jobs) == 0 {
-		return nil
-	}
 	if err := os.MkdirAll(parts, 0700); err != nil {
 		return &localError{err}
 	}

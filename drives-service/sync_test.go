@@ -200,9 +200,11 @@ func TestMirror(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(x.local, "d")); err == nil {
 		t.Fatal("empty folder left")
 	}
-	// Deleted here: fetched again. Changed here: left until the drive changes.
+	// Deleted or changed here: left alone until the drive changes, so a
+	// check that finds nothing new does not read the local folder.
 	os.Remove(filepath.Join(x.local, "a.txt"))
-	x.ok(1)
+	x.ok(0)
+	x.have("mine.txt=mine")
 	write(t, filepath.Join(x.local, "a.txt"), "edited")
 	x.ok(0)
 	x.have("a.txt=edited", "mine.txt=mine")
@@ -284,19 +286,34 @@ func TestMirrorAfterOnlyNew(t *testing.T) {
 }
 
 func TestMissingLocalFolder(t *testing.T) {
-	x := newDown(t, func(t *Task) { t.Mirror = true })
-	x.put("a.txt", "a")
-	x.ok(1)
-	away := x.local + "-away"
-	os.Rename(x.local, away)
-	if l := x.check(); !strings.Contains(l.Error, "本地文件夹不存在") {
-		t.Fatalf("%+v", l)
+	for _, mirror := range []bool{false, true} {
+		x := newDown(t, func(t *Task) { t.Mirror = mirror })
+		x.put("a.txt", "a")
+		x.ok(1)
+		away := x.local + "-away"
+		os.Rename(x.local, away)
+		// Nothing new on the drive: the local folder, perhaps on a sleeping
+		// or unplugged disk, is not looked at.
+		x.ok(0)
+		// Something to write: the folder is missing, nothing is created and
+		// the record stays as it was.
+		x.put("a.txt", "A")
+		x.put("b.txt", "b")
+		if l := x.check(); !strings.Contains(l.Error, "本地文件夹不存在") || l.Got != 0 {
+			t.Fatalf("mirror %v: %+v", mirror, l)
+		}
+		if _, err := os.Stat(x.local); err == nil {
+			t.Fatalf("mirror %v: folder created", mirror)
+		}
+		os.Rename(away, x.local)
+		if mirror {
+			x.ok(2)
+			x.have("a.txt=A", "b.txt=b")
+		} else {
+			x.ok(1)
+			x.have("a.txt=a", "b.txt=b")
+		}
 	}
-	if _, err := os.Stat(x.local); err == nil {
-		t.Fatal("folder created")
-	}
-	os.Rename(away, x.local)
-	x.ok(0)
 }
 
 func TestFilter(t *testing.T) {
