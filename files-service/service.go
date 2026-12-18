@@ -24,10 +24,11 @@ type Service struct {
 	token   string
 	now     func() time.Time
 	watches *watchHub
+	syncs   *syncManager
 }
 
 func NewService(data, token string) *Service {
-	return &Service{store: NewStore(data), parts: &parts{file: data + "/parts.json"}, token: token, now: time.Now, watches: &watchHub{}}
+	return &Service{store: NewStore(data), parts: &parts{file: data + "/parts.json"}, token: token, now: time.Now, watches: &watchHub{}, syncs: newSyncManager(data)}
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
@@ -415,6 +416,8 @@ func (s *Service) local(w http.ResponseWriter, r *http.Request, rest string) {
 			return
 		}
 		writeJSON(w, 200, s.store.List())
+	case rest == "sync" || strings.HasPrefix(rest, "sync/"):
+		s.localSync(w, r, strings.TrimPrefix(strings.TrimPrefix(rest, "sync"), "/"))
 	case rest == "trash" && r.Method == "GET":
 		writeJSON(w, 200, s.Trash())
 	case rest == "trash/restore" && r.Method == "POST":

@@ -322,7 +322,7 @@ func TestSharesOnlyLocally(t *testing.T) {
 		t.Fatal("shares changed remotely")
 	}
 	// The settings view on this machine can.
-	code, b, _ := r.do("PUT", "/local/shares", strings.NewReader(`[{"name":"文档","path":"`+r.rw+`","mode":"ro"}]`))
+	code, b, _ := r.do("PUT", "/local/shares", strings.NewReader(`[{"name":"文档","path":`+quote(r.rw)+`,"mode":"ro"}]`))
 	if code != 200 || !strings.Contains(string(b), `"mode":"ro"`) {
 		t.Fatalf("local save %d %s", code, b)
 	}
@@ -373,7 +373,7 @@ func TestImportLegacy(t *testing.T) {
 	data := t.TempDir()
 	movies, gone := t.TempDir(), filepath.Join(t.TempDir(), "gone")
 	legacy := filepath.Join(t.TempDir(), "shares.json")
-	os.WriteFile(legacy, []byte(`[{"name":"电影","path":"`+movies+`"},{"name":"旧","path":"`+gone+`"}]`), 0600)
+	os.WriteFile(legacy, []byte(`[{"name":"电影","path":`+quote(movies)+`},{"name":"旧","path":`+quote(gone)+`}]`), 0600)
 	s := NewService(data, token)
 	if err := s.store.ImportLegacy(legacy); err != nil {
 		t.Fatal(err)
@@ -413,4 +413,10 @@ func TestClean(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(r.rw, ".fresh.bin"+partSuffix)); err != nil {
 		t.Fatal("fresh upload removed")
 	}
+}
+
+// quote makes a JSON string; Windows paths hold backslashes.
+func quote(s string) string {
+	b, _ := json.Marshal(s)
+	return string(b)
 }

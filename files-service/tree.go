@@ -21,7 +21,7 @@ type treeEntry struct {
 }
 
 // tree streams every entry below a folder as JSON lines, paths relative to
-// it, then {"end":true}: a reader that misses the end line got a cut list.
+// it (a file gives itself, path ""), then {"end":true}: a reader that misses the end line got a cut list.
 // Symbolic links, the service's own files and system files are left out.
 func (s *Service) tree(w http.ResponseWriter, root *os.Root, t target) {
 	fi, err := root.Stat(t.rel)
@@ -29,14 +29,17 @@ func (s *Service) tree(w http.ResponseWriter, root *os.Root, t target) {
 		status(w, err)
 		return
 	}
-	if !fi.IsDir() {
-		fail(w, 400, "不是文件夹")
-		return
-	}
 	w.Header().Set("Content-Type", "application/x-ndjson; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	out := bufio.NewWriterSize(w, 64<<10)
 	enc := json.NewEncoder(out)
+	if !fi.IsDir() {
+		// A file is its own tree: one entry with an empty path.
+		enc.Encode(treeEntry{Size: fi.Size(), Modified: fi.ModTime().UnixMilli()})
+		enc.Encode(map[string]bool{"end": true})
+		out.Flush()
+		return
+	}
 	n := 0
 	fs.WalkDir(root.FS(), t.rel, func(p string, d fs.DirEntry, err error) error {
 		if p == t.rel && err == nil {

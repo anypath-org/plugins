@@ -65,8 +65,8 @@ func TestTree(t *testing.T) {
 	if !strings.HasPrefix(string(body), `{"path":"b.txt"`) {
 		t.Fatalf("sub tree: %s", body)
 	}
-	if code, _, _ := r.do("GET", files+"文档/a.txt?tree", nil); code != 400 {
-		t.Fatalf("tree of a file: %d", code)
+	if _, body, _ := r.do("GET", files+"文档/a.txt?tree", nil); !strings.HasPrefix(string(body), `{"path":"","size":2,"modified":1700000000000}`+"\n") {
+		t.Fatalf("tree of a file: %s", body)
 	}
 }
 

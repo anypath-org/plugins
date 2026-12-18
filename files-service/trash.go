@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -26,6 +27,7 @@ type trashMeta struct {
 type TrashItem struct {
 	ID      string `json:"id"` // <share>/<entry>
 	Share   string `json:"share"`
+	Sync    string `json:"sync,omitempty"` // the sync task, for a sync folder
 	Path    string `json:"path"`
 	From    string `json:"from,omitempty"`
 	Deleted int64  `json:"deleted"`
@@ -83,11 +85,34 @@ func readMeta(root *os.Root, entry string) (trashMeta, error) {
 	return m, json.Unmarshal(b, &m)
 }
 
-// Trash lists the trash of every share, newest first.
+// trashRoot is a folder with a trash: a share, or a sync folder (key
+// "sync:<task>").
+type trashRoot struct {
+	key, name, sync, path string
+}
+
+// trashRoots lists the shares and sync folders; a sync folder that is a
+// share itself counts once.
+func (s *Service) trashRoots() []trashRoot {
+	var out []trashRoot
+	seen := map[string]bool{}
+	for _, sh := range s.store.List() {
+		out = append(out, trashRoot{key: sh.Name, name: sh.Name, path: sh.Path})
+		seen[filepath.Clean(sh.Path)] = true
+	}
+	for _, t := range s.syncs.tasks.List() {
+		if !seen[filepath.Clean(t.Local)] {
+			out = append(out, trashRoot{key: "sync:" + t.ID, name: filepath.Base(t.Local), sync: t.ID, path: t.Local})
+		}
+	}
+	return out
+}
+
+// Trash lists the trash of every share and sync folder, newest first.
 func (s *Service) Trash() []TrashItem {
 	out := []TrashItem{}
-	for _, sh := range s.store.List() {
-		root, err := os.OpenRoot(sh.Path)
+	for _, tr := range s.trashRoots() {
+		root, err := os.OpenRoot(tr.path)
 		if err != nil {
 			continue
 		}
@@ -96,7 +121,7 @@ func (s *Service) Trash() []TrashItem {
 			if err != nil {
 				continue
 			}
-			item := TrashItem{ID: sh.Name + "/" + e, Share: sh.Name, Path: m.Path, From: m.From, Deleted: m.Deleted}
+			item := TrashItem{ID: tr.key + "/" + e, Share: tr.name, Sync: tr.sync, Path: m.Path, From: m.From, Deleted: m.Deleted}
 			if fi, err := root.Lstat(trashDir + "/" + e + "/item"); err == nil {
 				item.Dir, item.Size = fi.IsDir(), fi.Size()
 			}
@@ -119,11 +144,16 @@ func (s *Service) Restore(id string) error {
 	if !ok || strings.ContainsAny(entry, `/\`) || entry == "" || entry == "." || entry == ".." {
 		return errNoEntry
 	}
-	sh, ok := s.store.Find(share)
-	if !ok {
+	dir := ""
+	for _, tr := range s.trashRoots() {
+		if tr.key == share {
+			dir = tr.path
+		}
+	}
+	if dir == "" {
 		return errNoEntry
 	}
-	root, err := os.OpenRoot(sh.Path)
+	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return err
 	}
@@ -149,8 +179,8 @@ func (s *Service) Restore(id string) error {
 // Clean removes trash older than 30 days and uploads left for 7 days.
 func (s *Service) Clean() {
 	now := s.now()
-	for _, sh := range s.store.List() {
-		root, err := os.OpenRoot(sh.Path)
+	for _, tr := range s.trashRoots() {
+		root, err := os.OpenRoot(tr.path)
 		if err != nil {
 			continue
 		}

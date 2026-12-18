@@ -11,6 +11,7 @@
 //	share mode 名称 ro|rw
 //	trash list
 //	trash restore 编号
+//	sync list | sync add 设备ID 共享[/路径] 本机文件夹 | sync pause|resume|remove 编号
 package main
 
 import (
@@ -51,6 +52,8 @@ func main() {
 		os.Exit(1)
 	}
 	fmt.Println(ln.Addr().String())
+	s.syncs.peers, s.syncs.token = os.Getenv("ANYPATH_PEERS"), os.Getenv("ANYPATH_PEERS_TOKEN")
+	s.syncs.Start()
 	go func() {
 		for {
 			s.Clean()
@@ -61,9 +64,12 @@ func main() {
 	srv.Serve(ln)
 }
 
-const usage = "用法：share list | share add [--rw] 名称 路径 | share remove 名称 | share mode 名称 ro|rw | trash list | trash restore 编号"
+const usage = "用法：share list | share add [--rw] 名称 路径 | share remove 名称 | share mode 名称 ro|rw | trash list | trash restore 编号 | sync list|add|pause|resume|remove"
 
 func command(s *Service, args []string, out io.Writer) error {
+	if len(args) > 0 && args[0] == "sync" {
+		return syncCommand(s.syncs, args[1:], out)
+	}
 	list := s.store.List()
 	find := func(name string) int {
 		for i, sh := range list {
