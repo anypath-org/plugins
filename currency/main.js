@@ -83,7 +83,10 @@ function build() {
       state.amount = input.value;
       commit(true);
     };
-    input.onkeydown = (e) => e.key === "Enter" && input.blur();
+    // 处理函数返回 false 会取消按键，所以写成语句，不返回比较结果。
+    input.onkeydown = (e) => {
+      if (e.key === "Enter") input.blur();
+    };
     const remove = el("button", { type: "button", className: "remove" }, "×");
     remove.setAttribute("aria-label", "移除 " + c.name);
     remove.onclick = (e) => {
@@ -331,8 +334,12 @@ const closePicker = () => {
 };
 $("add").onclick = openPicker;
 $("close").onclick = closePicker;
-$("picker").onclick = (e) => e.target === $("picker") && closePicker();
-$("picker").onkeydown = (e) => e.key === "Escape" && closePicker();
+$("picker").onclick = (e) => {
+  if (e.target === $("picker")) closePicker();
+};
+$("picker").onkeydown = (e) => {
+  if (e.key === "Escape") closePicker();
+};
 $("query").oninput = results;
 $("refresh").onclick = () => refresh(true);
 

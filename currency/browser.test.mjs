@@ -14,6 +14,9 @@ const { chromium } = createRequire(join(host, "web/package.json"))("playwright")
 const { pack } = await import(
   pathToFileURL(join(host, "packages/sdk-js/sign.mjs"))
 );
+const { serveSpace, browserSlot } = await import(
+  pathToFileURL(join(host, "web/test-space.mjs"))
+);
 const out = join(mkdtempSync(join(tmpdir(), "currency-")), "plugin.json");
 execFileSync(
   process.execPath,
@@ -51,19 +54,12 @@ try {
           })
         : r.abort();
     }
-    if (url.origin !== "https://tool.local") {
-      other.push(url.href);
-      return r.abort();
-    }
-    return r.fulfill({
-      path: join(
-        host,
-        "web/dist",
-        url.pathname === "/" ? "index.html" : url.pathname,
-      ),
-    });
+    other.push(url.href);
+    return r.abort();
   });
-  await p.goto("https://tool.local/?local=1");
+  // 插件装在一个已登录的自建空间里；空间的其他接口一律失败。
+  await serveSpace(p, "https://tool.local", { dist: join(host, "web/dist"), api: [] });
+  await p.goto("https://tool.local/");
   const click = (name) =>
     p.getByRole("button", { name, exact: true }).first().click();
   await click("打开导航").catch(() => {});
@@ -86,6 +82,12 @@ try {
   const field = (name) => view.getByLabel(name + " 金额");
   const card = (name) => view.locator(".card", { has: field(name) });
   const value = (name) => field(name).inputValue();
+  // 像用户一样逐键输入：全选后键入，不用 fill 直接改值。
+  const type = async (name, text) => {
+    await field(name).click();
+    await field(name).press("ControlOrMeta+a");
+    await field(name).pressSequentially(text);
+  };
   const isBase = async (name) =>
     (await card(name).getAttribute("class")).includes("base");
 
@@ -106,18 +108,18 @@ try {
   assert.equal(await view.getByRole("button", { name: /添加币种/ }).count(), 1);
   assert.equal(await value("美元 USD"), "14.29");
   assert.equal(await value("日元 JPY"), "2,142.86");
-  await field("人民币 CNY").fill("700");
+  await type("人民币 CNY", "700");
   assert.equal(await value("美元 USD"), "100.00");
-  await field("人民币 CNY").fill("abc");
+  await type("人民币 CNY", "abc");
   await view.getByText("请输入数字").waitFor();
-  await field("人民币 CNY").fill("700");
+  await type("人民币 CNY", "700");
 
   // 切换基准：点美元卡片，美元成为基准，其余按美元重新换算。
   await card("美元 USD").click();
   assert(await isBase("美元 USD"));
   assert(!(await isBase("人民币 CNY")));
   assert.equal(await value("美元 USD"), "100");
-  await field("美元 USD").fill("700");
+  await type("美元 USD", "700");
   assert.equal(await value("人民币 CNY"), "4,900.00");
   assert.equal(await value("欧元 EUR"), "630.00");
   await view.getByText("1 USD = 7.00 CNY").waitFor();
@@ -125,6 +127,9 @@ try {
   // 搜索并添加：搜“泰”点泰铢。
   await view.locator("#add").click();
   await view.getByRole("dialog").waitFor();
+  // 搜索框同样逐键输入。
+  await view.getByLabel("搜索币种").pressSequentially("thb");
+  assert.equal(await view.locator("#results li").count(), 1);
   await view.getByLabel("搜索币种").fill("泰");
   assert.equal(await view.locator("#results li").count(), 1);
   await view.getByRole("button", { name: "添加 泰铢 THB" }).click();
@@ -146,15 +151,15 @@ try {
   await view.getByRole("button", { name: "添加 美元 USD" }).click();
   await view.getByRole("button", { name: "完成" }).click();
   await field("美元 USD").click();
-  await field("美元 USD").fill("700");
-  await p.waitForFunction(() => {
-    const plugin = JSON.parse(localStorage.getItem("anypath.v1.local"))
+  await type("美元 USD", "700");
+  await p.waitForFunction((slot) => {
+    const plugin = JSON.parse(localStorage.getItem(slot))
       .plugins[0];
     const saved = plugin.data && JSON.parse(plugin.data);
     return (
       saved && saved.list.join() === "CNY,EUR,HKD,THB,USD" && saved.amount === "700"
     );
-  });
+  }, browserSlot);
 
   // 重新打开：列表、基准和金额不变；汇率还新，不再请求。
   const before = calls;
@@ -206,11 +211,11 @@ try {
   await p.keyboard.press("ArrowLeft");
   await p.keyboard.press("ArrowLeft");
   assert.equal(await order(), "USD,CNY,THB,EUR,HKD");
-  await p.waitForFunction(() => {
-    const plugin = JSON.parse(localStorage.getItem("anypath.v1.local"))
+  await p.waitForFunction((slot) => {
+    const plugin = JSON.parse(localStorage.getItem(slot))
       .plugins[0];
     return JSON.parse(plugin.data).list.join() === "USD,CNY,THB,EUR,HKD";
-  });
+  }, browserSlot);
   await p.reload();
   await open();
   await view.getByText("汇率日期 2026-12-14").waitFor();
@@ -221,7 +226,7 @@ try {
   await view.getByRole("button", { name: "刷新汇率" }).click();
   await view.getByText("未能更新，正在使用上次的汇率").waitFor();
   await view.getByText("汇率日期 2026-12-14").waitFor();
-  await field("美元 USD").fill("1");
+  await type("美元 USD", "1");
   assert.equal(await value("人民币 CNY"), "7.00");
   assert.deepEqual(other, []);
   if (process.env.SHOT) {
@@ -229,7 +234,7 @@ try {
     online = true;
     await view.getByRole("button", { name: "刷新汇率" }).click();
     await view.locator("#hint:empty").waitFor({ state: "attached" });
-    await field("美元 USD").fill("100");
+    await type("美元 USD", "100");
     await field("美元 USD").blur();
     const shots = [
       ["wide-dark", 1280, 800, "dark"],
