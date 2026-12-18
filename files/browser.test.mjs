@@ -86,9 +86,11 @@ const address = await new Promise((done) => createInterface({ input: service.std
 
 const nas = "a".repeat(32),
   old = "c".repeat(32);
-let offline = false;
+let offline = false,
+  forwarded = 0;
 // Forwards a device service request as the device program would.
 async function forward(r, rest, peer) {
+  forwarded++;
   if (offline) return r.fulfill({ status: 503, body: "设备未连接" });
   if (rest === "info") return r.fulfill({ json: { id: nas, services: ["files"] }, headers: cors });
   const res = await r.fetch({
@@ -110,6 +112,8 @@ try {
   const p = await browser.newPage({ viewport: { width: 1100, height: 820 }, acceptDownloads: true });
   p.setDefaultTimeout(8000);
   p.on("pageerror", (e) => console.error(e));
+  // A controllable clock shows the plugin does not refresh on a timer.
+  await p.clock.install();
   const origin = "https://files.test";
   await officialMarket(p);
   await p.addInitScript((fp) => (window.__ANYPATH_TEST_PUBLISHER__ = fp), fingerprint);
@@ -235,6 +239,13 @@ try {
   await button("刷新").click();
   await button("又一个.txt").waitFor();
   await shot(p, "desktop-readonly");
+  // 不定时刷新: staying on a folder reads nothing more, so a sleeping disk
+  // on the sharing device can stay asleep.
+  await p.waitForTimeout(600);
+  const before = forwarded;
+  await p.clock.runFor(5 * 60 * 1000);
+  await p.waitForTimeout(600);
+  assert.equal(forwarded, before, "停留时不应定时读取文件夹");
 
   // Read-write share through the server: marked as relayed.
   await button("文档 · 读写").click();

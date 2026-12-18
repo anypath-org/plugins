@@ -1,7 +1,6 @@
 // 经宿主访问账号内设备的文件类服务。服务名和文案在 product.js，本机设置页在 local.js；
 // 「网盘」插件复用本文件。插件拿不到代理令牌和会话，宿主替它选路（直连、组网中继或经服务器转发）。
 const $ = (id) => document.getElementById(id);
-const REFRESH_MS = 30000;
 const state = {
   platform: "web",
   devices: [],
@@ -516,10 +515,10 @@ async function refresh(mode) {
   }
 }
 $("refresh").onclick = () => refresh("manual");
+// 回到页面时刷新；不定时刷新，免得共享设备上休眠的硬盘被反复唤醒。
 const quietly = () => document.hidden || busy() || refresh("quiet");
 document.addEventListener("visibilitychange", quietly);
 addEventListener("focus", quietly);
-setInterval(quietly, REFRESH_MS);
 
 // 窄屏在列表顶部下拉刷新。
 {
