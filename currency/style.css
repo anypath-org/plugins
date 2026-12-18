@@ -164,6 +164,28 @@ button:disabled {
 .symbol.long {
   font-size: 12px;
 }
+.symbol.flag {
+  background: none;
+}
+.symbol.flag img {
+  width: 36px;
+  height: 24px;
+  border-radius: 5px;
+  object-fit: cover;
+  /* 白底的旗帜在浅色卡片上也看得出边。 */
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.12);
+}
+:root[data-theme="dark"] .symbol.flag {
+  background: none;
+}
+:root[data-theme="dark"] .symbol.flag img {
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.16);
+}
+#results .symbol.flag img {
+  width: 30px;
+  height: 20px;
+  border-radius: 4px;
+}
 :root[data-theme="dark"] .symbol {
   background: hsl(var(--hue) 35% 20%);
   color: hsl(var(--hue) 85% 76%);

@@ -73,6 +73,13 @@ assert.equal(symbol("HKD"), "HK$");
 assert.equal(symbol("EUR"), "€");
 assert.equal(symbol("THB"), "฿");
 for (const c of CURRENCIES) assert(symbol(c.code).length <= 3, c.code);
+// 国旗：每种货币一面，没有对应国旗的（非洲法郎）和新台币用符号。
+const { FLAGS } = require("./flags.js");
+for (const c of CURRENCIES)
+  if (["XOF", "XAF", "TWD"].includes(c.code)) assert(!FLAGS[c.code], c.code);
+  else assert.match(FLAGS[c.code] ?? "", /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/, c.code);
+assert.deepEqual(Object.keys(FLAGS).sort(), CURRENCIES.map((c) => c.code).filter((c) => FLAGS[c]).sort());
+assert(!/<script|on\w+=|href=/i.test(Object.values(FLAGS).join("")), "flags are plain drawings");
 assert.equal(hue("USD"), hue("USD"));
 assert(hue("USD") >= 0 && hue("USD") < 360);
 assert.equal(plain(14.285714285), "14.29");

@@ -41,7 +41,15 @@ function el(tag, props, ...children) {
   node.append(...children);
   return node;
 }
+// 有国旗的货币显示国旗，图片以 data 地址载入，多面旗帜的内部 id 互不干扰。
 function badge(code) {
+  const svg = FLAGS[code];
+  if (svg) {
+    const img = el("img", { src: "data:image/svg+xml," + encodeURIComponent(svg), alt: "" });
+    const node = el("span", { className: "symbol flag" }, img);
+    node.setAttribute("aria-hidden", "true");
+    return node;
+  }
   const text = symbol(code);
   const node = el("span", { className: "symbol" + (text.length > 2 ? " long" : "") }, text);
   node.style.setProperty("--hue", hue(code));

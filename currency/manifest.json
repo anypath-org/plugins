@@ -3,10 +3,10 @@
   "view": "web",
   "id": "org.anypath.business.currency",
   "name": "汇率计算器",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "engines": { "anypath": ">=1.0.10" },
   "description": "选择币种并输入金额，同时换算成多种货币。汇率每日更新，断网时使用上次的汇率。",
   "icon": "chart",
-  "changelog": "修复无法用键盘输入金额和搜索币种",
+  "changelog": "币种图标改为国旗（非洲法郎和新台币仍用货币符号）",
   "permissions": ["storage"]
 }

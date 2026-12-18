@@ -104,6 +104,10 @@ try {
   await view.getByText("汇率日期 2026-12-14").waitFor();
   assert.equal(await value("人民币 CNY"), "100");
   assert(await isBase("人民币 CNY"));
+  // 卡片显示国旗，图片在宿主的内容策略下能加载。
+  const flag = card("人民币 CNY").locator(".symbol img");
+  await flag.waitFor();
+  assert((await flag.evaluate((i) => i.complete && i.naturalWidth)) > 0);
   // 只有顶部一个“添加币种”入口。
   assert.equal(await view.getByRole("button", { name: /添加币种/ }).count(), 1);
   assert.equal(await value("美元 USD"), "14.29");

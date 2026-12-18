@@ -7,3 +7,7 @@ drives-service embeds rclone (github.com/rclone/rclone, MIT, Copyright (C) 2012
 Nick Craig-Wood) and its dependencies. Their license texts are in
 drives-service/licenses.txt and shown by the program's command "licenses".
 PikPak is a trademark of its owner; the plugin is not affiliated with it.
+
+currency/flags.js contains flag drawings from country-flag-icons
+(github.com/catamphetamine/country-flag-icons, MIT, Copyright (c) 2020
+@catamphetamine); the license text is kept at the top of that file.
