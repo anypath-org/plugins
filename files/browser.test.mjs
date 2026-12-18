@@ -77,6 +77,8 @@ wav.write("data", 36);
 wav.writeUInt32LE(16000, 40);
 writeFileSync(join(videos, "片段.wav"), wav);
 writeFileSync(join(videos, "setup.exe"), randomBytes(64));
+writeFileSync(join(videos, ".DS_Store"), "finder");
+writeFileSync(join(videos, "Thumbs.db"), "thumbs");
 const token = randomBytes(16).toString("hex");
 const env = { ...process.env, ANYPATH_DATA: data, ANYPATH_TOKEN: token, ANYPATH_LISTEN: "127.0.0.1:0" };
 execFileSync(program, ["share", "add", "视频", videos], { env });
@@ -155,6 +157,15 @@ try {
   // Read-only share: browse, preview, download; no write operations.
   await button("视频 · 只读").click();
   await button("说明.txt").waitFor();
+  // 隐藏文件默认不显示，列表底部的开关可以显示和再隐藏。
+  assert.equal(await button(".DS_Store").count(), 0);
+  assert.equal(await button("Thumbs.db").count(), 0);
+  await v.getByText("2 个隐藏文件未显示").waitFor();
+  await button("显示隐藏文件").click();
+  await button(".DS_Store").waitFor();
+  await button("Thumbs.db").waitFor();
+  await button("不显示隐藏文件").click();
+  await button(".DS_Store").waitFor({ state: "detached" });
   // 浏览器版没有本机程序：不能同步到本机。
   assert.equal(await button("同步到本机").isVisible(), false);
   assert.equal(await v.locator("#sync-nav").isVisible(), false);

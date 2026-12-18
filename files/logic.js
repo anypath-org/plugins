@@ -40,6 +40,11 @@ function filterEntries(list, text) {
   return q ? list.filter((e) => e.name.toLowerCase().includes(q)) : list;
 }
 
+// 隐藏文件：以「.」开头的（macOS、Linux 的习惯，如 .DS_Store），以及 Windows 自动生成的 Thumbs.db、desktop.ini。
+function hiddenName(name) {
+  return name.startsWith(".") || /^(thumbs\.db|desktop\.ini)$/i.test(name);
+}
+
 // 两次读取的目录内容是否一样（与顺序无关），用于静默刷新时决定要不要重绘。
 function sameEntries(a, b) {
   if (a.length !== b.length) return false;
@@ -211,6 +216,7 @@ if (typeof module !== "undefined")
     formatTime,
     shortTime,
     filterEntries,
+    hiddenName,
     sameEntries,
     iconOf,
     parentPath,

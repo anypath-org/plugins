@@ -53,6 +53,9 @@ const names = [{ name: "Report.PDF" }, { name: "照片", dir: true }, { name: "n
 assert.deepEqual(L.filterEntries(names, " report ").map((e) => e.name), ["Report.PDF"]);
 assert.deepEqual(L.filterEntries(names, "照").map((e) => e.name), ["照片"]);
 assert.equal(L.filterEntries(names, "").length, 3);
+// 隐藏文件：以「.」开头的，以及 Windows 自动生成的 Thumbs.db、desktop.ini。
+for (const n of [".DS_Store", ".env", ".git", "Thumbs.db", "thumbs.db", "desktop.ini", "Desktop.ini"]) assert.equal(L.hiddenName(n), true, n);
+for (const n of ["说明.txt", "a.DS_Store", "Thumbs.db.bak", "desktop"]) assert.equal(L.hiddenName(n), false, n);
 // A quiet refresh redraws only when something a row shows has changed.
 assert.equal(L.sameEntries([{ name: "a", size: 1, modified: 5 }], [{ name: "a", size: 1, modified: 5 }]), true);
 assert.equal(L.sameEntries([{ name: "a", size: 1, modified: 5 }], [{ name: "a", size: 2, modified: 5 }]), false);

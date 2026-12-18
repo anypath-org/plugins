@@ -16,6 +16,7 @@ const state = {
   local: false, // 右侧显示本机设置页
   hasLocal: false, // 本机运行着本插件的程序
   sort: { key: "name", desc: false },
+  hidden: false, // 显示隐藏文件；对所有文件夹生效，关闭插件后恢复为不显示
   seq: 0, // 丢弃过期的目录结果
 };
 const readonly = () => state.platform === "android" || !state.share || state.share.mode !== "rw";
@@ -403,7 +404,9 @@ function show() {
     b.setAttribute("aria-pressed", String(on));
     b.textContent = b.textContent.replace(/ [↑↓]$/, "") + (on ? (state.sort.desc ? " ↓" : " ↑") : "");
   }
-  const list = online ? filterEntries(state.entries, state.filter) : [];
+  const visible = state.hidden ? state.entries : state.entries.filter((e) => !hiddenName(e.name));
+  const list = online ? filterEntries(visible, state.filter) : [];
+  const hiddenCount = state.entries.length - state.entries.filter((e) => !hiddenName(e.name)).length;
   $("message").textContent = !has
     ? product.choose
     : !online
@@ -414,10 +417,16 @@ function show() {
           ? state.error
           : !state.entries.length
             ? "文件夹为空"
-            : !list.length
+            : !visible.length
+              ? "只有隐藏文件"
+              : !list.length
               ? "没有匹配的文件"
               : "";
   $("entries").replaceChildren(...sortEntries(list, state.sort.key, state.sort.desc).map(row));
+  const note = $("hidden-note");
+  note.hidden = !online || state.status !== "ready" || !hiddenCount;
+  note.firstChild.textContent = hiddenCount + (state.hidden ? " 个隐藏文件已显示" : " 个隐藏文件未显示");
+  note.lastChild.textContent = state.hidden ? "不显示隐藏文件" : "显示隐藏文件";
   // 「文件」的 sync.js 在这里更新「同步到本机」。
   window.afterShow?.();
 }
@@ -491,6 +500,10 @@ $("sort").onclick = () =>
       { tick: state.sort.key === key },
     ]),
   );
+$("hidden-note").lastChild.onclick = () => {
+  state.hidden = !state.hidden;
+  show();
+};
 $("filter").addEventListener("input", (e) => {
   state.filter = e.target.value;
   show();

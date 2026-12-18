@@ -1039,3 +1039,30 @@ progress::-moz-progress-bar {
 #sync-nav h2 {
   margin-top: 14px;
 }
+
+/* 隐藏文件开关：列表末尾一行，只在当前文件夹有隐藏文件时出现。 */
+.hidden-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 10px;
+  margin: 12px 0 20px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.hidden-note[hidden] {
+  display: none;
+}
+.hidden-note button {
+  font: inherit;
+  color: var(--accent);
+  background: none;
+  border: none;
+  padding: 4px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.hidden-note button:hover {
+  background: var(--wash);
+}
