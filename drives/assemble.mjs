@@ -26,6 +26,8 @@ function index() {
   replace("本机共享", "本机网盘");
   replace('      <symbol id="i-dir"', cloud + '      <symbol id="i-dir"');
   replace('<use href="#i-share" />', '<use href="#i-cloud" />');
+  // 同步到本机只属于「文件」。
+  replace('    <script src="sync.js"></script>\n', "");
   replace('    <script src="local.js"></script>\n', '    <script src="local.js"></script>\n    <script src="downloads.js"></script>\n');
   return html;
 }

@@ -1,0 +1,296 @@
+// 同步到本机（只属于「文件」）：把其他电脑共享的文件夹单向同步到本机文件夹。
+// 任务由本机程序执行，界面只经 anypath.local 读写 /local/sync。
+(() => {
+  const $ = (id) => document.getElementById(id);
+  let tasks = [];
+  let peers = true; // 设备程序能替插件程序访问其他设备
+  let enabled = false; // 本机程序在运行并支持同步
+  let timer;
+
+  async function request(path, method = "GET", value) {
+    const r = await anypath.local("sync" + (path ? "/" + path : ""), {
+      method,
+      ...(value && { headers: { "Content-Type": "application/json" }, body: JSON.stringify(value) }),
+    });
+    const body = r.body ? JSON.parse(r.body) : null;
+    if (r.status >= 400) throw Error((body && body.error) || "操作失败");
+    return body;
+  }
+
+  // 有任务时每 2 秒读一次状态，页面不可见时停下。
+  async function poll() {
+    clearTimeout(timer);
+    try {
+      const r = await request("");
+      tasks = r.tasks;
+      peers = r.peers;
+      enabled = true;
+    } catch {
+      enabled = false;
+      tasks = [];
+    }
+    draw();
+    if (enabled && !document.hidden) timer = setTimeout(poll, tasks.length ? 2000 : 30000);
+  }
+  document.addEventListener("visibilitychange", () => document.hidden || poll());
+
+  async function act(t, path, method, done, value) {
+    try {
+      await request(t.id + (path ? "/" + path : ""), method, value);
+      if (done) toast(done);
+    } catch (e) {
+      toast(e.message, "error");
+    }
+    await poll();
+    // 回收站可能多了本机被替换的版本。
+    if (!$("local").hidden) window.localPage?.load();
+  }
+
+  // ---- 状态文字 ----
+  const folderName = (t) => t.local.split(/[\\/]/).filter(Boolean).pop() || t.local;
+  function ago(ms) {
+    if (!ms) return "";
+    const s = (Date.now() - ms) / 1000;
+    if (s < 60) return "刚刚";
+    if (s < 3600) return Math.floor(s / 60) + " 分钟前";
+    return shortTime(ms);
+  }
+  // [文字, 是否需要注意]
+  function status(t) {
+    const c = t.conflicts.length;
+    const also = c && t.state !== "idle" ? " · 冲突 " + c + " 个" : "";
+    switch (t.state) {
+      case "paused":
+        return ["已暂停" + also, false];
+      case "offline":
+        return ["等待对方上线" + also, false];
+      case "space":
+        return ["已暂停：空间不足" + also, true];
+      case "error":
+        return [(t.message || "同步出错") + also, true];
+      case "syncing":
+        return [(t.pending ? "正在同步 " + t.pending + " 个" : "正在检查…") + also, false];
+    }
+    if (c) return ["冲突 " + c + " 个", true];
+    return ["已同步 · " + (ago(t.last) || "刚刚"), false];
+  }
+
+  function draw() {
+    drawNav();
+    drawSection();
+    window.afterShow();
+  }
+
+  // ---- 左侧：任务和状态 ----
+  let navKey = "";
+  function drawNav() {
+    $("sync-nav").hidden = !enabled || !tasks.length;
+    const items = tasks.map((t) => [t.id, folderName(t), t.source, ...status(t)]);
+    const key = JSON.stringify(items);
+    if (key === navKey) return;
+    navKey = key;
+    $("sync-tasks").replaceChildren(
+      ...items.map(([id, name, source, text, bad]) =>
+        el(
+          "li",
+          {},
+          el(
+            "button",
+            {
+              type: "button",
+              className: "share sync-task",
+              ariaLabel: name + " · " + text,
+              title: source + " → " + name,
+              on: { click: () => reveal(id) },
+            },
+            icon("refresh"),
+            el("span", { className: "label" }, el("span", { textContent: name }), el("small", { className: bad ? "bad" : "", textContent: text })),
+          ),
+        ),
+      ),
+    );
+  }
+  function reveal(id) {
+    openLocal();
+    draw();
+    const row = $("sync-" + id);
+    if (!row) return;
+    row.scrollIntoView({ block: "center" });
+    row.classList.add("flash");
+    setTimeout(() => row.classList.remove("flash"), 1500);
+  }
+
+  // ---- 本机设置页：任务详情 ----
+  const rows = new Map(); // 任务 → { key, node, status, bar }
+  const kinds = {
+    modified: "两边都改了",
+    exists: "同步前本机已有不同的同名文件",
+    deleted: "对方已删除，本机改过",
+  };
+  const button = (text, label, onclick, className = "btn") =>
+    el("button", { type: "button", className, ariaLabel: label, textContent: text, on: { click: onclick } });
+
+  function row(t) {
+    const key = JSON.stringify([t.source, t.local, t.state === "paused", t.conflicts, t.skipped, t.poll]);
+    const old = rows.get(t.id);
+    const r = old?.key === key ? old : { key };
+    if (r !== old) {
+      r.status = el("small");
+      r.bar = el("progress", { max: 1, value: 0, ariaLabel: "同步进度" });
+      const name = t.source;
+      const conflicts = t.conflicts.map((c) => {
+        const file = c.path.split("/").pop();
+        return el(
+          "li",
+          {},
+          el("span", { className: "file", textContent: c.path }),
+          el("small", { textContent: kinds[c.kind] || "" }),
+          button(c.kind === "deleted" ? "移进回收站" : "用对方版本", (c.kind === "deleted" ? "移进回收站 · " : "用对方版本 · ") + file, () =>
+            act(t, "resolve", "POST", c.kind === "deleted" ? "已移进回收站" : "正在换成对方的版本", { path: c.path, use: "remote" }),
+          ),
+          button("保留本机", "保留本机 · " + file, () => act(t, "resolve", "POST", "已保留本机版本", { path: c.path, use: "local" })),
+        );
+      });
+      r.node = el(
+        "li",
+        { id: "sync-" + t.id },
+        el(
+          "div",
+          { className: "sync-task-info" },
+          el("b", { textContent: name + " → " + t.local }),
+          r.status,
+          t.poll ? el("small", { textContent: "对方无法实时通知，每分钟检查一次（" + t.poll + "）" }) : null,
+          r.bar,
+          conflicts.length
+            ? el(
+                "details",
+                { open: true },
+                el("summary", { textContent: "冲突 " + conflicts.length + " 个：本机文件保持不变，等你决定" }),
+                el("ul", { className: "conflicts" }, ...conflicts),
+              )
+            : null,
+          t.skipped.length
+            ? el(
+                "details",
+                {},
+                el("summary", { textContent: t.skipped.length + " 个文件无法保存到本机，已跳过" }),
+                el("ul", {}, ...t.skipped.map((s) => el("li", { textContent: s.path + "：" + s.reason }))),
+              )
+            : null,
+        ),
+        el(
+          "div",
+          { className: "sync-task-actions" },
+          t.state === "paused" ? null : button("立即检查", "立即检查 · " + name, () => act(t, "check", "POST")),
+          t.state === "paused"
+            ? button("继续", "继续 · " + name, () => act(t, "resume", "POST", "已继续"))
+            : button("暂停", "暂停 · " + name, () => act(t, "pause", "POST", "已暂停")),
+          button("删除任务", "删除任务 · " + name, () => remove(t)),
+        ),
+      );
+      rows.set(t.id, r);
+    }
+    const [text, bad] = status(t);
+    const extra = t.state === "syncing" && t.bytes ? " · " + formatSize(t.got) + " / " + formatSize(t.bytes) : "";
+    if (r.status.textContent !== text + extra) r.status.textContent = text + extra;
+    r.status.className = bad ? "bad" : "";
+    r.bar.hidden = !(t.state === "syncing" && t.bytes);
+    if (t.bytes) r.bar.value = t.got / t.bytes;
+    return r.node;
+  }
+
+  function drawSection() {
+    $("sync-section").hidden = !enabled || !tasks.length;
+    for (const id of rows.keys()) if (!tasks.some((t) => t.id === id)) rows.delete(id);
+    const nodes = tasks.map(row);
+    const list = $("syncs");
+    // 未变的行不重新插入，以免丢失焦点。
+    if (nodes.length !== list.children.length || nodes.some((n, i) => n !== list.children[i])) list.replaceChildren(...nodes);
+  }
+
+  async function remove(t) {
+    const ok = await ask(
+      "删除同步任务？",
+      "不再同步「" + t.source + "」。本机文件夹 " + t.local + " 中的文件保持原样；同步时移进回收站的文件留在该文件夹的 .anypath-trash 中。",
+      [["取消", false, "plain"], ["删除任务", true, "danger"]],
+    );
+    if (!ok) return;
+    await act(t, "", "DELETE", "已删除同步任务，本机文件保持原样");
+    window.localPage?.load();
+  }
+
+  // ---- 浏览时：「同步到本机」 ----
+  window.afterShow = () => {
+    const d = state.device;
+    $("sync-here").hidden = !(enabled && !state.local && d && !d.self && state.share && d.online && state.status !== "offline");
+  };
+
+  let draft = null;
+  $("sync-here").onclick = async () => {
+    if (!peers) {
+      await ask("需要更新 AnyPath", "同步需要设备程序替「文件」访问其他设备。请先更新 AnyPath 到最新版本，再回来同步。", [["知道了", true]]);
+      return;
+    }
+    draft = {
+      device: state.device.id,
+      deviceName: state.device.name,
+      share: state.share.name,
+      path: state.path,
+    };
+    $("sync-from").textContent = [draft.deviceName, draft.share, ...(draft.path ? draft.path.split("/") : [])].join(" / ");
+    $("sync-local").value = "";
+    $("sync-error").hidden = true;
+    $("sync-dialog").hidden = false;
+    $("sync-pick").focus();
+  };
+  const close = () => {
+    $("sync-dialog").hidden = true;
+    draft = null;
+  };
+  $("sync-cancel").onclick = close;
+  $("sync-pick").onclick = async () => {
+    try {
+      const dir = await anypath.pickDirectory();
+      if (dir) {
+        $("sync-local").value = dir;
+        $("sync-error").hidden = true;
+      }
+    } catch (e) {
+      toast(e.message, "error");
+    }
+  };
+  let starting = false;
+  async function start() {
+    if (!draft || starting) return;
+    const local = $("sync-local").value.trim();
+    const problem = (text) => {
+      $("sync-error").textContent = text;
+      $("sync-error").hidden = false;
+    };
+    if (!local) return problem("请先选择本机文件夹");
+    starting = true;
+    $("sync-start").disabled = true;
+    try {
+      await request("", "POST", { ...draft, local });
+      close();
+      toast("已开始同步到 " + local);
+      await poll();
+    } catch (e) {
+      problem(e.message);
+    } finally {
+      starting = false;
+      $("sync-start").disabled = false;
+    }
+  }
+  $("sync-start").onclick = start;
+  $("sync-local").oninput = () => ($("sync-error").hidden = true);
+  $("sync-local").onkeydown = (e) => {
+    if (e.key !== "Enter" || e.isComposing) return;
+    e.preventDefault();
+    start();
+  };
+
+  anypath.ready.then((info) => {
+    if (info.local === true) poll();
+  });
+})();

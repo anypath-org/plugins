@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -336,18 +337,33 @@ type syncWorker struct {
 	state   string
 	message string
 	poll    string
-	jobs    int
-	bytes   int64
-	got     int64
-	current []string
 	view0   SyncView // conflicts, skipped and last, after each pass
+
+	// Downloads go on while further changes are compared: a queue,
+	// smallest first, and what runs, by path.
+	queue    []syncJob
+	running  map[string]*runningJob
+	workers  int
+	express  bool  // the extra worker for small files runs
+	failures int   // downloads that failed since the queue was last empty
+	failure  error // the first of them
+	space    error // the disk is full: no more downloads until the next comparison
+	passErr  error // the last comparison failed
+	bytes    int64
+	got      int64
+}
+
+type runningJob struct {
+	job    syncJob
+	cancel func()
 }
 
 func (m *syncManager) startWorker(t SyncTask) *syncWorker {
 	ctx, cancel := context.WithCancel(context.Background())
 	w := &syncWorker{m: m, task: t, peer: newPeer(m.peers, m.token, t), file: filepath.Join(m.dir, t.ID+".json"),
 		ctx: ctx, cancel: cancel, done: make(chan struct{}), quiet: make(chan struct{}), wake: make(chan struct{}, 1),
-		pending: map[string]bool{}, later: map[string]time.Time{}, seen: map[string][3]int64{}, state: "syncing"}
+		pending: map[string]bool{}, later: map[string]time.Time{}, seen: map[string][3]int64{}, state: "syncing",
+		running: map[string]*runningJob{}}
 	w.st = loadSyncState(w.file)
 	w.publish()
 	go w.watcher()
@@ -374,7 +390,11 @@ func (w *syncWorker) view() SyncView {
 	v := w.view0
 	v.SyncTask, v.Source = w.task, w.task.Source()
 	v.State, v.Message, v.Poll = w.state, w.message, w.poll
-	v.Pending, v.Bytes, v.Got, v.Current = w.jobs, w.bytes, w.got, slices.Clone(w.current)
+	v.Pending, v.Bytes, v.Got = len(w.queue)+len(w.running), w.bytes, w.got
+	for p := range w.running {
+		v.Current = append(v.Current, p)
+	}
+	slices.Sort(v.Current)
 	return v
 }
 
@@ -533,6 +553,7 @@ func (w *syncWorker) loop() {
 		}
 		if !online || !full && len(paths) == 0 {
 			w.mu.Unlock()
+			w.settle()
 			continue
 		}
 		w.full, w.pending = false, map[string]bool{}
@@ -544,21 +565,58 @@ func (w *syncWorker) loop() {
 			return
 		}
 		w.mu.Lock()
+		w.passErr = err
 		if err != nil {
 			w.fails++
 			w.due = now.Add(backoff(w.fails - 1))
-		} else {
-			w.fails = 0
-			if full || w.due.IsZero() {
-				w.due = now.Add(syncFull)
-			}
-			w.state, w.message = "idle", ""
+		} else if full || w.due.IsZero() {
+			w.due = now.Add(syncFull)
 		}
-		w.jobs, w.bytes, w.got, w.current = 0, 0, 0, nil
 		w.mu.Unlock()
 		if err != nil {
 			w.failed(err, false)
 		}
+		w.settle()
+	}
+}
+
+// settle shows how the task stands once its downloads are done: synced,
+// or why not.
+func (w *syncWorker) settle() {
+	w.mu.Lock()
+	if len(w.queue)+len(w.running) > 0 || w.workers > 0 || w.express {
+		w.mu.Unlock()
+		return
+	}
+	w.bytes, w.got = 0, 0
+	var err error
+	switch {
+	case w.space != nil:
+		err, w.space = w.space, nil
+	case w.failures > 0:
+		err = fmt.Errorf("%d 个文件未能下载，稍后重试。%w", w.failures, w.failure)
+		w.failures, w.failure = 0, nil
+	}
+	if err != nil {
+		w.fails++
+		w.due = time.Now().Add(backoff(w.fails - 1))
+		w.mu.Unlock()
+		w.failed(err, false)
+		return
+	}
+	done := w.state == "syncing" && w.passErr == nil && w.online
+	if done {
+		w.fails = 0
+		w.state, w.message = "idle", ""
+	}
+	w.mu.Unlock()
+	if done {
+		os.Remove(filepath.Join(w.task.Local, partDir)) // if empty
+		w.stMu.Lock()
+		w.st.Last = time.Now().UnixMilli()
+		w.save()
+		w.publish()
+		w.stMu.Unlock()
 	}
 }
 
@@ -649,21 +707,13 @@ func (w *syncWorker) pass(full bool, paths []string) error {
 	}
 	jobs := w.compare(snap)
 	if full {
-		w.st.Last = time.Now().UnixMilli()
 		w.cleanParts(jobs)
 	}
 	w.save()
 	w.publish()
 	w.stMu.Unlock()
-	err := w.download(jobs)
-	w.stMu.Lock()
-	if err == nil && !full {
-		w.st.Last = time.Now().UnixMilli()
-	}
-	w.save()
-	w.publish()
-	w.stMu.Unlock()
-	return err
+	w.enqueue(jobs)
+	return nil
 }
 
 func (w *syncWorker) at(rel string) string {
@@ -694,10 +744,9 @@ func localValid(p string) bool {
 func caseless() bool { return syncOS == "windows" || syncOS == "darwin" }
 
 type syncJob struct {
-	path    string
-	size    int64
-	mod     int64
-	replace *syncRec // the synced version expected at the path
+	path string
+	size int64
+	mod  int64
 }
 
 // compare brings the record and this folder in line with snap except for
@@ -911,12 +960,7 @@ func (w *syncWorker) compare(snap *snapshot) []syncJob {
 		if !w.settled(p, e, now) {
 			continue
 		}
-		j := syncJob{path: p, size: e.Size, mod: e.Modified}
-		if r != nil && lerr == nil {
-			was := *r
-			j.replace = &was
-		}
-		jobs = append(jobs, j)
+		jobs = append(jobs, syncJob{path: p, size: e.Size, mod: e.Modified})
 	}
 	return jobs
 }
@@ -972,16 +1016,22 @@ func partFile(j syncJob) string {
 func (w *syncWorker) cleanParts(jobs []syncJob) {
 	dir := filepath.Join(w.task.Local, partDir)
 	want := map[string]bool{}
-	for _, j := range jobs {
+	w.mu.Lock()
+	for _, j := range append(slices.Clone(w.queue), jobs...) {
 		want[partFile(j)] = true
 	}
+	for _, r := range w.running {
+		want[partFile(r.job)] = true
+	}
+	busy := len(w.queue)+len(w.running) > 0
+	w.mu.Unlock()
 	old, _ := os.ReadDir(dir)
 	for _, e := range old {
 		if !want[e.Name()] {
 			os.Remove(filepath.Join(dir, e.Name()))
 		}
 	}
-	if len(jobs) == 0 {
+	if len(jobs) == 0 && !busy {
 		os.Remove(dir)
 	}
 }
@@ -1005,66 +1055,90 @@ func sizeText(n int64) string {
 	return fmt.Sprintf("%d KB", (n+1023)/1024)
 }
 
-// download fetches the jobs, three at a time. A full disk stops all.
-func (w *syncWorker) download(jobs []syncJob) error {
+const expressSize = 16 << 20 // files the extra worker takes
+
+// enqueue adds downloads. A newer version of a file replaces the one
+// waiting or running.
+func (w *syncWorker) enqueue(jobs []syncJob) {
 	if len(jobs) == 0 {
-		return nil
+		return
 	}
-	parts := filepath.Join(w.task.Local, partDir)
-	if err := os.MkdirAll(parts, 0o700); err != nil {
-		return &localError{err}
-	}
-	defer os.Remove(parts) // if empty
+	os.MkdirAll(filepath.Join(w.task.Local, partDir), 0o700)
 	w.mu.Lock()
-	w.jobs = len(jobs)
+	defer w.mu.Unlock()
+	w.space = nil
 	for _, j := range jobs {
+		if r := w.running[j.path]; r != nil {
+			if r.job == j {
+				continue
+			}
+			r.cancel()
+		}
+		if i := slices.IndexFunc(w.queue, func(q syncJob) bool { return q.path == j.path }); i >= 0 {
+			w.bytes -= w.queue[i].size
+			w.queue[i] = j
+		} else {
+			w.queue = append(w.queue, j)
+		}
 		w.bytes += j.size
 	}
-	w.mu.Unlock()
-	ctx, stop := context.WithCancelCause(w.ctx)
-	defer stop(nil)
-	queue := make(chan syncJob)
-	var wg sync.WaitGroup
-	var mu sync.Mutex
-	var first error
-	failed := 0
-	for range syncParallel {
-		wg.Go(func() {
-			for j := range queue {
-				err := w.one(ctx, j, parts)
-				if err == nil || ctx.Err() != nil {
-					continue
-				}
-				if errors.Is(err, errSpace) {
-					stop(err)
-					continue
-				}
-				mu.Lock()
-				failed++
-				if first == nil {
-					first = fmt.Errorf("%s：%w", j.path, err)
-				}
-				mu.Unlock()
+	slices.SortStableFunc(w.queue, func(a, b syncJob) int { return cmp.Compare(a.size, b.size) })
+	for w.workers < min(syncParallel, len(w.running)+len(w.queue)) {
+		w.workers++
+		go w.work(false)
+	}
+	// All busy: one more for small files, so a small change is not stuck
+	// behind large ones.
+	if w.workers == syncParallel && !w.express && len(w.queue) > 0 && w.queue[0].size <= expressSize {
+		w.express = true
+		go w.work(true)
+	}
+}
+
+// work downloads from the queue until it is empty (express: until no small
+// file waits).
+func (w *syncWorker) work(express bool) {
+	parts := filepath.Join(w.task.Local, partDir)
+	for {
+		w.mu.Lock()
+		if w.ctx.Err() != nil || w.space != nil || len(w.queue) == 0 || express && w.queue[0].size > expressSize {
+			if express {
+				w.express = false
+			} else {
+				w.workers--
 			}
-		})
-	}
-feed:
-	for _, j := range jobs {
-		select {
-		case queue <- j:
-		case <-ctx.Done():
-			break feed
+			w.mu.Unlock()
+			w.kick()
+			return
 		}
+		j := w.queue[0]
+		w.queue = w.queue[1:]
+		ctx, cancel := context.WithCancel(w.ctx)
+		r := &runningJob{job: j, cancel: cancel}
+		w.running[j.path] = r
+		w.mu.Unlock()
+		err := w.one(ctx, j, parts)
+		cancel()
+		w.mu.Lock()
+		if w.running[j.path] == r {
+			delete(w.running, j.path)
+		}
+		switch {
+		case err == nil, errors.Is(err, context.Canceled):
+			// Done, replaced by a newer version, or the task ended.
+		case errors.Is(err, errSpace):
+			// The others will not fit either; the next comparison retries.
+			w.space = err
+			w.queue = nil
+		default:
+			w.failures++
+			if w.failure == nil {
+				w.failure = fmt.Errorf("%s：%w", j.path, err)
+			}
+		}
+		w.mu.Unlock()
+		w.kick()
 	}
-	close(queue)
-	wg.Wait()
-	if err := context.Cause(ctx); err != nil {
-		return err
-	}
-	if failed > 0 {
-		return fmt.Errorf("%d 个文件未能下载，稍后重试。%w", failed, first)
-	}
-	return nil
 }
 
 func (w *syncWorker) one(ctx context.Context, j syncJob, parts string) error {
@@ -1076,18 +1150,7 @@ func (w *syncWorker) one(ctx context.Context, j syncJob, parts string) error {
 	if free, err := available(parts); err == nil && free < j.size-have+keepFree {
 		return &spaceError{need: j.size - have + keepFree - free}
 	}
-	w.mu.Lock()
-	w.current = append(w.current, j.path)
-	w.mu.Unlock()
 	counted := int64(0)
-	defer func() {
-		w.mu.Lock()
-		defer w.mu.Unlock()
-		if i := slices.Index(w.current, j.path); i >= 0 {
-			w.current = slices.Delete(w.current, i, i+1)
-		}
-		w.jobs--
-	}()
 	err := w.peer.fetch(ctx, join(w.task.Path, j.path), part, j.size, j.mod, func(n int64) {
 		w.mu.Lock()
 		w.got += n - counted
@@ -1097,23 +1160,29 @@ func (w *syncWorker) one(ctx context.Context, j syncJob, parts string) error {
 	if err != nil {
 		return err
 	}
-	return w.place(j, part)
+	return w.place(ctx, j, part)
 }
 
 // place moves a finished download to its path, unless the local file
 // changed meanwhile, which makes it a conflict.
-func (w *syncWorker) place(j syncJob, part string) error {
+func (w *syncWorker) place(ctx context.Context, j syncJob, part string) error {
 	w.stMu.Lock()
 	defer w.stMu.Unlock()
+	if ctx.Err() != nil {
+		os.Remove(part) // a newer version replaced it
+		return ctx.Err()
+	}
 	st := w.st
 	target := w.at(j.path)
+	r := st.Files[j.path]
 	fi, err := os.Lstat(target)
-	switch {
-	case j.replace == nil && err == nil, j.replace != nil && (err != nil || changed(j.replace, fi)):
+	if err == nil && (r == nil || r.Keep || changed(r, fi)) {
 		os.Remove(part)
-		if err == nil {
-			st.Conflicts[j.path] = &SyncConflict{Path: j.path, Kind: map[bool]string{true: "modified", false: "exists"}[j.replace != nil], Size: j.size, Mod: j.mod}
+		kind := "exists"
+		if r != nil {
+			kind = "modified"
 		}
+		st.Conflicts[j.path] = &SyncConflict{Path: j.path, Kind: kind, Size: j.size, Mod: j.mod}
 		return nil
 	}
 	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {

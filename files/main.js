@@ -134,7 +134,7 @@ function sheet(title, sub, items) {
 $("sheet").addEventListener("click", (e) => {
   if (e.target === $("sheet")) $("sheet").hidden = true;
 });
-const busy = () => !$("dialog").hidden || !$("sheet").hidden || !$("preview").hidden;
+const busy = () => !$("dialog").hidden || !$("sheet").hidden || !$("preview").hidden || !$("sync-dialog").hidden;
 
 // ---- 设备与共享 ----
 async function loadDevices(quiet) {
@@ -368,6 +368,7 @@ function show() {
     $("crumbs").replaceChildren(el("span", { textContent: product.local }));
     $("title").textContent = product.local;
     for (const id of ["route", "mode", "actions", "head"]) $(id).hidden = true;
+    window.afterShow?.();
     return;
   }
   const nav = $("crumbs");
@@ -418,6 +419,8 @@ function show() {
               ? "没有匹配的文件"
               : "";
   $("entries").replaceChildren(...sortEntries(list, state.sort.key, state.sort.desc).map(row));
+  // 「文件」的 sync.js 在这里更新「同步到本机」。
+  window.afterShow?.();
 }
 
 function actionsOf(e) {

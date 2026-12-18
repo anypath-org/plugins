@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -31,6 +32,7 @@ type syncRig struct {
 	mu      sync.Mutex
 	gets    []string // file downloads: path and Range
 	cut     map[string]int64
+	slow    map[string]chan struct{} // downloads held until closed
 }
 
 func fastSync(t *testing.T) {
@@ -43,7 +45,7 @@ func fastSync(t *testing.T) {
 
 func newSyncRig(t *testing.T) *syncRig {
 	fastSync(t)
-	r := &syncRig{t: t, srcData: t.TempDir(), srcDir: t.TempDir(), local: filepath.Join(t.TempDir(), "本机"), cut: map[string]int64{}}
+	r := &syncRig{t: t, srcData: t.TempDir(), srcDir: t.TempDir(), local: filepath.Join(t.TempDir(), "本机"), cut: map[string]int64{}, slow: map[string]chan struct{}{}}
 	os.Mkdir(r.local, 0o755)
 	src := NewService(r.srcData, token)
 	if err := src.store.Save([]Share{{Name: "照片", Path: r.srcDir, Mode: "ro"}}); err != nil {
@@ -89,7 +91,15 @@ func (r *syncRig) forward(w http.ResponseWriter, q *http.Request) {
 		r.gets = append(r.gets, rest+" "+q.Header.Get("Range"))
 		limit, cut := r.cut[rest]
 		delete(r.cut, rest)
+		hold := r.slow[rest]
 		r.mu.Unlock()
+		if hold != nil {
+			select {
+			case <-hold:
+			case <-q.Context().Done():
+				return
+			}
+		}
 		if cut {
 			// The connection breaks after limit bytes.
 			rec := httptest.NewRecorder()
@@ -451,6 +461,9 @@ func TestSyncSpace(t *testing.T) {
 }
 
 func TestSyncNames(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("the source needs a file system that takes a:b.txt and names differing in case")
+	}
 	saved := syncOS
 	syncOS = "windows"
 	t.Cleanup(func() { syncOS = saved })
@@ -664,4 +677,79 @@ func TestSyncCommand(t *testing.T) {
 	if err := command(s, []string{"sync", "add", "bad", "照片", local}, &out); err == nil {
 		t.Fatal("bad device accepted")
 	}
+}
+
+// A small change does not wait for large downloads (openspec files-sync,
+// 接近实时).
+func TestSyncNotStuckBehindLarge(t *testing.T) {
+	r := newSyncRig(t)
+	hold := make(chan struct{})
+	r.mu.Lock()
+	for i := range 4 {
+		name := "大" + string(rune('0'+i)) + ".bin"
+		r.put(name, strings.Repeat("x", 20<<20+i))
+		r.slow["v1/照片/"+name] = hold
+	}
+	r.mu.Unlock()
+	v := r.add("")
+	eventually(t, "large downloads running", func() bool { return len(r.view(v.ID).Current) == syncParallel })
+	r.put("小.txt", "small")
+	eventually(t, "small file", func() bool { return content(r.at("小.txt")) == "small" })
+	if fi, err := os.Stat(r.at("大0.bin")); err == nil {
+		t.Fatalf("large file already done: %d", fi.Size())
+	}
+	if v := r.view(v.ID); v.State != "syncing" || v.Pending != 4 {
+		t.Fatalf("while large ones run: %s, %d pending", v.State, v.Pending)
+	}
+	close(hold)
+	r.synced(v.ID)
+	if fi, err := os.Stat(r.at("大3.bin")); err != nil || fi.Size() != 20<<20+3 {
+		t.Fatal("large files not synced")
+	}
+}
+
+// A newer version replaces the download of the older one.
+func TestSyncNewerVersionReplaces(t *testing.T) {
+	r := newSyncRig(t)
+	v := r.add("")
+	r.synced(v.ID)
+	hold := make(chan struct{})
+	r.mu.Lock()
+	r.slow["v1/照片/doc.txt"] = hold
+	r.mu.Unlock()
+	r.put("doc.txt", "first")
+	eventually(t, "running", func() bool { return len(r.view(v.ID).Current) == 1 })
+	r.mu.Lock()
+	delete(r.slow, "v1/照片/doc.txt")
+	r.mu.Unlock()
+	p := filepath.Join(r.srcDir, "doc.txt")
+	write(t, p, "second version")
+	when := time.Now().Add(-30 * time.Minute)
+	os.Chtimes(p, when, when)
+	eventually(t, "second", func() bool { return content(r.at("doc.txt")) == "second version" })
+	close(hold)
+	r.synced(v.ID)
+	if content(r.at("doc.txt")) != "second version" || len(r.view(v.ID).Conflicts) != 0 {
+		t.Fatalf("older version won: %q %+v", content(r.at("doc.txt")), r.view(v.ID).Conflicts)
+	}
+}
+
+// A worker that ran out of work is started again for a new file while
+// others still download large ones.
+func TestSyncFreeSlotTakesNewFile(t *testing.T) {
+	r := newSyncRig(t)
+	hold := make(chan struct{})
+	t.Cleanup(func() { close(hold) })
+	r.mu.Lock()
+	for _, name := range []string{"大a.bin", "大b.bin"} {
+		r.put(name, strings.Repeat("x", 1<<20))
+		r.slow["v1/照片/"+name] = hold
+	}
+	r.mu.Unlock()
+	r.put("先.txt", "first")
+	v := r.add("")
+	eventually(t, "first small file", func() bool { return content(r.at("先.txt")) == "first" })
+	eventually(t, "two running", func() bool { return len(r.view(v.ID).Current) == 2 })
+	r.put("后.txt", "later")
+	eventually(t, "later small file", func() bool { return content(r.at("后.txt")) == "later" })
 }

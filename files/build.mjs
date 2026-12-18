@@ -11,6 +11,6 @@ build({
   program: join(here, "../files-service"),
   manifest: JSON.parse(read("manifest.json")),
   files: Object.fromEntries(
-    ["index.html", "logic.js", "product.js", "main.js", "local.js", "style.css"].map((name) => [name, read(name)]),
+    ["index.html", "logic.js", "product.js", "main.js", "local.js", "sync.js", "style.css"].map((name) => [name, read(name)]),
   ),
 });

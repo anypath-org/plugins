@@ -23,7 +23,7 @@ const work = mkdtempSync(join(tmpdir(), "files-"));
 // desktop target: browsers and Android install the view alone.
 const source = join(work, "source");
 mkdirSync(source);
-for (const name of ["index.html", "logic.js", "product.js", "main.js", "local.js", "style.css"])
+for (const name of ["index.html", "logic.js", "product.js", "main.js", "local.js", "sync.js", "style.css"])
   writeFileSync(join(source, name), readFileSync(join(here, name)));
 writeFileSync(
   join(source, "manifest.json"),
@@ -149,6 +149,9 @@ try {
   // Read-only share: browse, preview, download; no write operations.
   await button("视频 · 只读").click();
   await button("说明.txt").waitFor();
+  // 浏览器版没有本机程序：不能同步到本机。
+  assert.equal(await button("同步到本机").isVisible(), false);
+  assert.equal(await v.locator("#sync-nav").isVisible(), false);
   assert.equal(await v.getByRole("button", { name: "上传文件" }).count(), 0);
   assert.equal(await v.getByRole("button", { name: /^(改名|删除) / }).count(), 0);
   await v.locator("#tools").waitFor({ state: "hidden" });
@@ -361,8 +364,9 @@ try {
     true,
     "窄屏不应出现横向滚动",
   );
-  // Android 打开读写共享: browse, preview and download only.
+  // Android 打开读写共享: browse, preview and download only, no syncing.
   assert.equal(await av.locator("#tools").isVisible(), false);
+  assert.equal(await ab("同步到本机").isVisible(), false);
   assert.equal(await av.getByRole("button", { name: /^(改名|删除) / }).count(), 0);
   await ab("更多 大文件.bin").click();
   await shot(a, "phone-menu");

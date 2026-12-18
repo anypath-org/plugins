@@ -45,6 +45,10 @@
             <span class="label">本机共享</span>
           </button>
         </div>
+        <div id="sync-nav" hidden>
+          <h2>同步到本机</h2>
+          <ul id="sync-tasks" aria-label="同步任务"></ul>
+        </div>
       </aside>
       <main>
         <header class="top">
@@ -59,6 +63,7 @@
             <input id="filter" type="search" placeholder="筛选" aria-label="筛选当前文件夹" />
             <button id="refresh" type="button" class="icon" aria-label="刷新" title="刷新"></button>
             <button id="sort" type="button" class="icon" aria-label="排序" title="排序"></button>
+            <button id="sync-here" type="button" class="btn" hidden>同步到本机</button>
             <span id="tools" class="tools" hidden>
               <button id="mkdir" type="button" class="btn">新建文件夹</button>
               <label class="btn primary">
@@ -99,9 +104,16 @@
               <button type="button" id="save" class="btn primary">添加共享</button>
             </form>
           </section>
+          <section id="sync-section" hidden>
+            <h3>同步到本机</h3>
+            <p class="hint">
+              把其他电脑共享的文件夹单向同步到这台电脑：对方新增和修改的文件几秒内同步过来，本机的改动不会传给对方。对方删除的文件移进下方回收站；本机改过的文件不会被覆盖，记为冲突由你处理。AnyPath 在后台运行时同步照常进行。
+            </p>
+            <ul id="syncs" class="local-list"></ul>
+          </section>
           <section>
             <h3>回收站</h3>
-            <p class="hint">其他设备删除或覆盖的文件，保留 30 天后自动清除。</p>
+            <p class="hint">其他设备删除或覆盖的文件，以及同步时对方删除的文件，保留 30 天后自动清除。</p>
             <ul id="trash" class="local-list"></ul>
             <p id="trash-empty" class="hint" hidden>回收站为空。</p>
           </section>
@@ -138,6 +150,29 @@
         <div id="dialog-actions" class="actions"></div>
       </section>
     </div>
+    <div id="sync-dialog" class="overlay" hidden>
+      <section role="dialog" aria-modal="true" aria-labelledby="sync-title">
+        <h3 id="sync-title">同步到本机</h3>
+        <p class="sync-from"><span>来源</span><b id="sync-from"></b></p>
+        <label class="sync-field">
+          <span>本机文件夹</span>
+          <span class="with-button">
+            <input id="sync-local" aria-label="本机文件夹" placeholder="这台电脑上的文件夹" autocomplete="off" />
+            <button type="button" id="sync-pick" class="btn">选择…</button>
+          </span>
+        </label>
+        <ul class="sync-rules">
+          <li>单向同步：对方的新增和修改几秒内同步到本机，本机的改动不会传给对方</li>
+          <li>对方删除的文件会移进本机回收站，保留 30 天</li>
+          <li>本机改过的文件不会被覆盖，记为冲突由你处理</li>
+        </ul>
+        <p id="sync-error" class="form-error" role="alert" hidden></p>
+        <div class="actions">
+          <button type="button" id="sync-cancel" class="btn plain">取消</button>
+          <button type="button" id="sync-start" class="btn primary">开始同步</button>
+        </div>
+      </section>
+    </div>
     <div id="preview" class="overlay" hidden>
       <section role="dialog" aria-modal="true" aria-label="预览">
         <header>
@@ -151,5 +186,6 @@
     <script src="product.js"></script>
     <script src="main.js"></script>
     <script src="local.js"></script>
+    <script src="sync.js"></script>
   </body>
 </html>

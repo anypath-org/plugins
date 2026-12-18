@@ -915,3 +915,127 @@ progress::-moz-progress-bar {
   flex: 1 1 180px;
   min-width: 0;
 }
+
+/* ---- 同步到本机 ---- */
+.sync-task .label {
+  display: grid;
+}
+.sync-task .label span,
+.sync-task .label small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sync-task small {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.sync-task small.bad,
+.sync-task-info .bad,
+.form-error {
+  color: var(--danger);
+}
+.form-error {
+  margin: 8px 0 0;
+  overflow-wrap: anywhere;
+}
+.sync-task-info {
+  display: grid;
+  flex: 1 1 100%;
+  gap: 2px;
+  min-width: 0;
+}
+.sync-task-info progress {
+  width: 100%;
+  margin: 4px 0;
+}
+.sync-task-info details {
+  font-size: 13px;
+  margin-top: 4px;
+}
+.sync-task-info summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+.sync-task-info .conflicts summary,
+.sync-task-info details[open] > summary {
+  margin-bottom: 4px;
+}
+.sync-task-info details ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.sync-task-info .conflicts li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+}
+.sync-task-info .conflicts .file {
+  flex: 1 1 160px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sync-task-info .conflicts small {
+  flex: 1 1 100%;
+  order: 1;
+}
+.sync-task-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+#syncs li.flash {
+  border-color: var(--accent);
+  background: var(--wash);
+}
+.sync-from {
+  display: grid;
+  gap: 2px;
+  margin: 10px 0;
+}
+.sync-from span,
+.sync-field > span:first-child {
+  color: var(--muted);
+  font-size: 13px;
+}
+.sync-from b {
+  overflow-wrap: anywhere;
+}
+.sync-field {
+  display: grid;
+  gap: 4px;
+}
+.sync-field .with-button {
+  display: flex;
+  gap: 8px;
+}
+.sync-field input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  color: inherit;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+}
+.sync-rules {
+  margin: 12px 0;
+  padding-left: 18px;
+  color: var(--muted);
+  font-size: 13px;
+  display: grid;
+  gap: 4px;
+}
+#sync-nav h2 {
+  margin-top: 14px;
+}
