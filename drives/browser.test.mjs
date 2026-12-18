@@ -10,6 +10,8 @@ import { pathToFileURL } from "node:url";
 import { view } from "../native.mjs";
 import { files, manifest } from "./assemble.mjs";
 import { chromium, host, start } from "./rig.mjs";
+// The confirm button names what happens: 安装, 升级到 x, 重新安装 or 降级到 x.
+const confirmInstall = /^(安装|重新安装|[升降]级到 \S+)$/;
 
 const { pack } = await import(pathToFileURL(join(host, "packages/sdk-js/sign.mjs")));
 const { nativeOrigin, nativeSpace, spaceInfo } = await import(
@@ -135,7 +137,7 @@ try {
   await click("插件中心");
   await p.getByLabel("导入插件").setInputFiles(pluginFile);
   await p.getByText("无需数据权限").waitFor();
-  await click("确认安装");
+  await click(confirmInstall);
   await click("网盘");
   const v = p.frameLocator("iframe.web-view");
   const button = (name) => v.getByRole("button", { name, exact: true });

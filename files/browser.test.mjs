@@ -10,6 +10,8 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath, pathToFileURL } from "node:url";
+// The confirm button names what happens: 安装, 升级到 x, 重新安装 or 降级到 x.
+const confirmInstall = /^(安装|重新安装|[升降]级到 \S+)$/;
 
 const host = resolve(process.env.ANYPATH || process.cwd());
 const here = dirname(fileURLToPath(import.meta.url));
@@ -133,7 +135,7 @@ try {
   await click("插件中心");
   await p.getByLabel("导入插件").setInputFiles(pluginFile);
   await p.getByText("访问账号内设备的 files 服务").first().waitFor();
-  await click("确认安装");
+  await click(confirmInstall);
   await click("文件");
   const v = p.frameLocator("iframe.web-view");
   const button = (name) => v.getByRole("button", { name, exact: true });
@@ -348,7 +350,7 @@ try {
   await a.getByRole("button", { name: "打开导航" }).click().catch(() => {});
   await a.getByRole("button", { name: "插件中心", exact: true }).first().click();
   await a.getByLabel("导入插件").setInputFiles(pluginFile);
-  await a.getByRole("button", { name: "确认安装", exact: true }).click();
+  await a.getByRole("button", { name: confirmInstall }).click();
   await a.getByRole("button", { name: "打开导航" }).click().catch(() => {});
   await a.getByRole("button", { name: "文件", exact: true }).first().click();
   const av = a.frameLocator("iframe.web-view");

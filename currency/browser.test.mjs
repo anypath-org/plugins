@@ -8,6 +8,8 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+// The confirm button names what happens: 安装, 升级到 x, 重新安装 or 降级到 x.
+const confirmInstall = /^(安装|重新安装|[升降]级到 \S+)$/;
 const host = resolve(process.env.ANYPATH || process.cwd());
 const here = dirname(fileURLToPath(import.meta.url));
 const { chromium } = createRequire(join(host, "web/package.json"))("playwright");
@@ -72,7 +74,7 @@ try {
       ? readFileSync(process.env.PACKAGE)
       : Buffer.from(JSON.stringify(pack(manifest, key))),
   });
-  await click("确认安装");
+  await click(confirmInstall);
   const open = async () => {
     await click("打开导航").catch(() => {});
     await click(manifest.name);
