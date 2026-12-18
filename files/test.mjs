@@ -35,6 +35,9 @@ for (const good of ["a.txt", "照片 2025.jpg", ".hidden", "CONSOLE.txt"]) asser
 assert.equal(L.kind("a.JPG"), "image");
 assert.equal(L.kind("a.md"), "text");
 assert.equal(L.kind("a.mp4"), null);
+// Audio and video go to the host player.
+for (const name of ["a.MP4", "b.mkv", "c.mov", "d.webm", "e.mp3", "f.flac", "g.wav", "h.m4a"]) assert.equal(L.playable(name), true, name);
+for (const name of ["a.txt", "b.jpg", "c.zip", "mp4", "d.mp4.part"]) assert.equal(L.playable(name), false, name);
 assert.equal(L.routeText("server"), "经服务器转发");
 
 // Short times relative to now; the full time stays available as a title.

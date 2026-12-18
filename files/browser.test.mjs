@@ -59,6 +59,21 @@ const data = join(work, "data"),
 for (const d of [data, videos, docs]) mkdirSync(d);
 writeFileSync(join(videos, "说明.txt"), "你好，文件管理");
 writeFileSync(join(videos, "trip.mp4"), randomBytes(4096));
+// One second of silence that Chromium plays without proprietary codecs.
+const wav = Buffer.alloc(44 + 16000);
+wav.write("RIFF", 0);
+wav.writeUInt32LE(36 + 16000, 4);
+wav.write("WAVEfmt ", 8);
+wav.writeUInt32LE(16, 16);
+wav.writeUInt16LE(1, 20);
+wav.writeUInt16LE(1, 22);
+wav.writeUInt32LE(8000, 24);
+wav.writeUInt32LE(16000, 28);
+wav.writeUInt16LE(2, 32);
+wav.writeUInt16LE(16, 34);
+wav.write("data", 36);
+wav.writeUInt32LE(16000, 40);
+writeFileSync(join(videos, "片段.wav"), wav);
 writeFileSync(join(videos, "setup.exe"), randomBytes(64));
 const token = randomBytes(16).toString("hex");
 const env = { ...process.env, ANYPATH_DATA: data, ANYPATH_TOKEN: token, ANYPATH_LISTEN: "127.0.0.1:0" };
@@ -140,6 +155,24 @@ try {
   await button("说明.txt").click();
   await v.getByText("你好，文件管理").waitFor();
   await button("关闭预览").click();
+  // 播放: clicking audio or video opens AnyPath's player over the server.
+  await button("片段.wav").click();
+  const player = p.getByRole("dialog", { name: "片段.wav" });
+  await p.waitForFunction(() => document.querySelector("dialog audio")?.readyState >= 1);
+  assert.match(await player.locator("audio").getAttribute("src"), new RegExp(`^/api/devices/${nas}/svc/files/`));
+  await player.getByText("经服务器转发").waitFor();
+  await shot(p, "player");
+  await player.getByRole("button", { name: "关闭" }).click();
+  // The phone menu offers both; random bytes are not a video the player can decode.
+  const wide = p.viewportSize();
+  await p.setViewportSize({ width: 420, height: wide.height });
+  await button("更多 trip.mp4").click();
+  await v.locator("#sheet").getByRole("button", { name: "下载", exact: true }).waitFor();
+  await v.locator("#sheet").getByRole("button", { name: "播放", exact: true }).click();
+  await p.setViewportSize(wide);
+  await p.getByRole("dialog", { name: "trip.mp4" }).getByText(/无法在 AnyPath 内播放/).waitFor();
+  await shot(p, "player-unsupported");
+  await p.getByRole("dialog", { name: "trip.mp4" }).getByRole("button", { name: "关闭" }).click();
   // 下载: the host saves it; the plugin shows the result.
   const download = p.waitForEvent("download");
   await button("下载 trip.mp4").click();

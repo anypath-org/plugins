@@ -118,6 +118,12 @@ function kind(name) {
   return null;
 }
 
+// Audio and video the host player opens.
+function playable(name) {
+  const type = iconOf({ name });
+  return type === "video" || type === "audio";
+}
+
 const routes = {
   local: "本机",
   direct: "直连",
@@ -215,6 +221,7 @@ if (typeof module !== "undefined")
     keepBoth,
     validName,
     kind,
+    playable,
     routeText,
     uploadFile,
   };

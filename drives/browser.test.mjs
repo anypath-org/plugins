@@ -31,6 +31,21 @@ const at = (...p) => join(rig.dav.dir, ...p);
 mkdirSync(at("电影"));
 writeFileSync(at("电影", "说明.txt"), "你好，网盘");
 writeFileSync(at("电影", "trip.mp4"), randomBytes(4096));
+// One second of silence that Chromium plays without proprietary codecs.
+const wav = Buffer.alloc(44 + 16000);
+wav.write("RIFF", 0);
+wav.writeUInt32LE(36 + 16000, 4);
+wav.write("WAVEfmt ", 8);
+wav.writeUInt32LE(16, 16);
+wav.writeUInt16LE(1, 20);
+wav.writeUInt16LE(1, 22);
+wav.writeUInt32LE(8000, 24);
+wav.writeUInt32LE(16000, 28);
+wav.writeUInt16LE(2, 32);
+wav.writeUInt16LE(16, 34);
+wav.write("data", 36);
+wav.writeUInt32LE(16000, 40);
+writeFileSync(at("电影", "片段.wav"), wav);
 const json = (method, value) => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(value) });
 const account = { url: rig.dav.url, user: "test", pass: "testpw" };
 for (const [name, mode, root] of [["影片", "ro", "电影"], ["资料", "rw", ""]]) {
@@ -65,8 +80,10 @@ async function open() {
       const [, device, rest] = url.pathname.match(/^\/d\/([a-f0-9]{32})\/(.*)$/);
       if (rest === "info") return r.fulfill({ json: { id: device, services: ["drives"] }, headers: cors });
       asked.push(device);
+      // A play address is checked and its signature removed by the proxy.
+      const search = url.searchParams.has("p") ? "" : url.search;
       const res = await r.fetch({
-        url: `${rig.base}/svc/${rest}${url.search}`,
+        url: `${rig.base}/svc/${rest}${search}`,
         headers: { ...r.request().headers(), "x-anypath-token": rig.token, "x-anypath-peer": mac },
       });
       return r.fulfill({ response: res, headers: { ...res.headers(), ...cors, "x-anypath-route": "local" } });
@@ -87,6 +104,9 @@ async function open() {
       invoke: async (cmd, args) => {
         if (window !== top) throw Error("refused");
         if (cmd === "service_save") return window.saved.push(args), args.name;
+        if (cmd === "play_address")
+          return `http://127.0.0.1:9/d/${args.device}/${args.service}/${args.path.split("/").map(encodeURIComponent).join("/")}?p=1.sig`;
+        if (cmd === "players") return [];
         if (cmd === "plugin_local") return window.toProgram(args.path, { method: args.method, body: args.body || undefined });
         if (cmd === "plugins_space" || cmd === "plugins_state")
           return [{ id: "org.example.drives", version: "1.0.0", state: "running" }];
@@ -133,6 +153,15 @@ try {
   await button("说明.txt").click();
   await v.getByText("你好，网盘").waitFor();
   await button("关闭预览").click();
+  // 播放: AnyPath's player reaches this computer's drive with a play address.
+  await button("片段.wav").click();
+  const player = p.getByRole("dialog", { name: "片段.wav" });
+  await p.waitForFunction(() => document.querySelector("dialog audio")?.readyState >= 1);
+  assert.match(await player.locator("audio").getAttribute("src"), new RegExp(`^http://127\\.0\\.0\\.1:9/d/${mac}/drives/.*\\?p=1\\.sig$`));
+  await player.getByText("本机", { exact: true }).waitFor();
+  await player.getByText(/本机未找到支持的播放器/).waitFor();
+  await player.getByRole("button", { name: "复制播放地址" }).waitFor();
+  await player.getByRole("button", { name: "关闭" }).click();
   await button("下载 trip.mp4").click();
   await v.locator("#toasts").getByText("已保存：trip.mp4").waitFor();
   const [save] = await p.evaluate(() => window.saved);

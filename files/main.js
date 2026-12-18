@@ -422,6 +422,7 @@ function show() {
 
 function actionsOf(e) {
   const items = [];
+  if (!e.dir && canPlay(e)) items.push(["play", "播放", () => play(e)]);
   if (!e.dir) items.push(["download", "下载", () => download(e)]);
   if (!e.dir && kind(e.name) && e.size <= PREVIEW_LIMIT) items.push(["eye", "预览", () => preview(e)]);
   if (!readonly()) items.push(["edit", "改名", () => rename(e)], ["trash", "删除", () => remove(e), { danger: true }]);
@@ -458,7 +459,7 @@ function row(e) {
     el(
       "div",
       { className: "acts" },
-      ...acts.filter(([name]) => name !== "eye").map(([name, label, run]) => iconButton(name, label + " " + e.name, run)),
+      ...acts.filter(([name]) => name !== "eye" && name !== "play").map(([name, label, run]) => iconButton(name, label + " " + e.name, run)),
     ),
     acts.length
       ? iconButton(
@@ -549,7 +550,17 @@ setInterval(quietly, REFRESH_MS);
 }
 
 // ---- 预览 ----
+// The host plays audio and video in its own player; older hosts download.
+const canPlay = (e) => playable(e.name) && typeof anypath.play === "function";
+async function play(e) {
+  try {
+    await anypath.play(state.device.id, product.service, servicePath(state.share.name, joinPath(state.path, e.name)), e.name);
+  } catch (err) {
+    toast("无法播放：" + err.message, "error");
+  }
+}
 async function preview(e) {
+  if (canPlay(e)) return play(e);
   const type = kind(e.name);
   if (!type || e.size > PREVIEW_LIMIT) return download(e);
   const device = state.device;
