@@ -41,10 +41,19 @@ func validName(name string) bool {
 	return !internal(name)
 }
 
-// internal names hold the service's own state and are never listed or
-// reachable through the service.
+// internal names hold the service's own state (trash, uploads, sync
+// downloads) and are never listed or reachable through the service.
 func internal(name string) bool {
-	return name == trashDir || strings.HasSuffix(name, partSuffix)
+	return strings.HasPrefix(name, ".anypath-") || strings.HasSuffix(name, partSuffix)
+}
+
+// system names are written by the operating system and never synced.
+func system(name string) bool {
+	switch name {
+	case ".DS_Store", "Thumbs.db", "desktop.ini":
+		return true
+	}
+	return false
 }
 
 func partName(name string) string { return "." + name + partSuffix }

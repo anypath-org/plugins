@@ -19,14 +19,15 @@ import (
 // other devices and /local/... from the settings view on this machine. The
 // device program adds the token; nothing else reaches the program.
 type Service struct {
-	store *Store
-	parts *parts
-	token string
-	now   func() time.Time
+	store   *Store
+	parts   *parts
+	token   string
+	now     func() time.Time
+	watches *watchHub
 }
 
 func NewService(data, token string) *Service {
-	return &Service{store: NewStore(data), parts: &parts{file: data + "/parts.json"}, token: token, now: time.Now}
+	return &Service{store: NewStore(data), parts: &parts{file: data + "/parts.json"}, token: token, now: time.Now, watches: &watchHub{}}
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
@@ -142,11 +143,16 @@ func (s *Service) files(w http.ResponseWriter, r *http.Request, raw string) {
 	q := r.URL.Query()
 	switch r.Method {
 	case "GET", "HEAD":
-		if q.Has("upload") {
+		switch {
+		case q.Has("upload"):
 			s.uploaded(w, root, t)
-			return
+		case q.Has("tree"):
+			s.tree(w, root, t)
+		case q.Has("watch"):
+			s.watch(w, r, t)
+		default:
+			s.read(w, r, root, t)
 		}
-		s.read(w, r, root, t)
 	case "PUT":
 		s.upload(w, r, root, t)
 	case "POST":

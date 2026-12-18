@@ -1,0 +1,33 @@
+name: Native programs
+
+# Go tests of the native plugin programs on every desktop system. File
+# watching (files-service) behaves differently on each and can only be
+# checked on the real system.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["files-service/**", "drives-service/**", ".github/workflows/native.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: files-service/go.mod
+      - name: files-service
+        working-directory: files-service
+        run: go vet ./... && go test -count=1 ./...
+      - name: drives-service
+        if: matrix.os == 'ubuntu-latest'
+        working-directory: drives-service
+        run: go test -count=1 ./...
