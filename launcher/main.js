@@ -1,0 +1,293 @@
+// 代理启动：应用列表、代理地址和桌面快捷方式。全部经宿主的本机通道
+// anypath.local 到达本机程序，程序在 ../launcher-service。
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, props = {}, ...children) => {
+    const node = Object.assign(document.createElement(tag), props);
+    node.append(...children);
+    return node;
+  };
+  let state = { platform: "", proxy: { own: "", host: "" }, apps: [] };
+  let installed = null; // 本机应用，首次打开表单时读取
+  let editing = null; // 正在修改的应用；添加时为 null
+  let kind = "app";
+  let touched = false; // 用户动过「启动参数」后不再自动判断
+  let busy = false;
+
+  function toast(text, type = "ok") {
+    const node = el("div", { className: "toast " + type, textContent: text });
+    node.setAttribute("role", type === "error" ? "alert" : "status");
+    $("toasts").append(node);
+    while ($("toasts").children.length > 3) $("toasts").firstChild.remove();
+    setTimeout(() => node.remove(), type === "error" ? 8000 : 4500);
+  }
+
+  function ask(title, text, yes, danger) {
+    return new Promise((done) => {
+      $("ask-title").textContent = title;
+      $("ask-text").textContent = text;
+      $("ask-yes").textContent = yes;
+      $("ask-yes").className = "btn " + (danger ? "danger" : "primary");
+      const box = $("ask");
+      const close = (value) => {
+        box.close();
+        done(value);
+      };
+      $("ask-yes").onclick = () => close(true);
+      $("ask-no").onclick = () => close(false);
+      box.oncancel = () => done(false);
+      box.showModal();
+    });
+  }
+
+  // 返回 { status, body }；其余错误直接抛出。
+  async function call(path, method = "GET", value) {
+    const init = { method };
+    if (value !== undefined) Object.assign(init, { headers: { "Content-Type": "application/json" }, body: JSON.stringify(value) });
+    const r = await anypath.local(path, init);
+    let body = null;
+    try {
+      body = r.body ? JSON.parse(r.body) : null;
+    } catch {}
+    return { status: r.status, body };
+  }
+  const errorOf = (r) => (r.body && r.body.error) || "操作失败";
+
+  // 改动设置的请求都返回最新状态。
+  async function change(path, method, value, done) {
+    if (busy) return false;
+    busy = true;
+    try {
+      const r = await call(path, method, value);
+      if (r.status !== 200) {
+        toast(errorOf(r), "error");
+        return false;
+      }
+      state = r.body;
+      draw();
+      if (done) toast(done);
+      return true;
+    } catch (e) {
+      toast(e.message || "操作失败", "error");
+      return false;
+    } finally {
+      busy = false;
+    }
+  }
+
+  const using = () => state.proxy.own || state.proxy.host;
+
+  function draw() {
+    const { own, host } = state.proxy;
+    if (document.activeElement !== $("proxy")) $("proxy").value = own.replace(/^http:\/\//, "");
+    $("proxy-hint").textContent = own
+      ? "应用和快捷方式都使用这个地址。只支持无需认证的 HTTP 代理。"
+      : host
+        ? `没有填写，正在沿用 AnyPath 的代理 ${host.replace(/^http:\/\//, "")}。`
+        : "还没有代理地址，填写后才能启动。只支持无需认证的 HTTP 代理，例如 127.0.0.1:7890。";
+    $("apps-empty").hidden = state.apps.length > 0;
+    $("apps").replaceChildren(
+      ...state.apps.map((a) => {
+        const how = a.kind === "terminal" ? ["终端", a.command || "不执行命令"] : [a.path, [a.flag && "启动参数", a.env && "环境变量"].filter(Boolean).join(" + ")];
+        const button = (text, label, run, style = "") => {
+          const b = el("button", { type: "button", className: "btn " + style, textContent: text, onclick: run });
+          b.setAttribute("aria-label", `${label} · ${a.name}`);
+          return b;
+        };
+        return el(
+          "li",
+          {},
+          el("div", { className: "name" }, el("strong", { textContent: a.name }), el("small", { textContent: how.join(" · ") })),
+          button("启动", "启动", () => launch(a), "primary"),
+          a.shortcut
+            ? button("删除快捷方式", "删除快捷方式", () => change(`apps/${a.id}/shortcut`, "DELETE", undefined, "已删除桌面快捷方式"))
+            : button("创建桌面快捷方式", "创建桌面快捷方式", () => change(`apps/${a.id}/shortcut`, "POST", undefined, `桌面上已创建「${a.name}（代理）」`)),
+          button("修改", "修改", () => openForm(a.kind, a)),
+          button("移除", "移除", () => remove(a)),
+        );
+      }),
+    );
+  }
+
+  async function launch(a, restart = false) {
+    if (busy) return;
+    if (!using()) return toast("请先填写代理地址", "error");
+    busy = true;
+    let r;
+    try {
+      r = await call(`apps/${a.id}/launch`, "POST", { restart });
+    } catch (e) {
+      return toast(e.message || "操作失败", "error");
+    } finally {
+      busy = false;
+    }
+    if (r.status === 200) return toast(a.kind === "terminal" ? `已打开「${a.name}」` : `已经代理启动「${a.name}」`);
+    if (r.status === 409 && r.body && r.body.running && !restart) {
+      const yes = await ask(`「${a.name}」已在运行`, "需要退出后重新打开才会走代理。应用里未保存的内容可能丢失。", "退出并重新打开", true);
+      if (yes) return launch(a, true);
+      return;
+    }
+    toast(errorOf(r), "error");
+  }
+
+  async function remove(a) {
+    const text = a.shortcut ? "它的桌面快捷方式也会删除。应用本身不受影响。" : "应用本身不受影响。";
+    if (await ask(`移除「${a.name}」？`, text, "移除", true)) change(`apps/${a.id}`, "DELETE", undefined, `已移除「${a.name}」`);
+  }
+
+  // ---- 表单 ----
+  function show(form) {
+    $("home").hidden = form;
+    $("form").hidden = !form;
+    scrollTo(0, 0);
+  }
+
+  function drawFound() {
+    const word = $("search").value.trim().toLowerCase();
+    const list = (installed || []).filter((f) => !word || f.name.toLowerCase().includes(word));
+    $("found").replaceChildren(
+      ...list.slice(0, 200).map((f) =>
+        el(
+          "li",
+          {},
+          el(
+            "button",
+            {
+              type: "button",
+              onclick: () => {
+                $("f-name").value = f.name;
+                $("f-path").value = f.path;
+                $("f-args").value = f.args || "";
+                $("f-flag").checked = f.flag;
+                $("f-env").checked = true;
+                touched = true;
+                $("f-name").focus();
+              },
+            },
+            el("span", { textContent: f.name }),
+            el("small", { textContent: f.path }),
+          ),
+        ),
+      ),
+    );
+    $("found-hint").textContent =
+      installed === null
+        ? "正在读取本机应用…"
+        : list.length
+          ? "点一个应用填入下面的内容；没找到可以直接填写路径。"
+          : installed.length
+            ? "没有匹配的应用，可以直接填写路径。"
+            : "没有读到本机应用，请直接填写路径。";
+  }
+
+  async function openForm(k, a = null) {
+    kind = k;
+    editing = a;
+    touched = !!a;
+    const terminal = kind === "terminal";
+    $("form-title").textContent = a ? `修改「${a.name}」` : terminal ? "添加终端" : "添加应用";
+    $("form-save").textContent = a ? "保存" : "添加";
+    $("pick").hidden = terminal || !!a;
+    for (const id of ["l-path", "l-args", "l-flag", "l-env"]) $(id).hidden = terminal;
+    $("l-command").hidden = !terminal;
+    $("f-name").value = a ? a.name : terminal ? "代理终端" : "";
+    $("f-path").value = a ? a.path || "" : "";
+    $("f-args").value = a ? a.args || "" : "";
+    $("f-command").value = a ? a.command || "" : "";
+    $("f-flag").checked = a ? a.flag : false;
+    $("f-env").checked = a ? a.env : true;
+    $("path-hint").textContent =
+      state.platform === "windows" ? "程序的完整路径，例如 C:\\Program Files\\App\\App.exe" : "应用的完整路径，例如 /Applications/Discord.app";
+    $("search").value = "";
+    $("form-error").hidden = true;
+    show(true);
+    if (terminal || a) return $("f-name").focus();
+    drawFound();
+    if (installed === null) {
+      try {
+        const r = await call("installed");
+        installed = r.status === 200 ? r.body : [];
+      } catch {
+        installed = [];
+      }
+      drawFound();
+    }
+    $("search").focus();
+  }
+
+  // 手动填的路径：由程序看它是不是 Electron、Chromium。
+  async function inspect() {
+    const path = $("f-path").value.trim();
+    if (touched || !path) return;
+    try {
+      const r = await call("inspect", "POST", { path, args: $("f-args").value });
+      if (r.status === 200 && !touched) $("f-flag").checked = r.body.flag;
+    } catch {}
+  }
+
+  async function save() {
+    if (busy) return;
+    const value = {
+      kind,
+      name: $("f-name").value,
+      path: $("f-path").value,
+      args: $("f-args").value,
+      command: $("f-command").value,
+      flag: $("f-flag").checked,
+      env: $("f-env").checked,
+    };
+    busy = true;
+    try {
+      const r = await call(editing ? `apps/${editing.id}` : "apps", editing ? "PUT" : "POST", value);
+      if (r.status !== 200) {
+        $("form-error").textContent = errorOf(r);
+        $("form-error").hidden = false;
+        return;
+      }
+      state = r.body;
+      draw();
+      show(false);
+      toast(editing ? "已保存" : `已添加「${value.name.trim()}」`);
+    } catch (e) {
+      $("form-error").textContent = e.message || "操作失败";
+      $("form-error").hidden = false;
+    } finally {
+      busy = false;
+    }
+  }
+
+  const saveProxy = async () => {
+    if (await change("proxy", "PUT", { address: $("proxy").value }, $("proxy").value.trim() ? "已保存代理地址" : "已清除，沿用 AnyPath 的代理")) $("proxy").blur();
+  };
+  $("proxy-save").onclick = saveProxy;
+  // 用 addEventListener：on* 处理函数返回 false 会拦掉按键。
+  const onEnter = (id, run) => $(id).addEventListener("keydown", (e) => e.key === "Enter" && run());
+  onEnter("proxy", saveProxy);
+  $("add-app").onclick = () => openForm("app");
+  $("add-terminal").onclick = () => openForm("terminal");
+  $("form-cancel").onclick = () => show(false);
+  $("form-save").onclick = save;
+  $("search").oninput = drawFound;
+  $("f-path").onchange = inspect;
+  $("f-flag").onchange = () => (touched = true);
+  for (const id of ["f-name", "f-path", "f-args", "f-command"]) onEnter(id, save);
+
+  (async () => {
+    const info = await anypath.ready;
+    if (!info.local) {
+      // 电脑上没有程序：还在下载，或启动失败（插件中心会显示原因）。
+      if (info.platform === "windows" || info.platform === "macos") $("unsupported").textContent = "插件程序还没有就绪，请稍后重新打开。";
+      return ($("unsupported").hidden = false);
+    }
+    try {
+      const r = await call("state");
+      if (r.status !== 200) throw Error(errorOf(r));
+      state = r.body;
+    } catch (e) {
+      $("failed").textContent = "无法读取设置：" + (e.message || "插件程序没有响应");
+      return ($("failed").hidden = false);
+    }
+    draw();
+    $("home").hidden = false;
+  })();
+})();

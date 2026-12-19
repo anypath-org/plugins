@@ -1,9 +1,9 @@
 // Builds an official native plugin: cross-compiles its Go program and packs
-// the view with the program list. Used by files/build.mjs and
-// drives/build.mjs; run those from the AnyPath main repository:
+// the view with the program list. Used by the build.mjs of files,
+// drives and launcher; run those from the AnyPath main repository:
 //
 //   node ../plugins/<插件>/build.mjs programs <输出目录>
-//     Cross-compiles the five programs (CGO_ENABLED=0) into <输出目录>.
+//     Cross-compiles the programs (CGO_ENABLED=0) into <输出目录>.
 //     Sign the macOS programs with Developer ID and the Windows program on
 //     the signing machine before the next step: signing changes the bytes.
 //   node --experimental-strip-types ../plugins/<插件>/build.mjs manifest <输出目录>
@@ -39,14 +39,18 @@ export function view(manifest, files, output) {
   });
 }
 
-export function build({ program, manifest, files }) {
+// only limits the targets (default: all five). gui builds the Windows
+// program without a console window, for programs users start themselves.
+export function build({ program, manifest, files, only = Object.keys(targets), gui = false }) {
+  const chosen = Object.entries(targets).filter(([target]) => only.includes(target));
   const [command, out] = process.argv.slice(2);
   if (!out || !["programs", "manifest"].includes(command)) throw Error("用法 build.mjs programs|manifest <输出目录>");
   const dir = resolve(out);
   if (command === "programs") {
     mkdirSync(dir, { recursive: true });
-    for (const [target, [goos, goarch, ext]] of Object.entries(targets)) {
-      execFileSync("go", ["build", "-trimpath", "-ldflags", "-s -w", "-o", join(dir, target + ext), "."], {
+    for (const [target, [goos, goarch, ext]] of chosen) {
+      const flags = gui && goos === "windows" ? "-s -w -H=windowsgui" : "-s -w";
+      execFileSync("go", ["build", "-trimpath", "-ldflags", flags, "-o", join(dir, target + ext), "."], {
         cwd: program,
         stdio: "inherit",
         env: { ...process.env, CGO_ENABLED: "0", GOOS: goos, GOARCH: goarch },
@@ -56,7 +60,7 @@ export function build({ program, manifest, files }) {
     return;
   }
   const programs = {};
-  for (const [target, [, , ext]] of Object.entries(targets)) {
+  for (const [target, [, , ext]] of chosen) {
     const file = join(dir, target + ext);
     if (!existsSync(file)) throw Error("缺少程序 " + file);
     const bytes = readFileSync(file);

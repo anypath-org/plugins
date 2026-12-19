@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>代理启动</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <p id="unsupported" class="hint" hidden>
+        「代理启动」只能在 Windows 或 macOS 电脑上使用：它要在这台电脑上启动应用。
+      </p>
+      <p id="failed" class="error" role="alert" hidden></p>
+      <div id="home" hidden>
+        <section>
+          <h3>代理地址</h3>
+          <div class="row">
+            <input id="proxy" type="text" aria-label="代理地址" placeholder="127.0.0.1:7890" autocomplete="off" spellcheck="false" />
+            <button type="button" id="proxy-save" class="btn">保存</button>
+          </div>
+          <p id="proxy-hint" class="hint"></p>
+        </section>
+        <section>
+          <h3>应用</h3>
+          <p class="hint">
+            点「启动」让应用经上面的代理打开；桌面快捷方式在 AnyPath 没有运行时也能用。只对这次启动的应用生效，不改系统代理。
+          </p>
+          <ul id="apps" class="list"></ul>
+          <p id="apps-empty" class="hint" hidden>还没有添加应用。</p>
+          <div class="row">
+            <button type="button" id="add-app" class="btn primary">添加应用</button>
+            <button type="button" id="add-terminal" class="btn">添加终端</button>
+          </div>
+        </section>
+      </div>
+      <section id="form" hidden>
+        <h3 id="form-title"></h3>
+        <div id="pick">
+          <input id="search" type="search" aria-label="搜索本机应用" placeholder="搜索本机应用" autocomplete="off" />
+          <ul id="found" class="found" aria-label="本机应用"></ul>
+          <p id="found-hint" class="hint"></p>
+        </div>
+        <div class="fields">
+          <label><span>名称</span><input id="f-name" type="text" autocomplete="off" /></label>
+          <label id="l-path"><span>应用路径</span><input id="f-path" type="text" autocomplete="off" spellcheck="false" /><small id="path-hint"></small></label>
+          <label id="l-args"><span>应用自己的启动参数（可不填）</span><input id="f-args" type="text" autocomplete="off" spellcheck="false" /></label>
+          <label id="l-command"><span>打开后执行的命令（可不填）</span><input id="f-command" type="text" autocomplete="off" spellcheck="false" placeholder="codex" /><small>终端会带上代理环境变量，命令结束后可以继续使用。</small></label>
+          <label id="l-flag" class="check"><input id="f-flag" type="checkbox" /><span>加启动参数 <code>--proxy-server</code><small>Electron、Chromium 内核的应用（Discord、Codex、Slack、VS Code、浏览器）需要。</small></span></label>
+          <label id="l-env" class="check"><input id="f-env" type="checkbox" /><span>设置代理环境变量<small>命令行工具和应用里的 Node 程序读取 <code>HTTPS_PROXY</code> 等变量。</small></span></label>
+        </div>
+        <p id="form-error" class="error" role="alert" hidden></p>
+        <div class="row">
+          <button type="button" id="form-cancel" class="btn">取消</button>
+          <button type="button" id="form-save" class="btn primary"></button>
+        </div>
+      </section>
+    </div>
+    <dialog id="ask" aria-labelledby="ask-title">
+      <h3 id="ask-title"></h3>
+      <p id="ask-text"></p>
+      <div class="row end">
+        <button type="button" id="ask-no" class="btn">取消</button>
+        <button type="button" id="ask-yes" class="btn primary"></button>
+      </div>
+    </dialog>
+    <div id="toasts" class="toasts"></div>
+    <script src="main.js"></script>
+  </body>
+</html>

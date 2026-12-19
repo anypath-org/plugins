@@ -1,0 +1,12 @@
+{
+  "apiVersion": 1,
+  "view": "native",
+  "id": "org.anypath.business.launcher",
+  "name": "代理启动",
+  "version": "1.0.0",
+  "engines": { "anypath": ">=1.0.10" },
+  "description": "让 Codex、Discord 等应用经 HTTP 代理启动，不用开全局代理；还能在桌面创建走代理的快捷方式。只支持 Windows 和 macOS。",
+  "changelog": "首个版本：添加应用或终端，走代理启动，创建桌面快捷方式。",
+  "icon": "keys",
+  "permissions": []
+}
