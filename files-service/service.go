@@ -395,16 +395,21 @@ func (s *Service) move(w http.ResponseWriter, root *os.Root, t target, to string
 	writeJSON(w, 200, map[string]bool{"moved": true})
 }
 
+// localShares is the share list for the settings view, never null: with no
+// shares left the store lists nil, and the view reads its length.
+func (s *Service) localShares() []Share {
+	if list := s.store.List(); list != nil {
+		return list
+	}
+	return []Share{}
+}
+
 // local is the settings channel. The device program forwards only the
 // shell's requests here; nothing from the network reaches it.
 func (s *Service) local(w http.ResponseWriter, r *http.Request, rest string) {
 	switch {
 	case rest == "shares" && r.Method == "GET":
-		list := s.store.List()
-		if list == nil {
-			list = []Share{}
-		}
-		writeJSON(w, 200, list)
+		writeJSON(w, 200, s.localShares())
 	case rest == "shares" && r.Method == "PUT":
 		var list []Share
 		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&list); err != nil {
@@ -415,7 +420,7 @@ func (s *Service) local(w http.ResponseWriter, r *http.Request, rest string) {
 			fail(w, 400, err.Error())
 			return
 		}
-		writeJSON(w, 200, s.store.List())
+		writeJSON(w, 200, s.localShares())
 	case rest == "sync" || strings.HasPrefix(rest, "sync/"):
 		s.localSync(w, r, strings.TrimPrefix(strings.TrimPrefix(rest, "sync"), "/"))
 	case rest == "trash" && r.Method == "GET":

@@ -329,6 +329,10 @@ func TestSharesOnlyLocally(t *testing.T) {
 	if code, _, _ := r.do("PUT", "/local/shares", strings.NewReader(`[{"name":"x","path":"relative","mode":"rw"}]`)); code != 400 {
 		t.Fatalf("relative path saved: %d", code)
 	}
+	// 停止最后一个共享：返回空数组而不是 null，设置页要读它的 length。
+	if code, b, _ := r.do("PUT", "/local/shares", strings.NewReader(`[]`)); code != 200 || strings.TrimSpace(string(b)) != "[]" {
+		t.Fatalf("remove last share %d %s", code, b)
+	}
 }
 
 // 服务器设置共享
