@@ -218,9 +218,13 @@ function drawDevices() {
           : el(
               "div",
               { className: "device" + (d.online ? "" : " off") },
-              el("span", { className: "dot" }),
-              el("span", { textContent: d.name }),
-              el("small", { textContent: d.online ? routeText(d.route) || "在线" : "离线" }),
+              el("span", { className: "name", textContent: d.name }),
+              // 与本体「我的设备」一致：直连绿点，组网中继或经服务器转发黄点，离线灰点。
+              el("small", {
+                className: "state " + (!d.online ? "off" : d.route === "relay" || d.route === "server" ? "slow" : "on"),
+                textContent: d.online ? routeText(d.route) || "在线" : "离线",
+                title: d.online && (d.route === "relay" || d.route === "server") ? "未能直连，速度可能较慢" : "",
+              }),
             ),
         ...(d.online && d.shares
           ? d.shares.length
@@ -235,7 +239,8 @@ function drawDevices() {
                   },
                   icon(product.icon),
                   el("span", { className: "label", textContent: s.name }),
-                  el("span", { className: "badge" + (s.mode === "rw" ? " rw" : ""), textContent: s.mode === "rw" ? "读写" : "只读" }),
+                  // 只读是默认，不另标；读写才标出。
+                  s.mode === "rw" ? el("small", { className: "mode", textContent: "读写" }) : null,
                 ),
               )
             : [el("small", { className: "hint", textContent: product.noShares })]

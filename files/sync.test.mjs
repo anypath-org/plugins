@@ -145,7 +145,12 @@ try {
 
   // 设备列表不含本机（本机的共享在「本机共享」里设置），离线设备排在最后。
   await button("照片 · 只读").waitFor();
-  assert.deepEqual(await view.locator("#devices .device span:not(.dot)").allTextContents(), ["NAS", "旧电脑"]);
+  assert.deepEqual(await view.locator("#devices .device .name").allTextContents(), ["NAS", "旧电脑"]);
+  // 状态与本体「我的设备」一致：直连绿点、离线灰点，都在右侧。
+  assert.deepEqual(
+    await view.locator("#devices .state").evaluateAll((l) => l.map((e) => e.className + ":" + e.textContent)),
+    ["state on:直连", "state off:离线"],
+  );
   assert.equal(await button("本机文档 · 只读").count(), 0);
 
   // 从浏览页面创建：NAS / 照片 / 2024。

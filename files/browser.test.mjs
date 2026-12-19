@@ -153,6 +153,10 @@ try {
   // No program runs in a browser: nothing to share from here.
   assert.equal(await v.getByRole("button", { name: "本机共享" }).count(), 0);
   await v.getByText("经服务器转发").first().waitFor();
+  // 与本体「我的设备」一致：状态在右侧，经服务器转发或中继为黄点。只读是默认，不另标；读写标出。
+  assert.match(await v.locator("#devices .state").first().getAttribute("class"), /\bslow\b/);
+  assert.equal((await button("视频 · 只读").innerText()).trim(), "视频");
+  assert.equal((await button("文档 · 读写").innerText()).replace(/\s+/g, " ").trim(), "文档 读写");
 
   // Read-only share: browse, preview, download; no write operations.
   await button("视频 · 只读").click();

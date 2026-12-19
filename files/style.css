@@ -182,25 +182,43 @@ main.drop {
   padding: 6px 8px;
   font-weight: 600;
 }
-.device small {
-  margin-left: auto;
+.device .name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.device.off .name {
+  color: var(--muted);
+}
+/* 状态与本体「我的设备」相同：圆点加灰色文字。 */
+.state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-weight: 400;
   font-size: 12px;
   color: var(--muted);
   white-space: nowrap;
 }
-.device.off {
-  color: var(--muted);
-}
-.dot {
+.state::before {
+  content: "";
   width: 8px;
   height: 8px;
   border-radius: 50%;
   background: #22a06b;
-  flex: none;
 }
-.off .dot {
-  background: color-mix(in srgb, var(--muted) 50%, transparent);
+.state.slow::before {
+  background: light-dark(#d97706, #fbbf24);
+}
+.state.off::before {
+  background: color-mix(in srgb, var(--muted) 45%, transparent);
+}
+.share .mode {
+  font-size: 12px;
+  color: var(--accent);
+  white-space: nowrap;
 }
 #devices li > .hint {
   display: block;
@@ -704,7 +722,7 @@ progress::-moz-progress-bar {
     margin: 2px 4px 8px;
   }
   .device {
-    padding: 10px 4px 4px;
+    padding: 10px 8px 4px 4px;
     font-size: 15px;
   }
   .share {
