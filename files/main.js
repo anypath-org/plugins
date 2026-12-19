@@ -165,8 +165,9 @@ async function loadDevices(quiet) {
   }
   // 同一台设备沿用原对象，进行中的传输和当前位置仍指向它。
   const known = new Map(state.devices.map((d) => [d.id, d]));
+  // 本机的共享在「本机共享」里设置，设备列表只列其他设备；网盘（own）只有本机。
   state.devices = list
-    .filter((d) => d.services.includes(product.service))
+    .filter((d) => d.services.includes(product.service) && (product.own || !d.self))
     .map((d) => {
       const old = known.get(d.id);
       return Object.assign(old || {}, d, { shares: d.online ? (old ? old.shares : undefined) : undefined });
@@ -197,16 +198,18 @@ function drawDevices() {
   const hint = $("no-devices");
   hint.hidden = state.devices.length > 0;
   hint.textContent = product.noDevices(state.hasLocal);
+  // 在线设备在前，离线设备排在最后；同组内保持宿主给出的顺序。
+  const devices = [...state.devices].sort((a, b) => Number(!a.online) - Number(!b.online));
   // 内容没变就不重画，保住焦点和滚动位置。
   const drawn = JSON.stringify([
-    state.devices.map((d) => [d.id, d.name, d.self, d.online, d.route, d.shares]),
+    devices.map((d) => [d.id, d.name, d.self, d.online, d.route, d.shares]),
     state.device?.id,
     state.share?.name,
   ]);
   if (drawn === state.drawn) return;
   state.drawn = drawn;
   $("devices").replaceChildren(
-    ...state.devices.map((d) =>
+    ...devices.map((d) =>
       el(
         "li",
         {},
@@ -216,7 +219,7 @@ function drawDevices() {
               "div",
               { className: "device" + (d.online ? "" : " off") },
               el("span", { className: "dot" }),
-              el("span", { textContent: d.name + (d.self ? "（本机）" : "") }),
+              el("span", { textContent: d.name }),
               el("small", { textContent: d.online ? routeText(d.route) || "在线" : "离线" }),
             ),
         ...(d.online && d.shares

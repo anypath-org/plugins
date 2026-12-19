@@ -113,6 +113,7 @@ async function open(browser, local) {
   const errors = [];
   tab.on("pageerror", (e) => errors.push(e));
   await tab.exposeFunction("hostDevices", () => [
+    { id: "c".repeat(32), name: "旧电脑", online: false, services: ["files"] },
     { id: self, name: "PC", self: true, online: true, services: ["files"], route: "local" },
     { id: nas, name: "NAS", online: true, services: ["files"], route: "direct" },
   ]);
@@ -142,10 +143,10 @@ try {
   const button = (name) => view.getByRole("button", { name, exact: true });
   const toast = (t) => view.locator("#toasts").getByText(t).first().waitFor({ timeout: 5000 });
 
-  // 本机没有「同步到本机」：浏览本机自己的共享。
-  await button("本机文档 · 只读").click();
-  await view.getByText("文件夹为空").waitFor();
-  assert.equal(await button("同步到本机").isVisible(), false);
+  // 设备列表不含本机（本机的共享在「本机共享」里设置），离线设备排在最后。
+  await button("照片 · 只读").waitFor();
+  assert.deepEqual(await view.locator("#devices .device span:not(.dot)").allTextContents(), ["NAS", "旧电脑"]);
+  assert.equal(await button("本机文档 · 只读").count(), 0);
 
   // 从浏览页面创建：NAS / 照片 / 2024。
   await button("照片 · 只读").click();
