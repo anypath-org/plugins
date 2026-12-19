@@ -82,12 +82,23 @@ func winStart(a App, proxy string) winPlan {
 	return p
 }
 
+// winSignals are files Chromium needs next to the executable, or one
+// directory down (Chrome's version folder, Squirrel's app-1.2.3).
+func winSignals() []string {
+	files := []string{"resources/app.asar", "resources/app", "*.pak", "icudtl.dat", "v8_context_snapshot*.bin"}
+	out := append([]string{}, files...)
+	for _, f := range files {
+		out = append(out, "*/"+f)
+	}
+	return out
+}
+
 // winChromium looks for the files Electron and Chromium ship next to the
 // executable, or one directory down (Chrome's version folder, Squirrel's
 // app-1.2.3).
 func winChromium(path string) bool {
 	dir := filepath.Dir(path)
-	for _, pattern := range []string{"resources/app.asar", "resources/app", "resources.pak", "*/resources/app.asar", "*/resources/app", "*/resources.pak"} {
+	for _, pattern := range winSignals() {
 		if m, _ := filepath.Glob(filepath.Join(dir, filepath.FromSlash(pattern))); len(m) > 0 {
 			return true
 		}

@@ -280,6 +280,20 @@ func (r *rig) add(a App) string {
 	return apps[len(apps)-1].(map[string]any)["id"].(string)
 }
 
+// A Chromium app saved without the flag is pointed out.
+func TestFlagMissing(t *testing.T) {
+	r := newRig(t)
+	id := r.add(App{Name: "Codex", Kind: "app", Path: r.exe, Env: true})
+	_, out := r.call("GET", "state", nil)
+	if got := out["flagMissing"].([]any); len(got) != 1 || got[0] != id {
+		t.Fatal(out["flagMissing"])
+	}
+	r.call("PUT", "apps/"+id, App{Name: "Codex", Kind: "app", Path: r.exe, Flag: true, Env: true})
+	if _, out := r.call("GET", "state", nil); len(out["flagMissing"].([]any)) != 0 {
+		t.Fatal(out["flagMissing"])
+	}
+}
+
 func TestToken(t *testing.T) {
 	r := newRig(t)
 	req := httptest.NewRequest("GET", "/local/state", nil)
@@ -492,5 +506,78 @@ func TestWindowsIconFile(t *testing.T) {
 	}
 	if got := winIconFile(App{Kind: "app", Path: `C:\X\x.exe`}, no); got != `C:\X\x.exe` {
 		t.Fatal(got)
+	}
+}
+
+// Chromium and Electron leave traces whatever the application renames:
+// its code in app.asar, the Electron keys in Info.plist, renderer helpers,
+// ICU data and .pak resources inside a framework.
+func TestMacChromiumSignals(t *testing.T) {
+	dir := t.TempDir()
+	app := func(name string, files ...string) string {
+		root := filepath.Join(dir, name+".app")
+		os.MkdirAll(filepath.Join(root, "Contents", "MacOS"), 0700)
+		for _, f := range files {
+			p := filepath.Join(root, "Contents", filepath.FromSlash(f))
+			if strings.HasSuffix(f, "/") {
+				os.MkdirAll(p, 0700)
+				continue
+			}
+			os.MkdirAll(filepath.Dir(p), 0700)
+			body := ""
+			if f == "Info.plist" {
+				body = "<key>ElectronAsarIntegrity</key>"
+			}
+			os.WriteFile(p, []byte(body), 0600)
+		}
+		return root
+	}
+	for name, want := range map[string]bool{
+		// Renamed framework, code in app.asar.
+		"Asar":   macChromium(app("Asar", "Frameworks/Codex Framework.framework/", "Resources/app.asar")),
+		"AppDir": macChromium(app("AppDir", "Resources/app/package.json")),
+		"Plist":  macChromium(app("Plist", "Info.plist")),
+		"Helper": macChromium(app("Helper", "Frameworks/Codex Helper (Renderer).app/")),
+		"ICU":    macChromium(app("ICU", "Frameworks/Codex Framework.framework/Versions/A/Resources/icudtl.dat")),
+		"Pak":    macChromium(app("Pak", "Frameworks/Browser Framework.framework/Versions/120.0/Resources/resources.pak")),
+		"Named":  macChromium(app("Named", "Frameworks/Electron Framework.framework/")),
+	} {
+		if !want {
+			t.Errorf("%s 应判为 Chromium 内核", name)
+		}
+	}
+	// Native applications: Sparkle and Swift libraries are not Chromium.
+	for _, a := range []string{
+		app("ChatGPT", "Frameworks/Sparkle.framework/Versions/B/Resources/Info.plist", "Frameworks/libswiftCore.dylib", "Resources/Assets.car"),
+		app("Empty"),
+	} {
+		if macChromium(a) {
+			t.Errorf("%s 不应判为 Chromium 内核", a)
+		}
+	}
+}
+
+func TestWindowsChromiumSignals(t *testing.T) {
+	dir := t.TempDir()
+	for name, files := range map[string][]string{
+		"icu":      {"icu/x.exe", "icu/icudtl.dat"},
+		"snapshot": {"snap/x.exe", "snap/v8_context_snapshot.bin"},
+		"pak":      {"pak/x.exe", "pak/chrome_100_percent.pak"},
+		"deeper":   {"deep/Update.exe", "deep/app-2.0.1/icudtl.dat"},
+	} {
+		for _, f := range files {
+			p := filepath.Join(dir, filepath.FromSlash(f))
+			os.MkdirAll(filepath.Dir(p), 0700)
+			os.WriteFile(p, nil, 0600)
+		}
+		if !winChromium(filepath.Join(dir, filepath.FromSlash(files[0]))) {
+			t.Errorf("%s 应判为 Chromium 内核", name)
+		}
+	}
+	os.MkdirAll(filepath.Join(dir, "native"), 0700)
+	os.WriteFile(filepath.Join(dir, "native", "x.exe"), nil, 0600)
+	os.WriteFile(filepath.Join(dir, "native", "Qt6Core.dll"), nil, 0600)
+	if winChromium(filepath.Join(dir, "native", "x.exe")) {
+		t.Error("普通程序不应判为 Chromium 内核")
 	}
 }

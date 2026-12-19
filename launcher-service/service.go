@@ -198,7 +198,16 @@ func (s *Service) state() map[string]any {
 	c.mu.Lock()
 	own, host := c.c.Proxy, c.c.Seen
 	c.mu.Unlock()
-	return map[string]any{"platform": runtime.GOOS, "proxy": map[string]string{"own": own, "host": host}, "apps": c.Apps()}
+	apps := c.Apps()
+	// Apps added before they were recognised as Chromium, or by hand,
+	// may lack the flag; the view offers to add it.
+	missing := []string{}
+	for _, a := range apps {
+		if a.Kind == "app" && !a.Flag && s.sys.Chromium(a.Path, a.Args) {
+			missing = append(missing, a.ID)
+		}
+	}
+	return map[string]any{"platform": runtime.GOOS, "proxy": map[string]string{"own": own, "host": host}, "apps": apps, "flagMissing": missing}
 }
 
 func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {

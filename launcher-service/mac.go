@@ -67,18 +67,43 @@ func macMain(ps, path string) (pids []int, lines []string) {
 	return
 }
 
-// macChromium looks for the framework Electron, CEF and Chromium browsers
-// carry.
+// macChromium reports whether an application runs on Chromium (Electron,
+// CEF or a browser). Applications rename their framework, so it looks for
+// what Chromium itself needs: Electron's app.asar and Info.plist keys,
+// renderer helpers, ICU data and .pak resources.
 func macChromium(path string) bool {
-	entries, _ := os.ReadDir(filepath.Join(path, "Contents", "Frameworks"))
+	c := filepath.Join(path, "Contents")
+	for _, p := range []string{"Resources/app.asar", "Resources/app"} {
+		if _, err := os.Stat(filepath.Join(c, filepath.FromSlash(p))); err == nil {
+			return true
+		}
+	}
+	if b, err := os.ReadFile(filepath.Join(c, "Info.plist")); err == nil &&
+		(strings.Contains(string(b), "ElectronAsarIntegrity") || strings.Contains(string(b), "ElectronTeamID")) {
+		return true
+	}
+	frameworks := filepath.Join(c, "Frameworks")
+	entries, _ := os.ReadDir(frameworks)
 	for _, e := range entries {
 		name := e.Name()
-		if !strings.HasSuffix(name, " Framework.framework") {
+		if strings.HasSuffix(name, " Helper (Renderer).app") || strings.HasSuffix(name, " Helper (GPU).app") {
+			return true
+		}
+		if !strings.HasSuffix(name, ".framework") {
 			continue
 		}
-		for _, k := range []string{"Electron", "Chromium", "Chrome", "Edge", "Brave", "Vivaldi", "Opera", "Arc"} {
+		for _, k := range []string{"Electron", "Chromium", "Chrome"} {
 			if strings.Contains(name, k) {
 				return true
+			}
+		}
+		// Resources sit directly in the framework or under Versions/<v>.
+		for _, pattern := range []string{"Resources/*", "Versions/*/Resources/*"} {
+			files, _ := filepath.Glob(filepath.Join(frameworks, name, filepath.FromSlash(pattern)))
+			for _, f := range files {
+				if base := filepath.Base(f); base == "icudtl.dat" || strings.HasSuffix(base, ".pak") || strings.HasPrefix(base, "v8_context_snapshot") {
+					return true
+				}
 			}
 		}
 	}

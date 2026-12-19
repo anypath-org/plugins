@@ -7,7 +7,7 @@
     node.append(...children);
     return node;
   };
-  let state = { platform: "", proxy: { own: "", host: "" }, apps: [] };
+  let state = { platform: "", proxy: { own: "", host: "" }, apps: [], flagMissing: [] };
   let installed = null; // 本机应用，首次打开表单时读取
   let editing = null; // 正在修改的应用；添加时为 null
   let kind = "app";
@@ -131,7 +131,24 @@
           "li",
           {},
           iconOf(a),
-          el("div", { className: "name" }, el("strong", { textContent: a.name }), el("small", { textContent: how.join(" · ") })),
+          el(
+            "div",
+            { className: "name" },
+            el("strong", { textContent: a.name }),
+            el("small", { textContent: how.join(" · ") }),
+            ...((state.flagMissing || []).includes(a.id)
+              ? [
+                  el(
+                    "small",
+                    { className: "warn" },
+                    "这是 Electron / Chromium 内核的应用，只设环境变量时界面不会走代理。",
+                    button("加上启动参数", "加上启动参数", () =>
+                      change(`apps/${a.id}`, "PUT", { ...a, flag: true }, `已为「${a.name}」加上启动参数，下次启动生效`),
+                    "link"),
+                  ),
+                ]
+              : []),
+          ),
           button("启动", "启动", () => launch(a), "primary"),
           a.shortcut
             ? button("删除快捷方式", "删除快捷方式", () => change(`apps/${a.id}/shortcut`, "DELETE", undefined, "已删除桌面快捷方式"))

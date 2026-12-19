@@ -166,6 +166,18 @@ try {
   log();
   assert.deepEqual(asked, ["icon Discord", "icon 工具"]);
   await v.getByText(`${tool} · 环境变量`).waitFor();
+  // Saved without the flag although it is Electron: pointed out, fixed in one click.
+  await button("修改 · Discord").click();
+  await v.getByLabel("加启动参数", { exact: false }).uncheck();
+  await button("保存").click();
+  await toast("已保存");
+  await v.getByText("只设环境变量时界面不会走代理", { exact: false }).waitFor();
+  assert.equal(await v.locator("#apps .warn").count(), 1, "只提示 Electron 应用");
+  await shot(tab, "launcher-flag-missing");
+  await button("加上启动参数 · Discord").click();
+  await toast("已为「Discord」加上启动参数");
+  assert.equal(await v.locator("#apps .warn").count(), 0);
+  await v.getByText(`${discord} · 启动参数 + 环境变量`).waitFor();
 
   // A terminal with a command.
   await button("添加终端").click();

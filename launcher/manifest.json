@@ -3,10 +3,10 @@
   "view": "native",
   "id": "org.anypath.business.launcher",
   "name": "代理启动",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "engines": { "anypath": ">=1.0.10" },
   "description": "让 Codex、Discord 等应用经 HTTP 代理启动，不用开全局代理；还能在桌面创建走代理的快捷方式。只支持 Windows 和 macOS。",
-  "changelog": "插件图标换成火箭，不再和按键重映射相同。",
+  "changelog": "更准确地识别 Electron、Chromium 内核的应用（如改过框架名的 Codex）；已添加但没开启动参数的这类应用会提示，可一键加上。",
   "icon": "rocket",
   "permissions": []
 }
