@@ -47,8 +47,12 @@ const log = () => {
   const file = join(data, "fake.log");
   const text = existsSync(file) ? readFileSync(file, "utf8") : "";
   rmSync(file, { force: true });
-  return text;
+  // Icons are asked for in the background; they are counted apart.
+  const lines = text.split("\n").filter(Boolean);
+  asked.push(...lines.filter((l) => l.startsWith("icon ")));
+  return lines.filter((l) => !l.startsWith("icon ")).map((l) => l + "\n").join("");
 };
+const asked = [];
 
 const read = (name) => readFileSync(join(here, name), "utf8");
 const page = (ready) => {
@@ -107,6 +111,9 @@ try {
   await button("添加").click();
   await toast("已添加「Discord」");
   await v.getByText(`${discord} · 启动参数 + 环境变量`).waitFor();
+  // Its icon comes from the program, in front of the name.
+  await v.locator("#apps li .app-icon img").waitFor();
+  assert.match(await v.locator("#apps li .app-icon img").getAttribute("src"), /^data:image\/png;base64,/);
 
   // Nothing starts without a proxy address.
   await button("启动 · Discord").click();
@@ -154,6 +161,10 @@ try {
   await v.getByLabel("设置代理环境变量", { exact: false }).check();
   await button("添加").click();
   await toast("已添加「工具」");
+  // Asked once per app, however often the list is drawn again.
+  await v.locator("#apps li .app-icon img").nth(1).waitFor();
+  log();
+  assert.deepEqual(asked, ["icon Discord", "icon 工具"]);
   await v.getByText(`${tool} · 环境变量`).waitFor();
 
   // A terminal with a command.

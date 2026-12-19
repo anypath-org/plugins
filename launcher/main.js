@@ -13,6 +13,39 @@
   let kind = "app";
   let touched = false; // 用户动过「启动参数」后不再自动判断
   let busy = false;
+  // 应用图标（data: 地址，没有图标为空串），按应用和路径记住。
+  const icons = new Map();
+  const iconKey = (a) => `${a.id}|${a.kind}|${a.path || ""}`;
+  const NS = "http://www.w3.org/2000/svg";
+  // 图标取到之前和没有图标时的占位：终端为提示符，应用为方格。
+  function glyph(terminal) {
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    const path = document.createElementNS(NS, "path");
+    path.setAttribute("d", terminal ? "M4 5h16v14H4zM8 10l3 2-3 2M13 15h3" : "M5 5h6v6H5zM13 5h6v6h-6zM5 13h6v6H5zM13 13h6v6h-6z");
+    svg.append(path);
+    return svg;
+  }
+  function iconOf(a) {
+    const box = el("span", { className: "app-icon" });
+    const show = (src) => box.replaceChildren(src ? el("img", { src, alt: "" }) : glyph(a.kind === "terminal"));
+    const key = iconKey(a);
+    show(icons.get(key));
+    if (!icons.has(key)) {
+      icons.set(key, "");
+      call(`apps/${a.id}/icon`)
+        .then((r) => {
+          if (r.status !== 200 || !r.body.icon) return;
+          icons.set(key, r.body.icon);
+          // 列表可能已经重画，按当前的节点更新。
+          for (const node of document.querySelectorAll(".app-icon")) if (node.dataset.key === key) node.replaceChildren(el("img", { src: r.body.icon, alt: "" }));
+        })
+        .catch(() => icons.delete(key));
+    }
+    box.dataset.key = key;
+    return box;
+  }
 
   function toast(text, type = "ok") {
     const node = el("div", { className: "toast " + type, textContent: text });
@@ -97,6 +130,7 @@
         return el(
           "li",
           {},
+          iconOf(a),
           el("div", { className: "name" }, el("strong", { textContent: a.name }), el("small", { textContent: how.join(" · ") })),
           button("启动", "启动", () => launch(a), "primary"),
           a.shortcut

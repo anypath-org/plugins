@@ -455,3 +455,42 @@ func TestInstall(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Icons are fetched once and again after the app changes.
+func TestIcon(t *testing.T) {
+	r := newRig(t)
+	id := r.add(App{Name: "Discord", Kind: "app", Path: r.exe, Env: true})
+	for range 2 {
+		code, out := r.call("GET", "apps/"+id+"/icon", nil)
+		if icon, _ := out["icon"].(string); code != 200 || !strings.HasPrefix(icon, "data:image/png;base64,iVBOR") {
+			t.Fatal(code, out)
+		}
+	}
+	if got := r.log(); got != "icon Discord\n" {
+		t.Fatal(got)
+	}
+	// No icon: an empty answer, remembered too.
+	r.call("PUT", "apps/"+id, App{Name: "无图标", Kind: "app", Path: r.exe, Env: true})
+	for range 2 {
+		if code, out := r.call("GET", "apps/"+id+"/icon", nil); code != 200 || out["icon"] != "" {
+			t.Fatal(code, out)
+		}
+	}
+	if got := r.log(); got != "icon 无图标\n" {
+		t.Fatal(got)
+	}
+	r.call("DELETE", "apps/"+id, nil)
+	if _, err := os.Stat(filepath.Join(r.dir, "icons", id+".png")); err == nil {
+		t.Fatal("移除后图标缓存还在")
+	}
+}
+
+func TestWindowsIconFile(t *testing.T) {
+	no := func(string) bool { return false }
+	if got := winIcon(App{Kind: "terminal"}, no); got != `%SystemRoot%\System32\cmd.exe,0` {
+		t.Fatal(got)
+	}
+	if got := winIconFile(App{Kind: "app", Path: `C:\X\x.exe`}, no); got != `C:\X\x.exe` {
+		t.Fatal(got)
+	}
+}

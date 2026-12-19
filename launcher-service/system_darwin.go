@@ -80,17 +80,66 @@ func ours(path string) bool {
 	return err == nil && strings.HasSuffix(path, ".app") && strings.Contains(string(b), macBundleID)
 }
 
-// iconOf finds the icon file of an application.
+// iconOf finds the icon file of an application, or "". Applications with
+// an asset catalog usually still carry an .icns named after the icon.
 func iconOf(app string) string {
-	out, err := exec.Command("/usr/bin/defaults", "read", filepath.Join(app, "Contents", "Info"), "CFBundleIconFile").Output()
-	name := strings.TrimSpace(string(out))
-	if err != nil || name == "" || strings.ContainsAny(name, "/\n") {
-		return ""
+	for _, key := range []string{"CFBundleIconFile", "CFBundleIconName"} {
+		out, err := exec.Command("/usr/bin/defaults", "read", filepath.Join(app, "Contents", "Info"), key).Output()
+		name := strings.TrimSpace(string(out))
+		if err != nil || name == "" || strings.ContainsAny(name, "/\n") {
+			continue
+		}
+		if filepath.Ext(name) == "" {
+			name += ".icns"
+		}
+		if file := filepath.Join(app, "Contents", "Resources", name); exists(file) {
+			return file
+		}
 	}
-	if filepath.Ext(name) == "" {
-		name += ".icns"
+	return ""
+}
+
+func exists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+// iconSource is where an app's icon comes from.
+func iconSource(a App) string {
+	if a.Kind == "terminal" {
+		return "/System/Applications/Utilities/Terminal.app"
 	}
-	return filepath.Join(app, "Contents", "Resources", name)
+	return a.Path
+}
+
+// What Finder shows for a file, written as TIFF: for applications that
+// have no .icns of their own.
+const jxaIcon = `function run(argv) {
+  ObjC.import("AppKit");
+  var image = $.NSWorkspace.sharedWorkspace.iconForFile(argv[0]);
+  image.setSize($.NSMakeSize(128, 128));
+  return image.TIFFRepresentation.writeToFileAtomically(argv[1], true);
+}`
+
+func (macSystem) Icon(a App) ([]byte, error) {
+	dir, err := os.MkdirTemp("", "launcher-icon")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(dir)
+	source := iconSource(a)
+	from := iconOf(source)
+	if from == "" {
+		from = filepath.Join(dir, "icon.tiff")
+		if err := exec.Command("/usr/bin/osascript", "-l", "JavaScript", "-e", jxaIcon, source, from).Run(); err != nil {
+			return nil, err
+		}
+	}
+	png := filepath.Join(dir, "icon.png")
+	if err := exec.Command("/usr/bin/sips", "-s", "format", "png", "-Z", "128", from, "--out", png).Run(); err != nil {
+		return nil, err
+	}
+	return os.ReadFile(png)
 }
 
 func (macSystem) Shortcut(a App, launcher string) (string, error) {
@@ -107,11 +156,7 @@ func (macSystem) Shortcut(a App, launcher string) (string, error) {
 			return "", err
 		}
 	}
-	source := a.Path
-	if a.Kind == "terminal" {
-		source = "/System/Applications/Utilities/Terminal.app"
-	}
-	icon, _ := os.ReadFile(iconOf(source))
+	icon, _ := os.ReadFile(iconOf(iconSource(a)))
 	for name, text := range macShortcut(a, launcher, len(icon) > 0) {
 		file := filepath.Join(path, name)
 		if err := os.MkdirAll(filepath.Dir(file), 0755); err != nil {

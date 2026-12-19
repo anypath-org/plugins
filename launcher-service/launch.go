@@ -86,6 +86,8 @@ type System interface {
 	// Shortcut puts a shortcut on the desktop that runs
 	// `launcher run <id>` and returns its path.
 	Shortcut(a App, launcher string) (string, error)
+	// Icon is the application's icon as a PNG, for the list in the view.
+	Icon(a App) ([]byte, error)
 	// Unshortcut removes a shortcut made by Shortcut.
 	Unshortcut(path string) error
 	// Alert and Confirm talk to the user when no view is open.

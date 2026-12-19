@@ -20,3 +20,5 @@ func (noSystem) Shortcut(App, string) (string, error) { return "", errSystem }
 func (noSystem) Unshortcut(string) error              { return errSystem }
 func (noSystem) Alert(string)                         {}
 func (noSystem) Confirm(string, string) bool          { return false }
+
+func (noSystem) Icon(App) ([]byte, error) { return nil, errSystem }

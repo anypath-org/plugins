@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -72,6 +73,17 @@ func (f *fakeSystem) Unshortcut(path string) error {
 		return errors.New("不是本插件创建的快捷方式")
 	}
 	return os.Remove(path)
+}
+
+// A 1x1 PNG; applications named 无图标 have none.
+var fakeIcon, _ = base64.StdEncoding.DecodeString("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")
+
+func (f *fakeSystem) Icon(a App) ([]byte, error) {
+	f.log("icon %s", a.Name)
+	if a.Name == "无图标" {
+		return nil, errors.New("没有图标")
+	}
+	return fakeIcon, nil
 }
 
 func (f *fakeSystem) Alert(text string) { f.log("alert %s", text) }

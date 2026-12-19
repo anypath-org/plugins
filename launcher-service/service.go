@@ -2,6 +2,7 @@ package main
 
 import (
 	"crypto/subtle"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
@@ -158,6 +159,30 @@ func (s *Service) unshortcut(a App) error {
 	return s.store.SetShortcut(a.ID, "")
 }
 
+// icon is an app's icon as a data URL, or "" when it has none. Getting it
+// takes a moment, so it is kept until the app changes.
+func (s *Service) icon(a App) string {
+	file := filepath.Join(s.data, "icons", a.ID+".png")
+	b, err := os.ReadFile(file)
+	if err != nil {
+		if b, err = s.sys.Icon(a); err != nil || len(b) > 1<<20 || !strings.HasPrefix(string(b), "\x89PNG") {
+			// Remembered as well: asking again would not help.
+			b = nil
+		}
+		if os.MkdirAll(filepath.Dir(file), 0700) == nil {
+			os.WriteFile(file, b, 0600)
+		}
+	}
+	if len(b) == 0 {
+		return ""
+	}
+	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(b)
+}
+
+func (s *Service) forgetIcon(id string) {
+	os.Remove(filepath.Join(s.data, "icons", id+".png"))
+}
+
 func reply(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
@@ -232,6 +257,9 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// Tells the form whether a typed path looks like Chromium.
 		reply(w, 200, map[string]bool{"flag": s.sys.Chromium(strings.TrimSpace(in.Path), in.Args)})
 		return
+	case "GET apps/*/icon":
+		reply(w, 200, map[string]string{"icon": s.icon(a)})
+		return
 	case "PUT proxy":
 		err = s.store.SetProxy(in.Address)
 	case "POST apps":
@@ -241,7 +269,10 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		in.App.ID = a.ID
 		var saved App
 		// A shortcut carries the name; make it again under the new one.
-		if saved, err = s.store.Put(in.App); err == nil && a.Shortcut != "" && saved.Name != a.Name {
+		if saved, err = s.store.Put(in.App); err == nil {
+			s.forgetIcon(a.ID)
+		}
+		if err == nil && a.Shortcut != "" && saved.Name != a.Name {
 			if err = s.unshortcut(a); err == nil {
 				err = s.shortcut(saved)
 			}
@@ -249,6 +280,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "DELETE apps/*":
 		if err = s.unshortcut(a); err == nil {
 			err = s.store.Remove(a.ID)
+			s.forgetIcon(a.ID)
 		}
 	case "POST apps/*/launch":
 		err = s.Launch(a.ID, in.Restart)

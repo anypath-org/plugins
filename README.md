@@ -31,7 +31,7 @@
 
 官方原生插件「代理启动」（`org.anypath.business.launcher`），需求与取舍见主仓库 `openspec/changes/proxy-launcher`。让 Codex、Discord 等应用经 HTTP 代理启动，并在桌面创建走代理的快捷方式。1.0.0 已签名上架，清单见 [manifests](manifests/org.anypath.business.launcher.json)。只带 Windows x64 和 macOS 两种架构的程序，其他平台显示「不支持本机」。不发布设备服务，不申请权限。
 
-- [launcher](launcher/)：界面。代理地址、应用列表（启动、桌面快捷方式、修改、移除）、添加应用或终端的表单，全部经本机通道 `anypath.local`。
+- [launcher](launcher/)：界面。代理地址、应用列表（启动、桌面快捷方式、修改、移除）、添加应用或终端的表单，全部经本机通道 `anypath.local`。1.0.1 起应用名称前显示图标：程序取出 PNG（macOS 用 `sips` 转换应用的 `.icns`，没有时取访达显示的图标；Windows 从程序文件提取），缓存在数据目录的 `icons/`，以 data 地址交给界面。
 - [launcher-service](launcher-service/)：程序，Go 只用标准库。应用和地址存在数据目录的 `launcher.json`。启动时给 Electron、Chromium 内核的应用加 `--proxy-server`，并设置 `HTTP_PROXY` 等环境变量；Squirrel 安装的应用（Windows 上的 Discord）经 `Update.exe --process-start-args` 传参；macOS 用 `open --env … --args …`。程序每次启动把自己复制到数据目录的 `bin/`，桌面快捷方式运行这份副本的 `run 应用编号`，所以升级后仍可用，AnyPath 不必在运行。插件里没填地址时沿用宿主交给程序的 `HTTPS_PROXY`，没有地址就不启动。命令行和脚本的生成是纯函数（`win.go`、`mac.go`），系统调用在 `system_windows.go`、`system_darwin.go`。
 
 测试：`cd launcher-service && go test ./...`，另用 `GOOS=windows go vet ./...`、`GOOS=darwin go vet ./...` 检查两个平台的代码；在主仓库根目录运行 `node ../plugins/launcher/local.test.mjs`（以 `-tags fake` 构建程序，不启动任何应用，把要做的事写进 `fake.log`）。真实的启动、退出重开、快捷方式和图标只能在 Windows、macOS 真机上验证。

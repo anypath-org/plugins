@@ -109,13 +109,22 @@ func winFileName(name string) string {
 // winIcon is the icon of a shortcut: Squirrel keeps app.ico next to
 // Update.exe, whose own icon is the installer's.
 func winIcon(a App, exists func(string) bool) string {
+	file := winIconFile(a, exists)
+	if strings.HasSuffix(strings.ToLower(file), ".ico") {
+		return file
+	}
+	return file + ",0"
+}
+
+// winIconFile is the file that holds an app's icon.
+func winIconFile(a App, exists func(string) bool) string {
 	if a.Kind == "terminal" {
-		return `%SystemRoot%\System32\cmd.exe,0`
+		return `%SystemRoot%\System32\cmd.exe`
 	}
 	if ico := winDir(a.Path) + `\app.ico`; exists(ico) {
 		return ico
 	}
-	return a.Path + ",0"
+	return a.Path
 }
 
 // encodePS encodes a script for powershell -EncodedCommand, which avoids
@@ -157,6 +166,13 @@ $l.IconLocation = $env:AP_ICON
 $l.Description = $env:AP_DESC
 $l.Save()
 Write-Output $file`
+	// The icon of AP_ICON as a PNG in base64.
+	psIcon = psHead + `Add-Type -AssemblyName System.Drawing
+$p = [Environment]::ExpandEnvironmentVariables($env:AP_ICON)
+if ($p.ToLower().EndsWith('.ico')) { $i = New-Object System.Drawing.Icon($p, 64, 64) } else { $i = [System.Drawing.Icon]::ExtractAssociatedIcon($p) }
+$m = New-Object IO.MemoryStream
+$i.ToBitmap().Save($m, [System.Drawing.Imaging.ImageFormat]::Png)
+[Convert]::ToBase64String($m.ToArray())`
 )
 
 // winFound turns the shortcuts of psInstalled into a list to choose from,

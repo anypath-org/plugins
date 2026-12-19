@@ -3,6 +3,7 @@
 package main
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"os"
@@ -96,6 +97,15 @@ func (winSystem) Shortcut(a App, launcher string) (string, error) {
 		return "", errors.New("无法创建桌面快捷方式")
 	}
 	return out, nil
+}
+
+func (winSystem) Icon(a App) ([]byte, error) {
+	exists := func(p string) bool { _, err := os.Stat(p); return err == nil }
+	out, err := ps(psIcon, "AP_ICON="+winIconFile(a, exists))
+	if err != nil {
+		return nil, err
+	}
+	return base64.StdEncoding.DecodeString(out)
 }
 
 func (winSystem) Unshortcut(path string) error {
