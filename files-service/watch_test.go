@@ -20,6 +20,19 @@ func write(t *testing.T, p, body string) {
 	}
 }
 
+// place writes a new file whole: written under a part name and renamed, so
+// a watcher never sees it half written. On macOS a plain write can be read
+// empty when the folder changes, and the full re-read a few seconds later
+// then reports the file a second time.
+func place(t *testing.T, p, body string) {
+	t.Helper()
+	part := filepath.Join(filepath.Dir(p), "."+filepath.Base(p)+partSuffix)
+	write(t, part, body)
+	if err := os.Rename(part, p); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestTree(t *testing.T) {
 	r := newRig(t)
 	write(t, filepath.Join(r.rw, "a.txt"), "aa")
@@ -144,7 +157,7 @@ func TestWatch(t *testing.T) {
 			t.Fatalf("paths %v lack %q", paths, want)
 		}
 	}
-	has(r.changed("文档", &c, func() { write(t, filepath.Join(r.rw, "new.txt"), "n") }), "new.txt")
+	has(r.changed("文档", &c, func() { place(t, filepath.Join(r.rw, "new.txt"), "n") }), "new.txt")
 	has(r.changed("文档", &c, func() {
 		f, _ := os.OpenFile(filepath.Join(r.rw, "a.txt"), os.O_APPEND|os.O_WRONLY, 0)
 		f.WriteString("more")
@@ -157,7 +170,7 @@ func TestWatch(t *testing.T) {
 	// New folders are watched too.
 	has(r.changed("文档", &c, func() { os.Mkdir(filepath.Join(r.rw, "夹"), 0o755) }), "夹")
 	time.Sleep(200 * time.Millisecond)
-	has(r.changed("文档", &c, func() { write(t, filepath.Join(r.rw, "夹/深.txt"), "d") }), "夹/深.txt")
+	has(r.changed("文档", &c, func() { place(t, filepath.Join(r.rw, "夹/深.txt"), "d") }), "夹/深.txt")
 	// The service's own files are not reported.
 	os.MkdirAll(filepath.Join(r.rw, ".anypath-trash"), 0o755)
 	time.Sleep(time.Second)
@@ -171,9 +184,9 @@ func TestWatch(t *testing.T) {
 	// nothing from elsewhere.
 	sub := r.watch("文档/夹", "").Cursor
 	has(r.changed("文档/夹", &sub, func() {
-		write(t, filepath.Join(r.rw, "外.txt"), "o")
+		place(t, filepath.Join(r.rw, "外.txt"), "o")
 		time.Sleep(500 * time.Millisecond)
-		write(t, filepath.Join(r.rw, "夹/内.txt"), "i")
+		place(t, filepath.Join(r.rw, "夹/内.txt"), "i")
 	}), "内.txt")
 }
 
