@@ -160,7 +160,7 @@ try {
   await button("同步到本机").click();
   const dialog = view.getByRole("dialog", { name: "同步到本机" });
   await dialog.getByText("NAS / 照片 / 2024").waitFor();
-  await dialog.getByText("对方删除的文件会移进本机回收站，保留 30 天").waitFor();
+  await dialog.getByText("对方删除的文件，本机也会删除").waitFor();
   await dialog.getByText("本机改过的文件不会被覆盖").waitFor();
   // Nothing chosen: nothing created.
   await dialog.getByRole("button", { name: "开始同步" }).click();
@@ -202,10 +202,13 @@ try {
   const row = view.locator("#syncs li").first();
   await row.getByText("两边都改了").waitFor();
   await shot(tab, "sync-conflict");
+  // The local version is gone for good: asked first.
   await row.getByRole("button", { name: "用对方版本 · 海边.jpg" }).click();
+  const confirm = view.getByRole("dialog", { name: "用对方版本？" });
+  await confirm.getByText("无法找回", { exact: false }).waitFor();
+  await confirm.getByRole("button", { name: "用对方版本" }).click();
   await until("对方版本", () => text(join(target, "海边.jpg")) === "sea v2");
-  // The local version went to the trash, listed with the sync folder.
-  await view.locator("#trash").getByText("2024/海边.jpg").waitFor();
+  assert.equal(existsSync(join(target, ".anypath-trash")), false);
 
   // 中途离线：等待对方上线，上线后继续。
   offline = true;

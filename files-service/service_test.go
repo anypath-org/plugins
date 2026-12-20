@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -73,7 +74,7 @@ func TestReadAndRange(t *testing.T) {
 	os.WriteFile(filepath.Join(r.ro, "trip.mp4"), video, 0644)
 	os.Mkdir(filepath.Join(r.ro, "2025"), 0755)
 	os.WriteFile(filepath.Join(r.ro, ".trip.mp4"+partSuffix), []byte("x"), 0644)
-	os.MkdirAll(filepath.Join(r.ro, trashDir, "1-a"), 0700)
+	os.MkdirAll(filepath.Join(r.ro, ".anypath-trash", "1-a"), 0700)
 
 	code, b, _ := r.do("GET", files, nil)
 	var shares []map[string]string
@@ -92,7 +93,7 @@ func TestReadAndRange(t *testing.T) {
 	if code != 206 || !bytes.Equal(b, video[1000000:]) || h.Get("Content-Range") != "bytes 1000000-1499999/1500000" {
 		t.Fatalf("range %d %d %q", code, len(b), h.Get("Content-Range"))
 	}
-	for _, p := range []string{"视频/" + trashDir + "/", "视频/.trip.mp4" + partSuffix, "其他/", "视频/missing"} {
+	for _, p := range []string{"视频/.anypath-trash/", "视频/.trip.mp4" + partSuffix, "其他/", "视频/missing"} {
 		if code, _, _ := r.do("GET", files+p, nil); code != 404 {
 			t.Errorf("%s: %d", p, code)
 		}
@@ -176,52 +177,46 @@ func TestNoOverwrite(t *testing.T) {
 	}
 }
 
-func TestOverwriteAndRestore(t *testing.T) {
+// noTrash fails if dir holds anything but the given names: deleted and
+// overwritten files are gone for good, nothing is kept aside.
+func noTrash(t *testing.T, dir string, want ...string) {
+	t.Helper()
+	var got []string
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		got = append(got, e.Name())
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("%s holds %v, want %v", dir, got, want)
+	}
+}
+
+func TestOverwriteAndDelete(t *testing.T) {
 	r := newRig(t)
 	os.WriteFile(filepath.Join(r.rw, "a.txt"), []byte("old"), 0644)
-	// 覆盖上传: the old file goes to the trash.
+	// 覆盖上传: the old file is replaced.
 	if code, _ := r.put(files+"文档/a.txt?offset=0&size=3", "new"); code != 201 {
 		t.Fatalf("overwrite: %d", code)
 	}
 	if b, _ := os.ReadFile(filepath.Join(r.rw, "a.txt")); string(b) != "new" {
 		t.Fatal("not replaced")
 	}
-	items := r.s.Trash()
-	if len(items) != 1 || items[0].Path != "a.txt" || items[0].From != "peer1" || items[0].Share != "文档" {
-		t.Fatalf("trash %+v", items)
-	}
-	// Restoring onto an existing file is refused.
-	if err := r.s.Restore(items[0].ID); err != errTaken {
-		t.Fatalf("restore over file: %v", err)
-	}
-	// 还原误删
+	noTrash(t, r.rw, "a.txt")
+	// 删除: a folder goes with everything in it.
 	os.MkdirAll(filepath.Join(r.rw, "d", "e"), 0755)
 	os.WriteFile(filepath.Join(r.rw, "d", "e", "b.txt"), []byte("内容"), 0644)
 	if code, _, _ := r.do("DELETE", files+"文档/d", nil); code != 200 {
 		t.Fatalf("delete: %d", code)
 	}
-	if _, err := os.Stat(filepath.Join(r.rw, "d")); !os.IsNotExist(err) {
-		t.Fatal("folder still there")
+	noTrash(t, r.rw, "a.txt")
+	if code, _, _ := r.do("DELETE", files+"文档/d", nil); code != 404 {
+		t.Fatalf("delete missing: %d", code)
 	}
-	var id string
-	for _, it := range r.s.Trash() {
-		if it.Path == "d" && it.Dir {
-			id = it.ID
+	// There is no trash to list or restore.
+	for _, p := range []string{"trash", "trash/restore"} {
+		if code, _, _ := r.do("GET", "/local/"+p, nil); code != 404 {
+			t.Fatalf("/local/%s: %d", p, code)
 		}
-	}
-	// Restoring happens only on this machine, through /local/.
-	code, b, _ := r.do("POST", "/local/trash/restore", strings.NewReader(`{"id":"`+id+`"}`))
-	if code != 200 {
-		t.Fatalf("restore: %d %s", code, b)
-	}
-	if b, _ := os.ReadFile(filepath.Join(r.rw, "d", "e", "b.txt")); string(b) != "内容" {
-		t.Fatal("restored content")
-	}
-	if len(r.s.Trash()) != 1 {
-		t.Fatal("restored entry left in trash")
-	}
-	if code, _, _ := r.do("POST", "/local/trash/restore", strings.NewReader(`{"id":"文档/../x"}`)); code != 404 {
-		t.Fatalf("bad id: %d", code)
 	}
 }
 
@@ -398,18 +393,18 @@ func TestImportLegacy(t *testing.T) {
 func TestClean(t *testing.T) {
 	r := newRig(t)
 	now := time.Now()
-	r.s.now = func() time.Time { return now.Add(-31 * 24 * time.Hour) }
-	os.WriteFile(filepath.Join(r.rw, "old.txt"), []byte("x"), 0644)
-	r.do("DELETE", files+"文档/old.txt", nil)
+	r.s.now = func() time.Time { return now.Add(-8 * 24 * time.Hour) }
 	r.put(files+"文档/stale.bin?offset=0&size=10", "abc")
 	r.s.now = func() time.Time { return now }
-	os.WriteFile(filepath.Join(r.rw, "new.txt"), []byte("x"), 0644)
-	r.do("DELETE", files+"文档/new.txt", nil)
 	r.put(files+"文档/fresh.bin?offset=0&size=10", "abc")
+	// The trash of earlier versions goes away.
+	write(t, filepath.Join(r.rw, ".anypath-trash/1-a/item"), "x")
+	write(t, filepath.Join(r.ro, ".anypath-trash/1-b/meta.json"), "{}")
 	r.s.Clean()
-	items := r.s.Trash()
-	if len(items) != 1 || items[0].Path != "new.txt" {
-		t.Fatalf("trash after clean %+v", items)
+	for _, d := range []string{r.rw, r.ro} {
+		if _, err := os.Stat(filepath.Join(d, ".anypath-trash")); !os.IsNotExist(err) {
+			t.Fatalf("old trash kept in %s", d)
+		}
 	}
 	if _, err := os.Stat(filepath.Join(r.rw, ".stale.bin"+partSuffix)); !os.IsNotExist(err) {
 		t.Fatal("stale upload kept")

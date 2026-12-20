@@ -90,7 +90,7 @@
           <section>
             <h3>共享文件夹</h3>
             <p class="hint">
-              同账号的其他设备可以访问这些文件夹。只读共享只能查看和下载；读写共享还能上传、新建、改名和删除，删除和被覆盖的文件进入下方回收站。共享只能在本机设置。
+              同账号的其他设备可以访问这些文件夹。只读共享只能查看和下载；读写共享还能上传、新建、改名和删除，删除和覆盖无法找回。共享只能在本机设置。
             </p>
             <ul id="shares" class="local-list"></ul>
             <p id="shares-empty" class="hint" hidden>还没有共享任何文件夹。</p>
@@ -108,15 +108,9 @@
           <section id="sync-section" hidden>
             <h3>同步到本机</h3>
             <p class="hint">
-              把其他电脑共享的文件夹单向同步到这台电脑：对方新增和修改的文件几秒内同步过来，本机的改动不会传给对方。对方删除的文件移进下方回收站；本机改过的文件不会被覆盖，记为冲突由你处理。AnyPath 在后台运行时同步照常进行。
+              把其他电脑共享的文件夹单向同步到这台电脑：对方新增和修改的文件几秒内同步过来，本机的改动不会传给对方。对方删除的文件，本机也会删除；本机改过的文件不会被覆盖，记为冲突由你处理。AnyPath 在后台运行时同步照常进行。
             </p>
             <ul id="syncs" class="local-list"></ul>
-          </section>
-          <section>
-            <h3>回收站</h3>
-            <p class="hint">其他设备删除或覆盖的文件，以及同步时对方删除的文件，保留 30 天后自动清除。</p>
-            <ul id="trash" class="local-list"></ul>
-            <p id="trash-empty" class="hint" hidden>回收站为空。</p>
           </section>
           <!-- 本机设置页结束 -->
         </div>
@@ -164,7 +158,7 @@
         </label>
         <ul class="sync-rules">
           <li>单向同步：对方的新增和修改几秒内同步到本机，本机的改动不会传给对方</li>
-          <li>对方删除的文件会移进本机回收站，保留 30 天</li>
+          <li>对方删除的文件，本机也会删除，无法找回</li>
           <li>本机改过的文件不会被覆盖，记为冲突由你处理</li>
         </ul>
         <p id="sync-error" class="form-error" role="alert" hidden></p>

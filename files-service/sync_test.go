@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -262,18 +261,9 @@ func TestSyncChanges(t *testing.T) {
 	if _, err := os.Stat(r.at("big.bin")); err == nil {
 		t.Fatal("old name left")
 	}
-	// Deleted at the source: in the trash of the sync folder, restorable.
-	var item TrashItem
-	for _, it := range r.dst.Trash() {
-		if it.Path == "d/b.txt" {
-			item = it
-		}
-	}
-	if item.ID == "" || item.Sync != v.ID {
-		t.Fatalf("trash: %+v", r.dst.Trash())
-	}
-	if err := r.dst.Restore(item.ID); err != nil || content(r.at("d/b.txt")) != "B" {
-		t.Fatalf("restore: %v", err)
+	// Deleted at the source: deleted here too, nothing kept aside.
+	if _, err := os.Stat(filepath.Join(r.local, ".anypath-trash")); !os.IsNotExist(err) {
+		t.Fatal("trash folder made")
 	}
 	if content(r.at("mine.txt")) != "local only" {
 		t.Fatal("local file touched")
@@ -300,14 +290,14 @@ func TestSyncDeletedFolder(t *testing.T) {
 		_, e3 := os.Stat(r.at("e/3.txt"))
 		return d != nil && e3 != nil
 	})
-	var paths []string
-	for _, it := range r.dst.Trash() {
-		paths = append(paths, it.Path)
+	// d went as a whole, e kept the local file.
+	for _, p := range []string{"d", "e/3.txt", "e/4.txt"} {
+		if _, err := os.Stat(r.at(p)); !os.IsNotExist(err) {
+			t.Fatalf("%s kept", p)
+		}
 	}
-	slices.Sort(paths)
-	// d went as one, e kept the local file.
-	if !slices.Equal(paths, []string{"d", "e/3.txt", "e/4.txt"}) {
-		t.Fatalf("trash %v", paths)
+	if _, err := os.Stat(filepath.Join(r.local, ".anypath-trash")); !os.IsNotExist(err) {
+		t.Fatal("trash folder made")
 	}
 	if content(r.at("e/mine.txt")) != "mine" {
 		t.Fatal("local file in deleted folder touched")
@@ -346,17 +336,13 @@ func TestSyncConflict(t *testing.T) {
 			t.Fatalf("%s overwritten", p)
 		}
 	}
-	// Theirs: the local version goes to the trash first.
+	// Theirs: the local version is replaced.
 	if err := r.dst.syncs.Resolve(v.ID, "a.txt", "remote"); err != nil {
 		t.Fatal(err)
 	}
 	eventually(t, "theirs", func() bool { return content(r.at("a.txt")) == "A2" })
-	found := false
-	for _, it := range r.dst.Trash() {
-		found = found || it.Path == "a.txt"
-	}
-	if !found {
-		t.Fatal("local version not in trash")
+	if _, err := os.Stat(filepath.Join(r.local, ".anypath-trash")); !os.IsNotExist(err) {
+		t.Fatal("local version kept in a trash")
 	}
 	// Mine: no question until they change it again.
 	if err := r.dst.syncs.Resolve(v.ID, "c.txt", "local"); err != nil {

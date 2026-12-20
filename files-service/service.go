@@ -174,11 +174,11 @@ func (s *Service) files(w http.ResponseWriter, r *http.Request, raw string) {
 			status(w, err)
 			return
 		}
-		if err := toTrash(root, t.rel, r.Header.Get("X-AnyPath-Peer"), s.now()); err != nil {
+		if err := root.RemoveAll(t.rel); err != nil {
 			status(w, err)
 			return
 		}
-		writeJSON(w, 200, map[string]bool{"trashed": true})
+		writeJSON(w, 200, map[string]bool{"deleted": true})
 	default:
 		fail(w, 405, "method not allowed")
 	}
@@ -250,8 +250,8 @@ func number(v string) (int64, bool) {
 
 // upload writes one part at ?offset=N of a file of ?size=M. Parts land in a
 // hidden file next to the target; the last part renames it into place, so
-// the target never holds a partial file. An existing target goes to the
-// trash first unless the request says If-None-Match: *.
+// the target never holds a partial file. An existing target is replaced
+// unless the request says If-None-Match: *.
 func (s *Service) upload(w http.ResponseWriter, r *http.Request, root *os.Root, t target) {
 	q := r.URL.Query()
 	offset, ok1 := number(q.Get("offset"))
@@ -326,10 +326,6 @@ func (s *Service) upload(w http.ResponseWriter, r *http.Request, root *os.Root, 
 			root.Remove(part)
 			s.parts.done(t.share.Name, part)
 			fail(w, 412, "目标已存在")
-			return
-		}
-		if err := toTrash(root, t.rel, r.Header.Get("X-AnyPath-Peer"), s.now()); err != nil {
-			status(w, err)
 			return
 		}
 	}
@@ -423,24 +419,6 @@ func (s *Service) local(w http.ResponseWriter, r *http.Request, rest string) {
 		writeJSON(w, 200, s.localShares())
 	case rest == "sync" || strings.HasPrefix(rest, "sync/"):
 		s.localSync(w, r, strings.TrimPrefix(strings.TrimPrefix(rest, "sync"), "/"))
-	case rest == "trash" && r.Method == "GET":
-		writeJSON(w, 200, s.Trash())
-	case rest == "trash/restore" && r.Method == "POST":
-		var req struct{ ID string }
-		if json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&req) != nil {
-			fail(w, 400, "参数无效")
-			return
-		}
-		switch err := s.Restore(req.ID); {
-		case err == nil:
-			writeJSON(w, 200, map[string]bool{"restored": true})
-		case errors.Is(err, errNoEntry):
-			fail(w, 404, err.Error())
-		case errors.Is(err, errTaken):
-			fail(w, 409, err.Error())
-		default:
-			fail(w, 500, err.Error())
-		}
 	default:
 		fail(w, 404, "not found")
 	}

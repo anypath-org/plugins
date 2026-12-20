@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash, createPublicKey, generateKeyPairSync, randomBytes } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -272,7 +272,7 @@ try {
   assert.deepEqual(readFileSync(join(docs, "大文件.bin")), big);
   await button("大文件.bin").waitFor();
 
-  // 上传同名文件: keep both, then overwrite (the original goes to the trash).
+  // 上传同名文件: keep both, then overwrite (the original is gone for good).
   const small = Buffer.from("第二版");
   await v.locator("#upload").setInputFiles({ name: "大文件.bin", mimeType: "text/plain", buffer: small });
   await v.getByText("「大文件.bin」已存在").waitFor();
@@ -280,12 +280,13 @@ try {
   await button("大文件 (1).bin").waitFor();
   assert.deepEqual(readFileSync(join(docs, "大文件 (1).bin")), small);
   await v.locator("#upload").setInputFiles({ name: "大文件.bin", mimeType: "text/plain", buffer: small });
+  await v.getByText("覆盖会替换原文件，无法找回。").waitFor();
   await button("覆盖").click();
   await v.getByText("已上传（经服务器转发）").nth(2).waitFor();
   assert.deepEqual(readFileSync(join(docs, "大文件.bin")), small);
-  assert.match(execFileSync(program, ["trash", "list"], { env }).toString(), /文档\/大文件\.bin/);
+  assert.equal(existsSync(join(docs, ".anypath-trash")), false);
 
-  // New folder, rename, delete with a confirmation naming the trash.
+  // New folder, rename, delete with a confirmation saying it cannot be undone.
   await button("新建文件夹").click();
   await v.getByLabel("名称", { exact: true }).fill("照片");
   await button("新建").click();
@@ -295,9 +296,9 @@ try {
   await button("确定").click();
   await button("副本.bin").waitFor();
   await button("删除 副本.bin").click();
-  await v.getByText(/从回收站找回/).waitFor();
+  await v.getByText("文件会从「NAS」上直接删除，无法找回。").waitFor();
   await button("删除").click();
-  await v.locator("#toasts").getByText("已移入「NAS」的回收站").waitFor();
+  await v.locator("#toasts").getByText("已从「NAS」删除").waitFor();
   await shot(p, "desktop-readwrite");
   assert.deepEqual(readdirSync(docs).filter((n) => !n.startsWith(".")).sort(), ["大文件.bin", "照片"]);
   // Invalid names never reach the service.

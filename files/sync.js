@@ -42,8 +42,6 @@
       toast(e.message, "error");
     }
     await poll();
-    // 回收站可能多了本机被替换的版本。
-    if (!$("local").hidden) window.localPage?.load();
   }
 
   // ---- 状态文字 ----
@@ -145,8 +143,8 @@
           {},
           el("span", { className: "file", textContent: c.path }),
           el("small", { textContent: kinds[c.kind] || "" }),
-          button(c.kind === "deleted" ? "移进回收站" : "用对方版本", (c.kind === "deleted" ? "移进回收站 · " : "用对方版本 · ") + file, () =>
-            act(t, "resolve", "POST", c.kind === "deleted" ? "已移进回收站" : "正在换成对方的版本", { path: c.path, use: "remote" }),
+          button(c.kind === "deleted" ? "删除本机文件" : "用对方版本", (c.kind === "deleted" ? "删除本机文件 · " : "用对方版本 · ") + file, () =>
+            theirs(t, c, file),
           ),
           button("保留本机", "保留本机 · " + file, () => act(t, "resolve", "POST", "已保留本机版本", { path: c.path, use: "local" })),
         );
@@ -208,10 +206,24 @@
     if (nodes.length !== list.children.length || nodes.some((n, i) => n !== list.children[i])) list.replaceChildren(...nodes);
   }
 
+  // 本机版本被删除或替换后无法找回，先确认。
+  async function theirs(t, c, file) {
+    const gone = c.kind === "deleted";
+    const title = gone ? "删除本机文件？" : "用对方版本？";
+    const ok = await ask(
+      title,
+      gone
+        ? "对方已删除「" + file + "」，本机改过的这个文件也会被删除，无法找回。"
+        : "本机改过的「" + file + "」会被对方的版本替换，无法找回。",
+      [["取消", false, "plain"], [gone ? "删除" : "用对方版本", true, "danger"]],
+    );
+    if (ok) await act(t, "resolve", "POST", gone ? "已删除本机文件" : "正在换成对方的版本", { path: c.path, use: "remote" });
+  }
+
   async function remove(t) {
     const ok = await ask(
       "删除同步任务？",
-      "不再同步「" + t.source + "」。本机文件夹 " + t.local + " 中的文件保持原样；同步时移进回收站的文件留在该文件夹的 .anypath-trash 中。",
+      "不再同步「" + t.source + "」。本机文件夹 " + t.local + " 中的文件保持原样。",
       [["取消", false, "plain"], ["删除任务", true, "danger"]],
     );
     if (!ok) return;

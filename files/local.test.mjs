@@ -21,8 +21,7 @@ window.anypath = {
   devices: async () => [],
   pickDirectory: async () => "E:\\\\Downloads",
   local: async (path, init) => {
-    if (path === "trash") return { status: 200, body: JSON.stringify([{ id: "t1", share: "旧", path: "a.txt", deleted: 0 }]) };
-    if (path === "trash/restore") return { status: 200, body: "{}" };
+    if (path.startsWith("trash")) throw Error("no trash: " + path);
     if (init.method === "PUT") {
       const next = JSON.parse(init.body);
       if (next.some((s) => !s.name || !s.path))
@@ -58,7 +57,10 @@ try {
   await tab.locator("iframe").evaluate((f, html) => (f.srcdoc = html), page(true));
   await view.getByRole("button", { name: "本机共享" }).click();
   const toast = (text) => view.locator("#toasts").getByText(text).waitFor({ timeout: 3000 });
-  await view.getByText("回收站为空", { exact: false }).or(view.getByText("旧/a.txt")).first().waitFor({ timeout: 3000 });
+  await view.getByText("还没有共享任何文件夹").waitFor({ timeout: 3000 });
+  // No trash: deleted and overwritten files are gone for good, and the page says so.
+  await view.getByText("删除和覆盖无法找回", { exact: false }).waitFor();
+  assert.equal(await view.getByText("回收站", { exact: false }).count(), 0);
 
   // Nothing typed: the page says what is missing and saves nothing.
   await view.getByRole("button", { name: "添加共享" }).click();
@@ -78,10 +80,6 @@ try {
   await view.getByLabel("共享名称").fill("文档");
   await view.getByLabel("共享名称").press("Enter");
   await view.locator("#shares li").nth(1).waitFor({ timeout: 3000 });
-
-  // The trash restores through the local channel.
-  await view.getByRole("button", { name: "还原 · a.txt" }).click();
-  await toast("已还原 a.txt");
 
   // Narrow windows step back to the device list.
   await tab.setViewportSize({ width: 420, height: 700 });

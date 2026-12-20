@@ -16,10 +16,7 @@ func init() {
 	}
 }
 
-const (
-	trashDir   = ".anypath-trash"
-	partSuffix = ".anypath-part"
-)
+const partSuffix = ".anypath-part"
 
 // validName reports whether name can be created on every desktop system.
 func validName(name string) bool {
@@ -41,8 +38,7 @@ func validName(name string) bool {
 	return !internal(name)
 }
 
-// internal names hold the service's own state (trash, uploads, sync
-// downloads) and are never listed or reachable through the service.
+// internal names hold the service's own state (uploads, sync downloads) and are never listed or reachable through the service.
 func internal(name string) bool {
 	return strings.HasPrefix(name, ".anypath-") || strings.HasSuffix(name, partSuffix)
 }

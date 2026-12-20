@@ -1,4 +1,4 @@
-// 本机共享：设置本机插件程序共享的文件夹和回收站，只经宿主的本机通道
+// 本机共享：设置本机插件程序共享的文件夹，只经宿主的本机通道
 // anypath.local 到达本机程序（共享只能在本机设置）。
 (() => {
   const $ = (id) => document.getElementById(id);
@@ -64,30 +64,6 @@
     );
   }
 
-  async function trash() {
-    const items = await call("trash", { method: "GET" });
-    $("trash-empty").hidden = items.length > 0;
-    $("trash").replaceChildren(
-      ...items.map((it) =>
-        el(
-          "li",
-          {},
-          el("b", { textContent: it.share + "/" + it.path }),
-          el("small", { textContent: "删除于 " + new Date(it.deleted).toLocaleString() }),
-          button("还原", "还原 · " + it.path, async () => {
-            try {
-              await call("trash/restore", json("POST", { id: it.id }));
-              say("已还原 " + it.path);
-              await trash();
-            } catch (e) {
-              say(e.message, "error");
-            }
-          }),
-        ),
-      ),
-    );
-  }
-
   $("pick").onclick = async () => {
     try {
       const dir = await anypath.pickDirectory();
@@ -127,7 +103,6 @@
           loaded = true;
         }
         render();
-        await trash();
       } catch (e) {
         say("本机文件共享未运行：" + e.message, "error");
       }

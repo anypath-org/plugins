@@ -240,7 +240,7 @@ func (m *syncManager) Pause(id string, pause bool) error {
 	return err
 }
 
-// Remove ends a task. The files stay, so does the task's trash folder.
+// Remove ends a task. The files stay.
 func (m *syncManager) Remove(id string) error {
 	var gone SyncTask
 	err := m.tasks.change(func(list []SyncTask) ([]SyncTask, error) {
@@ -283,7 +283,7 @@ func (m *syncManager) Check(id string) error {
 var errNoConflict = errors.New("没有这个冲突")
 
 // Resolve settles a conflict: use "remote" takes the source's version (the
-// local file goes to the trash), "local" keeps this one.
+// local file is deleted, then downloaded again), "local" keeps this one.
 func (m *syncManager) Resolve(id, p, use string) error {
 	w := m.worker(id)
 	if w == nil {
@@ -838,8 +838,8 @@ func (w *syncWorker) compare(snap *snapshot) []syncJob {
 		return false
 	})
 
-	// Deleted at the source: into the trash unless changed here.
-	trash := map[string]bool{}
+	// Deleted at the source: deleted here too unless changed here.
+	del := map[string]bool{}
 	for _, g := range gone {
 		r := st.Files[g]
 		fi, err := os.Lstat(w.at(g))
@@ -850,7 +850,7 @@ func (w *syncWorker) compare(snap *snapshot) []syncJob {
 		case r.Keep || changed(r, fi):
 			st.Conflicts[g] = &SyncConflict{Path: g, Kind: "deleted"}
 		default:
-			trash[g] = true
+			del[g] = true
 		}
 	}
 	var deadDirs []string
@@ -864,32 +864,24 @@ func (w *syncWorker) compare(snap *snapshot) []syncJob {
 	if rootErr == nil {
 		defer root.Close()
 	}
-	toTrashHere := func(rel string) bool {
-		if rootErr != nil {
-			return false
-		}
-		return toTrash(root, rel, w.task.Device, now) == nil
+	deleteHere := func(rel string) bool {
+		return rootErr == nil && root.RemoveAll(rel) == nil
 	}
 	for _, d := range deadDirs {
 		if !st.Dirs[d] || slices.ContainsFunc(deadDirs, func(o string) bool { return strings.HasPrefix(d, o+"/") }) {
 			continue // below another deleted folder
 		}
-		only, files := w.onlySynced(d, trash)
-		if only && files == 0 {
-			os.RemoveAll(w.at(d)) // only empty folders
-			continue
-		}
-		if only && toTrashHere(d) {
-			for p := range trash {
+		if w.onlySynced(d, del) && deleteHere(d) {
+			for p := range del {
 				if strings.HasPrefix(p, d+"/") {
-					delete(trash, p)
+					delete(del, p)
 					delete(st.Files, p)
 				}
 			}
 		}
 	}
-	for p := range trash {
-		if toTrashHere(p) {
+	for p := range del {
+		if deleteHere(p) {
 			delete(st.Files, p)
 			delete(st.Conflicts, p)
 		}
@@ -966,8 +958,8 @@ func (w *syncWorker) compare(snap *snapshot) []syncJob {
 }
 
 // onlySynced reports whether the local folder d holds nothing but files
-// about to go to the trash (and folders), and how many.
-func (w *syncWorker) onlySynced(d string, trash map[string]bool) (ok bool, files int) {
+// about to be deleted (and folders).
+func (w *syncWorker) onlySynced(d string, del map[string]bool) (ok bool) {
 	ok = true
 	filepath.WalkDir(w.at(d), func(p string, e fs.DirEntry, err error) error {
 		if err != nil {
@@ -978,14 +970,13 @@ func (w *syncWorker) onlySynced(d string, trash map[string]bool) (ok bool, files
 			return nil
 		}
 		rel, _ := filepath.Rel(w.task.Local, p)
-		if !trash[filepath.ToSlash(rel)] {
+		if !del[filepath.ToSlash(rel)] {
 			ok = false
 			return fs.SkipAll
 		}
-		files++
 		return nil
 	})
-	return ok, files
+	return ok
 }
 
 // settled reports whether a file at the source is done being written: not
@@ -1222,7 +1213,7 @@ func (w *syncWorker) resolve(p, use string) error {
 			if err != nil {
 				return &localError{err}
 			}
-			err = toTrash(root, p, "", time.Now())
+			err = root.RemoveAll(p)
 			root.Close()
 			if err != nil {
 				return &localError{err}

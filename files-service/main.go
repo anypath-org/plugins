@@ -9,8 +9,6 @@
 //	share add [--rw] 名称 路径
 //	share remove 名称
 //	share mode 名称 ro|rw
-//	trash list
-//	trash restore 编号
 //	sync list | sync add 设备ID 共享[/路径] 本机文件夹 | sync pause|resume|remove 编号
 package main
 
@@ -64,7 +62,7 @@ func main() {
 	srv.Serve(ln)
 }
 
-const usage = "用法：share list | share add [--rw] 名称 路径 | share remove 名称 | share mode 名称 ro|rw | trash list | trash restore 编号 | sync list|add|pause|resume|remove"
+const usage = "用法：share list | share add [--rw] 名称 路径 | share remove 名称 | share mode 名称 ro|rw | sync list|add|pause|resume|remove"
 
 func command(s *Service, args []string, out io.Writer) error {
 	if len(args) > 0 && args[0] == "sync" {
@@ -129,21 +127,6 @@ func command(s *Service, args []string, out io.Writer) error {
 		}
 		list[i].Mode = args[3]
 		return s.store.Save(list)
-	case len(args) == 2 && args[0] == "trash" && args[1] == "list":
-		items := s.Trash()
-		if len(items) == 0 {
-			fmt.Fprintln(out, "回收站为空")
-		}
-		for _, it := range items {
-			fmt.Fprintf(out, "%s\t%s/%s\t%s\n", it.ID, it.Share, it.Path, time.UnixMilli(it.Deleted).Format("2006-01-02 15:04"))
-		}
-		return nil
-	case len(args) == 3 && args[0] == "trash" && args[1] == "restore":
-		if err := s.Restore(args[2]); err != nil {
-			return err
-		}
-		fmt.Fprintln(out, "已还原")
-		return nil
 	}
 	return errors.New(usage)
 }
