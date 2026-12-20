@@ -143,7 +143,7 @@ try {
   const button = (name) => view.getByRole("button", { name, exact: true });
   const toast = (t) => view.locator("#toasts").getByText(t).first().waitFor({ timeout: 5000 });
 
-  // 设备列表不含本机（本机的共享在「本机共享」里设置），离线设备排在最后。
+  // 设备列表不含本机（本机的共享在「我共享的」里设置），离线设备排在最后。
   await button("照片 · 只读").waitFor();
   assert.deepEqual(await view.locator("#devices .device .name").allTextContents(), ["NAS", "旧电脑"]);
   // 状态与本体「我的设备」一致：直连绿点、离线灰点，都在右侧。
@@ -172,11 +172,11 @@ try {
   await toast("已开始同步");
   assert.equal(await dialog.isVisible(), false);
 
-  // 左侧「同步到本机」列出任务及其状态。
-  const nav = view.locator("#sync-nav");
-  await nav.getByRole("heading", { name: "同步到本机" }).waitFor();
-  const task = nav.getByRole("button", { name: /^2024 · / });
+  // 左侧「本机」下只有一项「同步到本机」，标出状态；任务不在左侧重复列出。
+  const task = view.locator("#sync-open");
   await until("已同步", async () => /已同步/.test(await task.innerText()));
+  assert.match(await task.getAttribute("aria-label"), /^同步到本机 · 已同步/);
+  assert.equal(await view.locator("aside").getByText("2024").count(), 0);
   assert.equal(text(join(target, "海边.jpg")), "sea");
   assert.equal(text(join(target, "山/日出.jpg")), "sun");
   assert.equal(existsSync(join(target, "外面.txt")), false);
@@ -199,8 +199,12 @@ try {
   await until("冲突", async () => /冲突 1 个/.test(await task.innerText()));
   assert.equal(text(join(target, "海边.jpg")), "本机改过");
   await task.click();
+  assert.equal(await view.locator("#title").textContent(), "同步到本机");
   const row = view.locator("#syncs li").first();
   await row.getByText("两边都改了").waitFor();
+  await row.getByText("来自 NAS / 照片 / 2024 · 保存到 " + target).waitFor();
+  // 「我共享的」一页不显示同步任务。
+  assert.equal(await view.locator("#shares").isVisible(), false);
   await shot(tab, "sync-conflict");
   // The local version is gone for good: asked first.
   await row.getByRole("button", { name: "用对方版本 · 海边.jpg" }).click();
@@ -217,18 +221,24 @@ try {
   offline = false;
   await until("恢复", () => text(join(target, "离线时.jpg")) === "while away", 40000);
 
-  // 暂停、继续。
-  await row.getByRole("button", { name: "暂停 · NAS / 照片 / 2024" }).click();
+  // 立即检查在外面，暂停和删除在「更多」里；暂停后外面换成「继续」。
+  await row.getByRole("button", { name: "立即检查 · NAS / 照片 / 2024" }).click();
+  const more = () => row.getByRole("button", { name: "更多 · NAS / 照片 / 2024" }).click();
+  const option = (name) => view.locator("#sheet").getByRole("button", { name }).click();
+  await more();
+  await option("暂停");
   await until("已暂停", async () => /已暂停/.test(await task.innerText()));
   await row.getByRole("button", { name: "继续 · NAS / 照片 / 2024" }).click();
   await until("继续", async () => /已同步|正在/.test(await task.innerText()));
 
   // 删除任务：说明不删除本机文件。
-  await row.getByRole("button", { name: "删除任务 · NAS / 照片 / 2024" }).click();
+  await more();
+  await option("删除任务");
   await view.getByText(/中的文件保持原样/).waitFor();
   await button("删除任务").click();
   await toast("已删除同步任务");
-  await nav.waitFor({ state: "hidden" });
+  await view.getByText("还没有同步任务", { exact: false }).waitFor();
+  assert.match(await task.innerText(), /同步到本机/);
   assert.equal(text(join(target, "海边.jpg")), "sea v2");
   assert.deepEqual(errors, []);
   await tab.close();

@@ -10,7 +10,7 @@
 
 官方原生插件「文件」（`org.anypath.business.files` 2.0.0 起），由原「文件管理」（网页插件）和「文件服务」（原生插件 `org.anypath.business.fileservice`）合并而成，清单声明 `replaces` 接管文件服务的共享设置。
 
-- [files](files/)：界面。服务名和文案在 `product.js`，`main.js`、`logic.js`、`style.css` 与「网盘」共用，改动后两个插件的测试都要运行。浏览、预览、下载账号内设备共享的文件夹；电脑和浏览器还能上传（8 MiB 分块、断点续传、同名时覆盖/保留两者/跳过）、新建文件夹、改名和删除；Android 只读。本机运行插件程序时（`anypath.ready` 的 `local` 为真），左侧多出「本机共享」，设置共享文件夹（只读或读写）（`local.js`，只经本机通道）。清单声明全部 `platforms`，Android 和浏览器只安装界面。
+- [files](files/)：界面。服务名和文案在 `product.js`，`main.js`、`logic.js`、`style.css` 与「网盘」共用，改动后两个插件的测试都要运行。浏览、预览、下载账号内设备共享的文件夹；电脑和浏览器还能上传（8 MiB 分块、断点续传、同名时覆盖/保留两者/跳过）、新建文件夹、改名和删除；Android 只读。本机运行插件程序时（`anypath.ready` 的 `local` 为真），左侧多出「本机」：「我共享的」设置共享文件夹（只读或读写，`local.js`，只经本机通道），「同步到本机」管理同步任务（`sync.js`）。本机设置可以有多页：左侧 `#local-nav .local-page[data-page]` 每个按钮一页，`#local [data-local]` 只在对应页显示，没有 `data-local` 的部分（如网盘的设置页）各页都显示。清单声明全部 `platforms`，Android 和浏览器只安装界面。
 - [files-service](files-service/)：程序，Go 只用标准库。把共享文件夹作为设备服务 `files` 提供给同账号的其他设备；远程删除和覆盖直接生效，没有回收站（2.3.0 起；早期版本留下的 `.anypath-trash` 在启动时删除）。服务器用 `anypath-agent plugin exec org.anypath.business.files share add [--rw] 名称 路径`。首次运行时以只读方式导入旧版内置共享。
 
 测试：`cd files-service && go test ./...`、`node files/test.mjs`；在主仓库根目录先 `npm --prefix web run build`，再运行 `node ../plugins/files/browser.test.mjs`（会构建并运行真实的程序）和 `node ../plugins/files/local.test.mjs`（本机共享，隔离框架内不能依赖表单提交）。

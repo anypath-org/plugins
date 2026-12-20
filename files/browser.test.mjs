@@ -151,7 +151,7 @@ try {
   await button("视频 · 只读").waitFor();
   assert.equal(await v.getByText("旧电脑").count(), 0);
   // No program runs in a browser: nothing to share from here.
-  assert.equal(await v.getByRole("button", { name: "本机共享" }).count(), 0);
+  assert.equal(await v.getByRole("button", { name: "我共享的" }).count(), 0);
   await v.getByText("经服务器转发").first().waitFor();
   // 与本体「我的设备」一致：状态在右侧，经服务器转发或中继为黄点。只读是默认，不另标；读写标出。
   assert.match(await v.locator("#devices .state").first().getAttribute("class"), /\bslow\b/);
@@ -172,7 +172,7 @@ try {
   await button(".DS_Store").waitFor({ state: "detached" });
   // 浏览器版没有本机程序：不能同步到本机。
   assert.equal(await button("同步到本机").isVisible(), false);
-  assert.equal(await v.locator("#sync-nav").isVisible(), false);
+  assert.equal(await v.locator("#sync-open").isVisible(), false);
   assert.equal(await v.getByRole("button", { name: "上传文件" }).count(), 0);
   assert.equal(await v.getByRole("button", { name: /^(改名|删除) / }).count(), 0);
   await v.locator("#tools").waitFor({ state: "hidden" });

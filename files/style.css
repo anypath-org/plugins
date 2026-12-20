@@ -287,7 +287,8 @@ main.drop {
 #crumbs button:hover {
   background: var(--hover);
 }
-#crumbs button:last-of-type {
+#crumbs button:last-of-type,
+#crumbs .here {
   color: var(--text);
   font-weight: 600;
 }
@@ -915,12 +916,105 @@ progress::-moz-progress-bar {
   color: var(--muted);
   overflow-wrap: anywhere;
 }
-.local-add {
+.local-list .info {
+  display: grid;
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.local-list .info .path {
+  font-size: 13px;
+}
+#local-nav .note {
+  flex: none;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+#local-nav .note.bad {
+  color: var(--danger);
+}
+.local-head {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-bottom: 4px;
 }
-.local-add input,
+.local-head .hint {
+  flex: 1 1 240px;
+  margin: 0;
+}
+.local-note {
+  margin-top: 12px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 13px;
+}
+.local-note summary {
+  cursor: pointer;
+}
+.local-note p {
+  margin: 6px 0 2px;
+}
+.share-form {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+.mode-field {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.mode-field legend {
+  padding: 0;
+  margin-bottom: 4px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.seg {
+  display: flex;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.seg label {
+  position: relative;
+  flex: 1;
+  text-align: center;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+.seg label + label {
+  border-left: 1px solid var(--line);
+}
+.sync-field .seg input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.seg label:has(input:checked) {
+  background: var(--wash);
+  color: var(--accent);
+  font-weight: 600;
+}
+.seg label:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.share-form .hint {
+  display: block;
+  margin: 4px 0 0;
+}
 .local select {
   font: inherit;
   padding: 6px 10px;
@@ -929,27 +1023,7 @@ progress::-moz-progress-bar {
   background: var(--paper);
   color: inherit;
 }
-.local-add input {
-  flex: 1 1 180px;
-  min-width: 0;
-}
-
 /* ---- 同步到本机 ---- */
-.sync-task .label {
-  display: grid;
-}
-.sync-task .label span,
-.sync-task .label small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.sync-task small {
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--muted);
-}
-.sync-task small.bad,
 .sync-task-info .bad,
 .form-error {
   color: var(--danger);
@@ -960,7 +1034,7 @@ progress::-moz-progress-bar {
 }
 .sync-task-info {
   display: grid;
-  flex: 1 1 100%;
+  flex: 1 1 240px;
   gap: 2px;
   min-width: 0;
 }
@@ -1008,12 +1082,9 @@ progress::-moz-progress-bar {
 }
 .sync-task-actions {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-#syncs li.flash {
-  border-color: var(--accent);
-  background: var(--wash);
+  align-items: center;
+  gap: 4px;
+  align-self: flex-start;
 }
 .sync-from {
   display: grid;

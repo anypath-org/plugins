@@ -79,43 +79,39 @@
     window.afterShow();
   }
 
-  // ---- 左侧：任务和状态 ----
-  let navKey = "";
-  function drawNav() {
-    $("sync-nav").hidden = !enabled || !tasks.length;
-    const items = tasks.map((t) => [t.id, folderName(t), t.source, ...status(t)]);
-    const key = JSON.stringify(items);
-    if (key === navKey) return;
-    navKey = key;
-    $("sync-tasks").replaceChildren(
-      ...items.map(([id, name, source, text, bad]) =>
-        el(
-          "li",
-          {},
-          el(
-            "button",
-            {
-              type: "button",
-              className: "share sync-task",
-              ariaLabel: name + " · " + text,
-              title: source + " → " + name,
-              on: { click: () => reveal(id) },
-            },
-            icon("refresh"),
-            el("span", { className: "label" }, el("span", { textContent: name }), el("small", { className: bad ? "bad" : "", textContent: text })),
-          ),
-        ),
-      ),
-    );
+  // ---- 左侧：一项「同步到本机」，标出需要注意的状态 ----
+  function brief(t) {
+    const c = t.conflicts.length;
+    switch (t.state) {
+      case "space":
+        return ["空间不足", true];
+      case "error":
+        return ["同步出错", true];
+    }
+    if (c) return ["冲突 " + c + " 个", true];
+    switch (t.state) {
+      case "paused":
+        return ["已暂停", false];
+      case "offline":
+        return ["等待对方上线", false];
+      case "syncing":
+        return ["正在同步", false];
+    }
+    return ["已同步", false];
   }
-  function reveal(id) {
-    openLocal();
-    draw();
-    const row = $("sync-" + id);
-    if (!row) return;
-    row.scrollIntoView({ block: "center" });
-    row.classList.add("flash");
-    setTimeout(() => row.classList.remove("flash"), 1500);
+  function drawNav() {
+    const open = $("sync-open");
+    open.hidden = !enabled;
+    let [text, bad] = ["", false];
+    if (tasks.length === 1) [text, bad] = brief(tasks[0]);
+    else if (tasks.length) {
+      const all = tasks.map(brief);
+      [text, bad] = all.find(([, b]) => b) || all.find(([t]) => t === "正在同步") || [tasks.length + " 个", false];
+    }
+    const note = $("sync-note");
+    if (note.textContent !== text) note.textContent = text;
+    note.className = "note" + (bad ? " bad" : "");
+    open.setAttribute("aria-label", "同步到本机 · " + (text || "没有任务"));
   }
 
   // ---- 本机设置页：任务详情 ----
@@ -149,13 +145,15 @@
           button("保留本机", "保留本机 · " + file, () => act(t, "resolve", "POST", "已保留本机版本", { path: c.path, use: "local" })),
         );
       });
+      const paused = t.state === "paused";
       r.node = el(
         "li",
         { id: "sync-" + t.id },
         el(
           "div",
           { className: "sync-task-info" },
-          el("b", { textContent: name + " → " + t.local }),
+          el("b", { textContent: folderName(t) }),
+          el("small", { className: "path", textContent: "来自 " + name + " · 保存到 " + t.local }),
           r.status,
           t.poll ? el("small", { textContent: "对方无法实时通知，每分钟检查一次（" + t.poll + "）" }) : null,
           r.bar,
@@ -179,11 +177,15 @@
         el(
           "div",
           { className: "sync-task-actions" },
-          t.state === "paused" ? null : button("立即检查", "立即检查 · " + name, () => act(t, "check", "POST")),
-          t.state === "paused"
+          paused
             ? button("继续", "继续 · " + name, () => act(t, "resume", "POST", "已继续"))
-            : button("暂停", "暂停 · " + name, () => act(t, "pause", "POST", "已暂停")),
-          button("删除任务", "删除任务 · " + name, () => remove(t)),
+            : iconButton("refresh", "立即检查 · " + name, () => act(t, "check", "POST", "正在检查")),
+          iconButton("more", "更多 · " + name, () =>
+            sheet(folderName(t), "来自 " + name, [
+              paused ? ["play", "继续", () => act(t, "resume", "POST", "已继续")] : ["pause", "暂停", () => act(t, "pause", "POST", "已暂停")],
+              ["trash", "删除任务", () => remove(t), { danger: true }],
+            ]),
+          ),
         ),
       );
       rows.set(t.id, r);
@@ -198,7 +200,7 @@
   }
 
   function drawSection() {
-    $("sync-section").hidden = !enabled || !tasks.length;
+    $("syncs-empty").hidden = tasks.length > 0;
     for (const id of rows.keys()) if (!tasks.some((t) => t.id === id)) rows.delete(id);
     const nodes = tasks.map(row);
     const list = $("syncs");
@@ -228,7 +230,6 @@
     );
     if (!ok) return;
     await act(t, "", "DELETE", "已删除同步任务，本机文件保持原样");
-    window.localPage?.load();
   }
 
   // ---- 浏览时：「同步到本机」 ----

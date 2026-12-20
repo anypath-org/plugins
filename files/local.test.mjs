@@ -1,4 +1,4 @@
-// 「本机共享」放进与宿主相同的隔离框架（sandbox="allow-scripts"），在 Chromium
+// 「我共享的」放进与宿主相同的隔离框架（sandbox="allow-scripts"），在 Chromium
 // 中操作。Windows 的 WebView2 不允许这种框架提交表单，界面不能依赖提交事件。
 // 从主仓库根目录运行：node ../plugins/files/local.test.mjs
 import assert from "node:assert/strict";
@@ -42,6 +42,8 @@ const page = (local) =>
     .replace('<script src="main.js"></script>', `<script>${read("main.js")}</script>`)
     .replace('<script src="local.js"></script>', `<script>${read("local.js")}</script>`);
 
+// SHOTS=<目录> 保存截图。
+const shot = (tab, name) => (process.env.SHOTS ? tab.screenshot({ path: join(process.env.SHOTS, name + ".png") }) : null);
 const browser = await chromium.launch({ executablePath: process.env.CHROME });
 try {
   const tab = await browser.newPage({ viewport: { width: 1000, height: 700 } });
@@ -52,40 +54,64 @@ try {
   await tab.locator("iframe").evaluate((f, html) => (f.srcdoc = html), page(false));
   const view = tab.frameLocator("iframe");
   await view.getByText("还没有设备共享文件").waitFor({ timeout: 3000 });
-  assert.equal(await view.getByRole("button", { name: "本机共享" }).count(), 0);
+  assert.equal(await view.getByRole("button", { name: "我共享的" }).count(), 0);
 
   await tab.locator("iframe").evaluate((f, html) => (f.srcdoc = html), page(true));
-  await view.getByRole("button", { name: "本机共享" }).click();
+  await view.getByRole("button", { name: "我共享的" }).click();
   const toast = (text) => view.locator("#toasts").getByText(text).waitFor({ timeout: 3000 });
+  assert.equal(await view.locator("#title").textContent(), "我共享的");
   await view.getByText("还没有共享任何文件夹").waitFor({ timeout: 3000 });
-  // No trash: deleted and overwritten files are gone for good, and the page says so.
+  // The rules wait behind a summary; deleted and overwritten files are gone for good.
+  await view.getByText("只读和读写有什么区别？").click();
   await view.getByText("删除和覆盖无法找回", { exact: false }).waitFor();
   assert.equal(await view.getByText("回收站", { exact: false }).count(), 0);
+  // The form is not on the page: it opens in a dialog.
+  assert.equal(await view.getByLabel("文件夹完整路径").isVisible(), false);
+  const dialog = view.getByRole("dialog", { name: "添加共享" });
 
-  // Nothing typed: the page says what is missing and saves nothing.
+  // Nothing typed: the dialog says what is missing and saves nothing.
   await view.getByRole("button", { name: "添加共享" }).click();
-  await toast("请先选择或填写文件夹");
+  await dialog.getByRole("button", { name: "添加", exact: true }).click();
+  await dialog.getByText("请先选择或填写文件夹").waitFor();
   assert.equal(await view.locator("#shares li").count(), 0);
 
-  await view.getByRole("button", { name: "选择文件夹" }).click();
-  await view.getByLabel("共享方式", { exact: true }).selectOption("rw");
-  assert.equal(await view.getByLabel("共享名称").inputValue(), "Downloads");
-  await view.getByRole("button", { name: "添加共享" }).click();
+  await dialog.getByRole("button", { name: "选择…" }).click();
+  assert.equal(await dialog.getByLabel("共享名称").inputValue(), "Downloads");
+  await dialog.getByRole("radio", { name: "读写" }).check();
+  await dialog.getByRole("button", { name: "添加", exact: true }).click();
   await toast("已共享");
+  assert.equal(await dialog.isVisible(), false);
   assert.equal(await view.locator("#shares li").count(), 1);
-  assert.equal(await view.getByLabel("文件夹完整路径").inputValue(), "");
+  assert.match(await view.locator("#shares li").first().innerText(), /Downloads[\s\S]*E:\\Downloads[\s\S]*读写/);
 
-  // Enter in a field adds as well.
-  await view.getByLabel("文件夹完整路径").fill("D:\\Docs");
-  await view.getByLabel("共享名称").fill("文档");
-  await view.getByLabel("共享名称").press("Enter");
+  // Opened again: empty, read-only by default; Enter in a field adds.
+  await shot(tab, "local-shares");
+  await view.getByRole("button", { name: "添加共享" }).click();
+  assert.equal(await dialog.getByLabel("文件夹完整路径").inputValue(), "");
+  await shot(tab, "local-add");
+  assert.equal(await dialog.getByRole("radio", { name: "只读" }).isChecked(), true);
+  await dialog.getByLabel("文件夹完整路径").fill("D:\\Docs");
+  await dialog.getByLabel("共享名称").fill("文档");
+  await dialog.getByLabel("共享名称").press("Enter");
   await view.locator("#shares li").nth(1).waitFor({ timeout: 3000 });
+  // Read-only is the default and is not labelled.
+  assert.doesNotMatch(await view.locator("#shares li").nth(1).innerText(), /只读/);
+
+  // Changing the mode and stopping are in the row menu.
+  await view.getByRole("button", { name: "更多 · 文档" }).click();
+  await view.locator("#sheet").getByRole("button", { name: "改为读写" }).click();
+  await toast("已改为读写");
+  await view.getByRole("button", { name: "更多 · Downloads" }).click();
+  await view.locator("#sheet").getByRole("button", { name: "停止共享" }).click();
+  await toast("已停止共享");
+  assert.equal(await view.locator("#shares li").count(), 1);
 
   // Narrow windows step back to the device list.
   await tab.setViewportSize({ width: 420, height: 700 });
   await tab.locator("iframe").evaluate((f) => (f.style.width = "400px"));
+  await shot(tab, "local-narrow");
   await view.getByRole("button", { name: "返回" }).click();
-  await view.getByRole("button", { name: "本机共享" }).waitFor({ timeout: 3000 });
+  await view.getByRole("button", { name: "我共享的" }).waitFor({ timeout: 3000 });
   assert.deepEqual(errors, []);
   console.log("local: ok");
 } finally {

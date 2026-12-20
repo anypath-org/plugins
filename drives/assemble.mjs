@@ -23,7 +23,7 @@ function index() {
   replace('aria-label="设备与共享"', 'aria-label="网盘"');
   replace("<h2>设备</h2>", "<h2>网盘</h2>");
   replace("<h2>本机</h2>", "<h2>设置</h2>");
-  replace("本机共享", "本机网盘");
+  replace("我共享的", "本机网盘");
   replace('      <symbol id="i-dir"', cloud + '      <symbol id="i-dir"');
   replace('<use href="#i-share" />', '<use href="#i-cloud" />');
   // 同步到本机只属于「文件」。

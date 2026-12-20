@@ -1,4 +1,4 @@
-// 本机共享：设置本机插件程序共享的文件夹，只经宿主的本机通道
+// 「我共享的」：设置本机插件程序共享的文件夹，只经宿主的本机通道
 // anypath.local 到达本机程序（共享只能在本机设置）。
 (() => {
   const $ = (id) => document.getElementById(id);
@@ -16,75 +16,102 @@
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(value),
   });
-  const say = (text, kind) => toast(text, kind);
 
-  function button(text, label, onclick, className = "btn") {
-    return el("button", { type: "button", className, ariaLabel: label, textContent: text, on: { click: onclick } });
-  }
-
+  // 保存整份列表；失败时返回错误文字，成功时提示 done。
   async function save(next, done) {
     try {
-      shares = await call("shares", json("PUT", next));
+      shares = (await call("shares", json("PUT", next))) || [];
       render();
-      say(done);
+      toast(done);
+      return "";
     } catch (e) {
-      say(e.message, "error");
+      return e.message;
     }
+  }
+  async function change(next, done) {
+    const error = await save(next, done);
+    if (error) toast(error, "error");
   }
 
   function render() {
     $("shares-empty").hidden = shares.length > 0;
+    $("local-note").textContent = shares.length ? shares.length + " 个" : "";
     $("shares").replaceChildren(
       ...shares.map((s) => {
-        const mode = el("select", { ariaLabel: "共享方式 · " + s.name });
-        for (const [v, t] of [
-          ["ro", "只读"],
-          ["rw", "读写"],
-        ])
-          mode.append(new Option(t, v, false, s.mode === v));
-        mode.onchange = () =>
-          save(
-            shares.map((x) => (x === s ? { ...s, mode: mode.value } : x)),
-            mode.value === "rw" ? "已改为读写" : "已改为只读",
-          );
+        const rw = s.mode === "rw";
         return el(
           "li",
           {},
-          el("b", { textContent: s.name }),
-          el("span", { className: "path", textContent: s.path }),
-          mode,
-          button("停止共享", "停止共享 · " + s.name, () =>
-            save(
-              shares.filter((x) => x !== s),
-              "已停止共享，文件夹中的文件不受影响",
-            ),
+          el("div", { className: "info" }, el("b", { textContent: s.name }), el("small", { className: "path", textContent: s.path })),
+          rw ? el("span", { className: "badge rw", textContent: "读写" }) : null,
+          iconButton("more", "更多 · " + s.name, () =>
+            sheet(s.name, s.path, [
+              [
+                "edit",
+                rw ? "改为只读" : "改为读写",
+                () =>
+                  change(
+                    shares.map((x) => (x === s ? { ...s, mode: rw ? "ro" : "rw" } : x)),
+                    rw ? "已改为只读" : "已改为读写",
+                  ),
+              ],
+              [
+                "close",
+                "停止共享",
+                () =>
+                  change(
+                    shares.filter((x) => x !== s),
+                    "已停止共享，文件夹中的文件不受影响",
+                  ),
+                { danger: true },
+              ],
+            ]),
           ),
         );
       }),
     );
   }
 
+  // ---- 添加共享 ----
+  const problem = (text) => {
+    $("share-error").textContent = text;
+    $("share-error").hidden = !text;
+  };
+  const close = () => ($("share-dialog").hidden = true);
+  $("add-open").onclick = () => {
+    $("add").reset();
+    problem("");
+    $("share-dialog").hidden = false;
+    $("pick").focus();
+  };
+  $("share-cancel").onclick = close;
+  $("share-dialog").addEventListener("click", (e) => e.target === $("share-dialog") && close());
   $("pick").onclick = async () => {
     try {
       const dir = await anypath.pickDirectory();
       if (!dir) return;
       $("path").value = dir;
+      problem("");
       if (!$("name").value) $("name").value = dir.split(/[\\/]/).filter(Boolean).pop() || "";
     } catch (e) {
-      say(e.message, "error");
+      problem(e.message);
     }
   };
   // 宿主的隔离框架没有 allow-forms：Chromium（Windows 上的 WebView2）在那里
   // 不会提交表单，添加不能依赖提交事件。
-  function add() {
+  let adding = false;
+  async function add() {
     const name = $("name").value.trim(),
       path = $("path").value.trim();
-    if (!path) return say("请先选择或填写文件夹", "error");
-    if (!name) return say("请填写共享名称", "error");
-    const next = [...shares, { name, path, mode: $("share-mode").value }];
-    save(next, "已共享").then(() => {
-      if (shares.length === next.length) $("add").reset();
-    });
+    if (!path) return problem("请先选择或填写文件夹");
+    if (!name) return problem("请填写共享名称");
+    if (adding) return;
+    adding = true;
+    const mode = document.querySelector('input[name="share-mode"]:checked').value;
+    const error = await save([...shares, { name, path, mode }], "已共享");
+    adding = false;
+    if (error) problem(error);
+    else close();
   }
   $("save").onclick = add;
   $("add").onsubmit = (e) => e.preventDefault();
@@ -94,18 +121,20 @@
       e.preventDefault();
       add();
     };
+  $("path").oninput = $("name").oninput = () => problem("");
 
-  window.localPage = {
-    async load() {
-      try {
-        if (!loaded) {
-          shares = await call("shares", { method: "GET" });
-          loaded = true;
-        }
-        render();
-      } catch (e) {
-        say("本机文件共享未运行：" + e.message, "error");
+  async function load(quiet) {
+    try {
+      if (!loaded) {
+        shares = (await call("shares", { method: "GET" })) || [];
+        loaded = true;
       }
-    },
-  };
+      render();
+    } catch (e) {
+      if (!quiet) toast("本机文件共享未运行：" + e.message, "error");
+    }
+  }
+  window.localPage = { load: () => load(false) };
+  // 左侧「我共享的」标出个数，不必先打开这一页。
+  anypath.ready.then((info) => info.local === true && load(true));
 })();

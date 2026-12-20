@@ -13,7 +13,7 @@ const state = {
   error: "",
   filter: "",
   view: "devices", // 窄屏：devices | files
-  local: false, // 右侧显示本机设置页
+  local: "", // 右侧显示的本机设置页：左侧「本机」下按钮的 data-page
   hasLocal: false, // 本机运行着本插件的程序
   sort: { key: "name", desc: false },
   hidden: false, // 显示隐藏文件；对所有文件夹生效，关闭插件后恢复为不显示
@@ -134,7 +134,7 @@ function sheet(title, sub, items) {
 $("sheet").addEventListener("click", (e) => {
   if (e.target === $("sheet")) $("sheet").hidden = true;
 });
-const busy = () => !$("dialog").hidden || !$("sheet").hidden || !$("preview").hidden || !$("sync-dialog").hidden;
+const busy = () => [...document.querySelectorAll(".overlay")].some((o) => !o.hidden);
 
 // ---- 设备与共享 ----
 async function loadDevices(quiet) {
@@ -165,7 +165,7 @@ async function loadDevices(quiet) {
   }
   // 同一台设备沿用原对象，进行中的传输和当前位置仍指向它。
   const known = new Map(state.devices.map((d) => [d.id, d]));
-  // 本机的共享在「本机共享」里设置，设备列表只列其他设备；网盘（own）只有本机。
+  // 本机的共享在「我共享的」里设置，设备列表只列其他设备；网盘（own）只有本机。
   state.devices = list
     .filter((d) => d.services.includes(product.service) && (product.own || !d.self))
     .map((d) => {
@@ -287,7 +287,7 @@ function leave(reason) {
 
 // ---- 目录 ----
 function open(device, share, path) {
-  state.local = false;
+  state.local = "";
   state.device = device;
   state.share = share;
   state.path = path;
@@ -350,31 +350,40 @@ async function load(mode = "open") {
   }
 }
 
-// 本机设置页，只在本机运行本插件程序时出现。
-function openLocal() {
+// 本机设置页，只在本机运行本插件程序时出现。左侧「本机」下每个按钮是一页，
+// 页面内容是 #local 中 data-local 相同的部分，没有 data-local 的部分各页都显示。
+const localPages = () => [...document.querySelectorAll("#local-nav .local-page")];
+function openLocal(page = "shares") {
   state.device = state.share = null;
   state.path = "";
   state.entries = [];
   state.status = "idle";
-  state.local = true;
+  state.local = page;
   state.view = "files";
   state.seq++;
+  $("local").scrollTop = 0;
   drawDevices();
   show();
   window.localPage?.load();
 }
-$("local-open").onclick = openLocal;
+for (const b of localPages()) b.onclick = () => openLocal(b.dataset.page);
 
 function show() {
   const has = !!state.device && !!state.share;
   const online = has && state.device.online && state.status !== "offline";
   $("app").dataset.view = (has || state.local) && state.view === "files" ? "files" : "devices";
-  $("local-open").classList.toggle("on", state.local);
+  const page = localPages().find((b) => b.dataset.page === state.local);
+  for (const b of localPages()) b.classList.toggle("on", b === page);
+  for (const part of document.querySelectorAll("#local [data-local]")) part.hidden = part.dataset.local !== state.local;
   $("local").hidden = !state.local;
-  $("scroll").hidden = state.local;
+  $("scroll").hidden = !!state.local;
   if (state.local) {
-    $("crumbs").replaceChildren(el("span", { textContent: product.local }));
-    $("title").textContent = product.local;
+    const name = page ? page.querySelector(".label").textContent : "";
+    $("crumbs").replaceChildren(
+      el("span", { textContent: document.querySelector("#local-nav h2").textContent + "\u00a0/\u00a0" }),
+      el("b", { className: "here", textContent: name }),
+    );
+    $("title").textContent = name;
     for (const id of ["route", "mode", "actions", "head"]) $(id).hidden = true;
     window.afterShow?.();
     return;
