@@ -61,9 +61,8 @@ try {
   const toast = (text) => view.locator("#toasts").getByText(text).waitFor({ timeout: 3000 });
   assert.equal(await view.locator("#title").textContent(), "我共享的");
   await view.getByText("还没有共享任何文件夹").waitFor({ timeout: 3000 });
-  // The rules wait behind a summary; deleted and overwritten files are gone for good.
-  await view.getByText("只读和读写有什么区别？").click();
-  await view.getByText("删除和覆盖无法找回", { exact: false }).waitFor();
+  // No rules on the page: what read-write means is said where it is chosen.
+  assert.equal(await view.getByText("只读和读写有什么区别", { exact: false }).count(), 0);
   assert.equal(await view.getByText("回收站", { exact: false }).count(), 0);
   // The form is not on the page: it opens in a dialog.
   assert.equal(await view.getByLabel("文件夹完整路径").isVisible(), false);
@@ -75,6 +74,7 @@ try {
   await dialog.getByText("请先选择或填写文件夹").waitFor();
   assert.equal(await view.locator("#shares li").count(), 0);
 
+  await dialog.getByText("读写时还能上传、改名和删除，删除无法找回").waitFor();
   await dialog.getByRole("button", { name: "选择…" }).click();
   assert.equal(await dialog.getByLabel("共享名称").inputValue(), "Downloads");
   await dialog.getByRole("radio", { name: "读写" }).check();
