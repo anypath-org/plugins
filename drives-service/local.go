@@ -125,11 +125,9 @@ func (s *Service) removeDrive(id string) error {
 //	PUT, DELETE    downloads/<id>
 //	POST           downloads/<id>/check, /pause, /resume
 //	POST           folders        {"drive", "path"} → {"folders"}
-//	GET            trash
-//	POST           trash/restore  {"task", "id"}
 func (s *Service) downloads(w http.ResponseWriter, r *http.Request, rest string) bool {
 	parts := strings.Split(rest, "/")
-	if parts[0] != "downloads" && parts[0] != "folders" && parts[0] != "trash" {
+	if parts[0] != "downloads" && parts[0] != "folders" {
 		return false
 	}
 	body := io.LimitReader(r.Body, 1<<20)
@@ -138,9 +136,6 @@ func (s *Service) downloads(w http.ResponseWriter, r *http.Request, rest string)
 	switch route := r.Method + " " + parts[0]; {
 	case route == "POST folders" && len(parts) == 1:
 		s.folders(w, r)
-		return true
-	case parts[0] == "trash":
-		s.trash(w, r, rest)
 		return true
 	case route == "GET downloads" && len(parts) == 1:
 	case route == "POST downloads" && len(parts) == 1:
@@ -211,25 +206,4 @@ func (s *Service) folders(w http.ResponseWriter, r *http.Request) {
 	entries.ForDir(func(d fs.Directory) { out = append(out, path.Base(d.Remote())) })
 	slices.Sort(out)
 	writeJSON(w, 200, map[string]any{"folders": out})
-}
-
-func (s *Service) trash(w http.ResponseWriter, r *http.Request, rest string) {
-	tasks, err := s.runner.tasks.List()
-	if err == nil && r.Method == "POST" && rest == "trash/restore" {
-		var q struct{ Task, ID string }
-		err = errNoTask
-		if json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&q) == nil {
-			if i := slices.IndexFunc(tasks, func(t Task) bool { return t.ID == q.Task }); i >= 0 {
-				err = restore(tasks[i].Local, q.ID)
-			}
-		}
-	} else if r.Method != "GET" || rest != "trash" {
-		fail(w, 404, "not found")
-		return
-	}
-	if err != nil {
-		fail(w, 400, err.Error())
-		return
-	}
-	writeJSON(w, 200, map[string]any{"trash": trash(tasks)})
 }

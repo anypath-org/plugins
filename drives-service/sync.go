@@ -53,7 +53,7 @@ type failure struct {
 type result struct {
 	Checked int64     `json:"checked,omitempty"` // unix milliseconds
 	Got     int       `json:"got"`
-	Moved   int       `json:"moved"` // into the local trash
+	Removed int       `json:"removed"` // local files deleted, gone on the drive
 	Error   string    `json:"error,omitempty"`
 	Failed  []failure `json:"failed,omitempty"`
 	Fails   int       `json:"fails,omitempty"` // len(Failed) before shortening
@@ -123,12 +123,12 @@ type check struct {
 	task Task
 	st   *state
 
-	mu     sync.Mutex
-	now    progress
-	failed []failure
-	got    int
-	moved  int
-	taken  map[string]bool // local names spoken for, folded
+	mu      sync.Mutex
+	now     progress
+	failed  []failure
+	got     int
+	removed int
+	taken   map[string]bool // local names spoken for, folded
 
 	looked sync.Once
 	absent error // the local folder cannot be used
@@ -169,7 +169,7 @@ func (c *check) run(ctx context.Context, drives *Drives) bool {
 		c.st.save()
 		return false
 	}
-	last := result{Checked: time.Now().UnixMilli(), Got: c.got, Moved: c.moved, Fails: len(c.failed)}
+	last := result{Checked: time.Now().UnixMilli(), Got: c.got, Removed: c.removed, Fails: len(c.failed)}
 	if err != nil {
 		last.Error = reason(err)
 	}
@@ -263,7 +263,7 @@ func localName(p string) string {
 		}
 		segs[i] = s
 	}
-	if segs[0] == trashDir || segs[0] == partDir {
+	if segs[0] == legacyTrash || segs[0] == partDir {
 		return ""
 	}
 	return strings.Join(segs, "/")
@@ -501,11 +501,11 @@ func (c *check) missing(there map[string]bool) {
 				return
 			}
 			if fi, err := os.Lstat(at(c.task.Local, r.Local)); err == nil && !fi.IsDir() {
-				if err := toTrash(c.task.Local, r.Local, time.Now()); err != nil {
+				if err := os.Remove(at(c.task.Local, r.Local)); err != nil {
 					c.fail(p, &localError{err})
 					continue
 				}
-				c.moved++
+				c.removed++
 				prune(c.task.Local, r.Local)
 			}
 		}
@@ -644,13 +644,13 @@ func (c *check) place(j job, part string) (string, error) {
 	if err := os.MkdirAll(at(root, path.Dir(local)), 0755); err != nil {
 		return "", err
 	}
-	if _, err := os.Lstat(at(root, local)); err == nil {
+	if fi, err := os.Lstat(at(root, local)); err == nil {
 		switch {
 		case c.task.Mirror:
-			if err := toTrash(root, local, time.Now()); err != nil {
-				return "", err
+			// Replaced by the rename below, for good.
+			if fi.IsDir() {
+				return "", errors.New("本地已有同名文件夹")
 			}
-			c.moved++
 		case !j.replace:
 			local = c.free(local)
 		}

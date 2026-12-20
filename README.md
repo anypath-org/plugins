@@ -19,7 +19,7 @@
 
 ## 网盘（AnyPath 1.0.10-beta.27 起）
 
-官方原生插件「网盘」（`org.anypath.business.drives`），需求与取舍见主仓库 `openspec/changes/drives-plugin`。在电脑上添加 PikPak、S3、SMB、WebDAV，浏览和传输文件。1.2.0 起只在添加网盘的电脑上使用：服务请求须带本机界面才拿得到的钥匙（`view.key`），其他设备得到「不存在」。1.2.1 起不申请 `services` 权限，需要 1.0.10-beta.29 及以上的客户端。1.1.0 起可把网盘目录自动下载到本机文件夹，需求与取舍见 `openspec/changes/drives-download`。
+官方原生插件「网盘」（`org.anypath.business.drives`），需求与取舍见主仓库 `openspec/changes/drives-plugin`。在电脑上添加 PikPak、S3、SMB、WebDAV，浏览和传输文件。1.2.0 起只在添加网盘的电脑上使用：服务请求须带本机界面才拿得到的钥匙（`view.key`），其他设备得到「不存在」。1.2.1 起不申请 `services` 权限，需要 1.0.10-beta.29 及以上的客户端。1.1.0 起可把网盘目录自动下载到本机文件夹，需求与取舍见 `openspec/changes/drives-download`。1.4.0 起「与网盘保持一致」没有本地回收站，替换和删除直接生效，早期留下的 `.anypath-trash` 在启动时删除。
 
 - [drives](drives/)：界面。`assemble.mjs` 取 `files/` 的共用部分，换上自己的文案（`product.js`）和设置页（`local.html`、`local.js`、`local.css`）。
 - [drives-service](drives-service/)：程序，内置 rclone 库，只编入四种类型。账号加密保存，密钥在 Windows、macOS 的系统凭据库，Linux 为数据目录中的 `key` 文件；不读写用户自己的 rclone 配置。服务器用 `anypath-agent plugin exec org.anypath.business.drives add [--rw] [--direct] 名称 类型 [选项=值…]`，不带参数运行 `add` 会列出各类型的选项。`sddl/` 是空实现，用来替换 LGPL 许可的同名依赖。

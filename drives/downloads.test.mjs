@@ -87,9 +87,10 @@ try {
   await button("继续 · " + name).click();
   await button("立即检查 · " + name).waitFor();
 
-  // Mirror: what goes away on the drive lands in the local trash.
+  // Mirror: what goes away on the drive is deleted here too, for good.
   await button("修改 · " + name).click();
   await v.getByRole("radio", { name: "与网盘保持一致" }).click();
+  await v.getByText("被替换和删掉的本地文件无法找回", { exact: false }).waitFor();
   assert.equal(await v.getByRole("checkbox").count(), 0);
   await field("检查间隔").selectOption("60");
   await field("文件类型").selectOption("custom");
@@ -100,9 +101,10 @@ try {
   await button("立即检查 · " + name).waitFor();
   rmSync(join(dav.dir, "下载", "b.mp4"));
   await button("立即检查 · " + name).click();
-  await v.getByText("移走 1 个", { exact: false }).waitFor();
+  await v.getByText("删除 1 个", { exact: false }).waitFor();
   assert.equal(existsSync(join(to, "b.mp4")), false);
-  await button("还原 · b.mp4").waitFor();
+  assert.equal(existsSync(join(to, ".anypath-trash")), false);
+  assert.equal(await v.getByText("回收站", { exact: false }).count(), 0);
   await shot(tab, "downloads-list");
   await tab.setViewportSize({ width: 400, height: 860 });
   await shot(tab, "downloads-narrow");
@@ -113,9 +115,6 @@ try {
   assert.equal(await fits(), true, "表单横向溢出");
   await button("取消").click();
   await tab.setViewportSize({ width: 1000, height: 860 });
-  await button("还原 · b.mp4").click();
-  await toast("已还原 b.mp4");
-  assert.equal(readFileSync(join(to, "b.mp4"), "utf8"), "second");
 
   // Failures are shown with their reason, the drive offline as well.
   await dav.stop();

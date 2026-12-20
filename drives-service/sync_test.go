@@ -83,16 +83,13 @@ func (x *down) ok(got int) {
 	}
 }
 
-// have compares the local folder, without the trash, with name=content.
+// have compares the local folder with name=content.
 func (x *down) have(want ...string) {
 	x.t.Helper()
 	got := []string{}
 	filepath.WalkDir(x.local, func(p string, e os.DirEntry, err error) error {
 		rel, _ := filepath.Rel(x.local, p)
 		if e.IsDir() {
-			if rel == trashDir {
-				return filepath.SkipDir
-			}
 			return nil
 		}
 		b, _ := os.ReadFile(p)
@@ -106,16 +103,12 @@ func (x *down) have(want ...string) {
 	}
 }
 
-func (x *down) trashed(want ...string) {
+// noTrash fails if the task kept anything aside: replaced and removed
+// files are gone for good.
+func (x *down) noTrash() {
 	x.t.Helper()
-	got := []string{}
-	for _, it := range trash([]Task{x.task}) {
-		b, _ := os.ReadFile(filepath.Join(x.local, trashDir, it.ID, "item"))
-		got = append(got, it.Path+"="+string(b))
-	}
-	slices.Sort(got)
-	if !slices.Equal(got, want) {
-		x.t.Fatalf("trash %q, want %q", got, want)
+	if _, err := os.Stat(filepath.Join(x.local, ".anypath-trash")); !os.IsNotExist(err) {
+		x.t.Fatal("trash folder made")
 	}
 }
 
@@ -158,7 +151,7 @@ func TestHalfUploaded(t *testing.T) {
 	x.put("big.bin", "half and more")
 	x.ok(0)
 	x.have("big.bin=half")
-	x.trashed()
+	x.noTrash()
 }
 
 func TestLater(t *testing.T) {
@@ -192,11 +185,11 @@ func TestMirror(t *testing.T) {
 	x.have("a.txt=one", "d/b.txt=two", "d/c.txt=three", "mine.txt=mine")
 	x.put("a.txt", "ONE")
 	x.del("d")
-	if l := x.check(); l.Got != 1 || l.Moved != 3 {
+	if l := x.check(); l.Got != 1 || l.Removed != 2 {
 		t.Fatalf("%+v", l)
 	}
 	x.have("a.txt=ONE", "mine.txt=mine")
-	x.trashed("a.txt=one", "d/b.txt=two", "d/c.txt=three")
+	x.noTrash()
 	if _, err := os.Stat(filepath.Join(x.local, "d")); err == nil {
 		t.Fatal("empty folder left")
 	}
@@ -209,24 +202,16 @@ func TestMirror(t *testing.T) {
 	x.ok(0)
 	x.have("a.txt=edited", "mine.txt=mine")
 
-	// Restoring, through the settings channel.
-	var got struct{ Trash []trashItem }
-	json.Unmarshal([]byte(x.r.want(200, "GET", "/local/trash", "")), &got)
-	for _, it := range got.Trash {
-		code := 200
-		if it.Path == "a.txt" {
-			code = 400 // taken
-		}
-		x.r.want(code, "POST", "/local/trash/restore", body(map[string]string{"task": it.Task, "id": it.ID}))
-	}
-	x.r.want(400, "POST", "/local/trash/restore", body(map[string]string{"task": x.task.ID, "id": ".."}))
-	x.have("a.txt=edited", "mine.txt=mine", "d/b.txt=two", "d/c.txt=three")
-	x.ok(0) // restored files are the user's
-	x.have("a.txt=edited", "mine.txt=mine", "d/b.txt=two", "d/c.txt=three")
-	cleanTrash([]Task{x.task}, time.Now().Add(29*24*time.Hour))
-	x.trashed("a.txt=one")
-	cleanTrash([]Task{x.task}, time.Now().Add(31*24*time.Hour))
-	x.trashed()
+	// There is no trash to list or restore.
+	x.r.want(404, "GET", "/local/trash", "")
+	x.r.want(404, "POST", "/local/trash/restore", "{}")
+}
+
+func TestOldTrashRemoved(t *testing.T) {
+	x := newDown(t, func(t *Task) { t.Mirror = true })
+	write(t, filepath.Join(x.local, ".anypath-trash", "1-a", "item"), "old")
+	cleanLegacy([]Task{x.task})
+	x.noTrash()
 }
 
 // deny answers with an error for folders below the path.
@@ -252,22 +237,22 @@ func TestMirrorTakesNothingAwayWithoutAFullList(t *testing.T) {
 	x.del("a.txt")
 	x.put("c.txt", "c")
 	l := x.check()
-	if l.Got != 1 || l.Moved != 0 || l.Fails != 1 || l.Failed[0].Path != "bad/" {
+	if l.Got != 1 || l.Removed != 0 || l.Fails != 1 || l.Failed[0].Path != "bad/" {
 		t.Fatalf("%+v", l)
 	}
 	x.have("a.txt=a", "bad/b.txt=b", "c.txt=c")
 	broken = false
-	if l := x.check(); l.Moved != 1 {
+	if l := x.check(); l.Removed != 1 {
 		t.Fatalf("%+v", l)
 	}
 	// All at once: the disk behind the server is probably missing.
 	x.del("bad")
 	x.del("c.txt")
-	if l := x.check(); l.Moved != 0 || !strings.Contains(l.Error, "变空") {
+	if l := x.check(); l.Removed != 0 || !strings.Contains(l.Error, "变空") {
 		t.Fatalf("%+v", l)
 	}
 	x.del("")
-	if l := x.check(); l.Moved != 0 || !strings.Contains(l.Error, "找不到这个目录") {
+	if l := x.check(); l.Removed != 0 || !strings.Contains(l.Error, "找不到这个目录") {
 		t.Fatalf("%+v", l)
 	}
 	x.have("bad/b.txt=b", "c.txt=c")
@@ -436,7 +421,7 @@ func TestFullDisk(t *testing.T) {
 }
 
 func TestNames(t *testing.T) {
-	for _, p := range []string{trashDir + "/x", partDir + "/x"} {
+	for _, p := range []string{".anypath-trash/x", partDir + "/x"} {
 		if localName(p) != "" {
 			t.Fatal(p)
 		}
@@ -464,8 +449,8 @@ func TestRenamed(t *testing.T) {
 		if err := c.apply(context.Background(), []item{{path: "new/b.txt", size: r.Size, mod: r.Mod, id: "42"}}, true); err != nil {
 			t.Fatal(err)
 		}
-		if c.got != 0 || c.moved != 0 || len(st.Files) != 1 {
-			t.Fatal(c.got, c.moved, st.Files)
+		if c.got != 0 || c.removed != 0 || len(st.Files) != 1 {
+			t.Fatal(c.got, c.removed, st.Files)
 		}
 		if mirror {
 			x.have("new/b.txt=a")

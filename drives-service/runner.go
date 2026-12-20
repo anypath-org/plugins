@@ -45,17 +45,13 @@ func NewRunner(drives *Drives) *Runner {
 
 // Loop runs until ctx ends.
 func (r *Runner) Loop(ctx context.Context) {
-	var cleaned time.Time
+	// Once per start: looking into the folders wakes a sleeping disk.
+	if list, err := r.tasks.List(); err == nil {
+		cleanLegacy(list)
+	}
 	for ctx.Err() == nil {
 		now := time.Now().Round(0)
 		r.tick(ctx, now)
-		// Once a day: reading the trash wakes a sleeping disk.
-		if now.Sub(cleaned).Abs() > 24*time.Hour {
-			cleaned = now
-			if list, err := r.tasks.List(); err == nil {
-				cleanTrash(list, now)
-			}
-		}
 		select {
 		case <-ctx.Done():
 		case <-r.wake:

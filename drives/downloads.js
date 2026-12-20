@@ -23,7 +23,7 @@
   const period = (n) => periods.find(([v]) => v === n)?.[1] || "每 " + n + " 分钟";
   const ways = [
     [false, "只下载新文件", "每个文件下载一次。网盘上改了或删了，本地不变；本地删掉的不再下载。"],
-    [true, "与网盘保持一致", "网盘上改了就更新，删了就移走，只跟着网盘的变化走，本地删掉的不会补回。被替换和移走的文件进本地回收站。"],
+    [true, "与网盘保持一致", "网盘上改了就更新，删了本地也删除，只跟着网盘的变化走，本地删掉的不会补回。被替换和删掉的本地文件无法找回。"],
   ];
   const MB = 1024 * 1024;
   let drives = [];
@@ -137,7 +137,7 @@
       bad = true;
     } else if (t.last.checked) {
       const got = t.last.got ? "下载了 " + t.last.got + " 个文件" : "没有新文件";
-      text = shortTime(t.last.checked) + " 检查，" + got + (t.last.moved ? "，移走 " + t.last.moved + " 个" : "");
+      text = shortTime(t.last.checked) + " 检查，" + got + (t.last.removed ? "，删除 " + t.last.removed + " 个" : "");
     } else text = "等待检查";
     if (r.status.textContent !== text) r.status.textContent = text;
     r.status.className = bad ? "bad" : "";
@@ -161,10 +161,8 @@
     timer = setTimeout(
       async () => {
         if ($("local").hidden) return;
-        const ran = tasks.some((t) => t.now);
         try {
           await call("downloads", "GET");
-          if (ran && !tasks.some((t) => t.now)) trash();
         } catch {
           watch();
         }
@@ -176,43 +174,11 @@
   async function remove(t) {
     const ok = await ask(
       "移除这个自动下载任务？",
-      "不再下载「" + place(t) + "」，已下载的文件保留在 " + t.local + "。" +
-        (t.mirror ? "本地回收站里的文件也留在该文件夹的 .anypath-trash 中，不再自动清理。" : ""),
+      "不再下载「" + place(t) + "」，已下载的文件保留在 " + t.local + "。",
       [["取消", false, "plain"], ["移除", true, "danger"]],
     );
     if (!ok) return;
     await act(t.id, "DELETE", "已移除");
-    trash();
-  }
-
-  // ---- 本地回收站 ----
-  async function trash() {
-    let items = [];
-    try {
-      items = (await request("trash", "GET")).trash;
-    } catch (e) {
-      toast(e.message, "error");
-    }
-    $("local-trash-box").hidden = !items.length;
-    $("local-trash-items").replaceChildren(
-      ...items.slice(0, 200).map((it) =>
-        el(
-          "li",
-          {},
-          el("b", { textContent: it.path }),
-          el("small", { textContent: [it.local, formatSize(it.size), shortTime(it.deleted) + " 移走"].join(" · ") }),
-          button("还原", "还原 · " + it.path, async () => {
-            try {
-              await request("trash/restore", "POST", { task: it.task, id: it.id });
-              toast("已还原 " + it.path);
-              trash();
-            } catch (e) {
-              toast(e.message, "error");
-            }
-          }),
-        ),
-      ),
-    );
   }
 
   // ---- 添加与修改 ----
@@ -401,7 +367,6 @@
       } catch (e) {
         toast(e.message, "error");
       }
-      trash();
     },
   };
 })();

@@ -618,10 +618,10 @@ func (r *rig) downloads(data string) {
 		t.Fatal(items, whole, err)
 	}
 	write(t, filepath.Join(task.Local, partDir, partName(items[0])), data[:1<<20+7])
-	run := func(got, moved int, want string) {
+	run := func(got, removed int, want string) {
 		t.Helper()
 		c := &check{task: task, st: c.st}
-		if !c.run(ctx, r.s.drives) || c.got != got || c.moved != moved {
+		if !c.run(ctx, r.s.drives) || c.got != got || c.removed != removed {
 			t.Fatalf("%+v", c.st.Last)
 		}
 		if b, _ := os.ReadFile(file); string(b) != want {
@@ -634,7 +634,7 @@ func (r *rig) downloads(data string) {
 	time.Sleep(1100 * time.Millisecond)
 	next := strings.ToUpper(data)
 	r.want(201, "PUT", put("夹/小.bin", 0, len(next)), next)
-	run(1, 1, next)
+	run(1, 0, next) // replaced, nothing removed or kept aside
 	run(0, 0, next)
 	if sum := md5Of(ctx, items[0].obj); kinds[drive.Type].container && drive.Type == "s3" && sum == "" {
 		t.Fatal("S3 without MD5")
@@ -646,7 +646,7 @@ func (r *rig) downloads(data string) {
 	if drive.Type == "s3" {
 		write(t, file, data)
 		c.st = loadState(filepath.Join(t.TempDir(), "none"))
-		run(1, 1, next)
+		run(1, 0, next)
 	}
 }
 
