@@ -1,0 +1,31 @@
+{
+  "apiVersion": 1,
+  "view": "web",
+  "id": "org.anypath.business.pomodoro",
+  "name": "番茄钟",
+  "version": "1.0.0",
+  "engines": {
+    "anypath": ">=1.0.11"
+  },
+  "description": "专注与休息交替计时。账号内的设备看到同一个计时并都能操作，电脑上可用全局快捷键控制，到点由最后操作的电脑提醒。",
+  "icon": "timer",
+  "changelog": "首个版本：专注与休息计时，全端同步，电脑上全局快捷键和到点提醒",
+  "permissions": [
+    "sync",
+    "background",
+    "notifications",
+    "hotkeys"
+  ],
+  "hotkeys": [
+    {
+      "id": "toggle",
+      "title": "开始/暂停",
+      "key": "Ctrl+Alt+P"
+    },
+    {
+      "id": "skip",
+      "title": "跳过",
+      "key": "Ctrl+Alt+O"
+    }
+  ]
+}

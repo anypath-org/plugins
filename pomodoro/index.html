@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>番茄钟</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main>
+      <p id="banner" class="banner" role="status" hidden></p>
+      <section class="card timer" aria-label="计时">
+        <div class="ring">
+          <svg viewBox="0 0 120 120" aria-hidden="true">
+            <circle class="track" cx="60" cy="60" r="54" />
+            <circle id="arc" class="arc" cx="60" cy="60" r="54" />
+          </svg>
+          <div class="face">
+            <span id="phase" class="phase">专注</span>
+            <span id="time" class="time" role="timer">25:00</span>
+            <span id="state" class="state">等待开始</span>
+          </div>
+        </div>
+        <p id="round" class="round"></p>
+        <div class="controls">
+          <button id="main" class="primary" type="button">开始</button>
+          <button id="skip" type="button">跳过</button>
+          <button id="reset" type="button">重置</button>
+        </div>
+        <p id="where" class="meta"></p>
+        <p id="hint" class="hint" role="alert"></p>
+      </section>
+      <section class="card stats" aria-labelledby="stats-title">
+        <h2 id="stats-title">统计</h2>
+        <p class="today"><b id="today">0</b> 个专注 · 今日完成</p>
+        <div id="week" class="week" aria-label="最近 7 天"></div>
+      </section>
+      <details class="card settings">
+        <summary>设置</summary>
+        <div class="fields">
+          <label>专注（分钟）<input id="focus" type="number" min="1" max="120" step="1" inputmode="numeric" /></label>
+          <label>短休（分钟）<input id="short" type="number" min="1" max="120" step="1" inputmode="numeric" /></label>
+          <label>长休（分钟）<input id="long" type="number" min="1" max="120" step="1" inputmode="numeric" /></label>
+          <label>长休间隔（个专注）<input id="every" type="number" min="2" max="8" step="1" inputmode="numeric" /></label>
+        </div>
+        <label class="check"><input id="auto" type="checkbox" /> 自动开始下一阶段</label>
+        <div class="row">
+          <button id="save" class="primary" type="button">保存设置</button>
+          <span id="saved" class="meta" role="status"></span>
+        </div>
+        <p class="meta">提醒只出现在最后操作的电脑上；在手机或浏览器上操作后不会提醒。</p>
+      </details>
+    </main>
+    <script src="logic.js"></script>
+    <script src="main.js"></script>
+  </body>
+</html>

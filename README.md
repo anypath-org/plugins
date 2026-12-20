@@ -4,6 +4,7 @@
 |---|---|
 | [汇率计算器](manifests/org.anypath.business.currency.json) | 多币种换算，网页视图，AnyPath 1.0.10 起 |
 | [按键重映射](manifests/org.anypath.business.shortcuts.json) | Windows 全局快捷键和默认键位，1.0.3 起使用独立侧栏入口 |
+| 番茄钟（[源码](pomodoro/)，待上架） | 专注与休息计时，全端同步，电脑上全局快捷键和到点提醒，AnyPath 1.0.11 起 |
 
 ## 文件（AnyPath 1.0.10-beta.26 起）
 
@@ -37,6 +38,14 @@
 测试：`cd launcher-service && go test ./...`，另用 `GOOS=windows go vet ./...`、`GOOS=darwin go vet ./...` 检查两个平台的代码；在主仓库根目录运行 `node ../plugins/launcher/local.test.mjs`（以 `-tags fake` 构建程序，不启动任何应用，把要做的事写进 `fake.log`）。真实的启动、退出重开、快捷方式和图标只能在 Windows、macOS 真机上验证。
 
 构建步骤与「文件」相同，命令换成 `../plugins/launcher/build.mjs`；只构建三个目标，Windows 程序不带控制台窗口（`native.mjs` 的 `only`、`gui`）。
+
+## 番茄钟（AnyPath 1.0.11 起）
+
+官方网页插件「番茄钟」（`org.anypath.business.pomodoro`），需求与取舍见主仓库 `openspec/changes/pomodoro-plugin`。专注与休息交替计时（默认 25/5/15 分钟、每 4 个专注一次长休，可设自动开始），账号内所有设备共用一个计时，按服务器时间各自显示。权限为 `sync`、`background`、`notifications`、`hotkeys`；电脑上的后台实例处理全局快捷键（「开始/暂停」`Ctrl+Alt+P`、「跳过」`Ctrl+Alt+O`，macOS 为 ⌃⌥P、⌃⌥O）并在本机是最后操作的设备时预约到点提醒。手机和浏览器能查看和操作，不提醒。
+
+- [pomodoro](pomodoro/)：`logic.js` 是纯函数（状态解析、`derive` 推进、各项操作、提醒和统计），`main.js` 按 `anypath.ready` 的 `background` 分为页面和后台两种运行方式。同步数据格式见设计文档「番茄钟的状态模型」。
+
+测试：`node pomodoro/test.mjs`；在主仓库根目录运行 `node ../plugins/pomodoro/browser.test.mjs`（模拟宿主：几台设备共享一份同步数据、后台实例、时钟偏差、同时操作、离线；`SHOTS=<目录>` 保存浅色、深色和 360 宽截图）。在真实宿主里的后台实例、快捷键和通知接口由主仓库 `web/plugin-background.test.mjs` 覆盖；真机上的快捷键与系统通知需在 Windows、macOS 上验证。打包与汇率计算器相同：`node --experimental-strip-types packages/sdk-js/build.mjs ../plugins/pomodoro <输出>`。
 
 汇率计算器的源码在 [currency](currency/)，是网页视图插件（AnyPath 1.0.10 起）。1.0.0 已签名上架，清单见 [manifests](manifests/org.anypath.business.currency.json)。汇率来自 `https://anypath.org/data/rates.json`（由 infrastructure 仓库的 rates 定时任务生成）。在主仓库根目录运行 `node ../plugins/currency/test.mjs` 和 `node ../plugins/currency/browser.test.mjs`（后者需先 `npm --prefix web run build`），用 `node --experimental-strip-types packages/sdk-js/build.mjs ../plugins/currency <输出>` 打包。
 
