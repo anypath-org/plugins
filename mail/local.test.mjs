@@ -70,19 +70,23 @@ async function until(what, f, ms = 8000) {
 }
 
 const read = (name) => readFileSync(join(here, name), "utf8");
+// 与宿主相同的处理：加上内容策略，只放行包里的脚本。
+const { prepare } = await import(join(host, "web/src/platform/web/document.ts"));
 const page = (ready, theme) => {
-  const bridge = `let n = 0; const waiting = new Map();
+  const bridge = `(() => { let n = 0; const waiting = new Map();
     addEventListener("message", (e) => { waiting.get(e.data.n)?.(e.data.r); });
     window.anypath = {
       ready: Promise.resolve(${JSON.stringify(ready)}),
       pickDirectory: () => Promise.resolve(${JSON.stringify(saves)}),
       local: (path, init) => new Promise((done) => { waiting.set(++n, done); parent.postMessage({ n, path, init }, "*"); }),
-    };`;
+    }; })()`;
   assert.deepEqual(names, ["index.html", "main.js", "compose.js", "style.css"]);
-  let html = read("index.html").replace('<link rel="stylesheet" href="style.css" />', () => `<style>${theme || ""}</style><style>${read("style.css")}</style>`);
-  for (const name of ["main.js", "compose.js"])
-    html = html.replace(`<script src="${name}"></script>`, () => `<script>${name === "main.js" ? `{${bridge}}</script><script>` : ""}${read(name)}</script>`);
-  return html;
+  let html = read("index.html").replace(
+    '<link rel="stylesheet" href="style.css" />',
+    () => `<style>${theme || ""}</style><style>${read("style.css")}</style>`,
+  );
+  for (const name of ["main.js", "compose.js"]) html = html.replace(`<script src="${name}"></script>`, () => `<script>${read(name)}</script>`);
+  return prepare(html, bridge);
 };
 const dark =
   ":root{color-scheme:dark;--anypath-bg:#12171d;--anypath-paper:#1a2129;--anypath-text:#e6ebf0;--anypath-muted:#94a1af;--anypath-line:#2b343e;--anypath-accent:#2fbfa3;--anypath-on-accent:#06231d}";
@@ -138,7 +142,7 @@ try {
   await tab.evaluate(() =>
     addEventListener("message", async (e) => e.source.postMessage({ n: e.data.n, r: await window.toProgram(e.data.path, e.data.init) }, "*")),
   );
-  const open = (ready, theme) => tab.locator("iframe").evaluate((f, html) => (f.srcdoc = html), page(ready, theme));
+  const open = async (ready, theme) => tab.locator("iframe").evaluate((f, html) => (f.srcdoc = html), await page(ready, theme));
   const v = tab.frameLocator("iframe");
   const button = (name) => v.getByRole("button", { name, exact: true });
   const toast = async (text) => {
