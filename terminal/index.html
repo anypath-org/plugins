@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>终端</title>
+    <link rel="stylesheet" href="vendor.css" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <p id="unsupported" class="notice" hidden></p>
+    <div id="app" hidden>
+      <header id="bar">
+        <div id="tabs" role="tablist" aria-label="终端"></div>
+        <button type="button" id="new" class="btn quiet" aria-label="新终端" title="新终端">＋</button>
+        <button type="button" id="new-menu" class="btn quiet" aria-label="选择终端类型" aria-haspopup="menu" title="选择终端类型">▾</button>
+        <span class="space"></span>
+        <button type="button" id="commands" class="btn quiet" aria-haspopup="menu">常用命令</button>
+        <button type="button" id="split" class="btn quiet" aria-haspopup="menu">分屏</button>
+        <button type="button" id="settings-open" class="btn quiet">设置</button>
+      </header>
+      <main id="stage">
+        <div id="empty" hidden>
+          <p>没有打开的终端。</p>
+          <button type="button" id="empty-new" class="btn primary">打开终端</button>
+        </div>
+        <div id="find" role="search" hidden>
+          <input id="find-text" type="search" aria-label="在终端里搜索" placeholder="搜索" autocomplete="off" spellcheck="false" />
+          <span id="find-count" role="status"></span>
+          <button type="button" id="find-up" class="btn quiet" aria-label="上一个">↑</button>
+          <button type="button" id="find-down" class="btn quiet" aria-label="下一个">↓</button>
+          <button type="button" id="find-close" class="btn quiet" aria-label="关闭搜索">✕</button>
+        </div>
+      </main>
+    </div>
+
+    <section id="settings" class="sheet" aria-label="终端设置" hidden>
+      <div class="page">
+        <header class="bar">
+          <button type="button" id="settings-close" class="btn quiet">‹ 返回</button>
+          <h2>终端设置</h2>
+          <button type="button" id="settings-save" class="btn primary">保存</button>
+        </header>
+        <p id="settings-error" class="error" role="alert" hidden></p>
+        <div class="fields">
+          <label><span>默认终端</span><select id="s-shell"></select></label>
+          <label
+            ><span>默认启动目录（不填为用户目录）</span>
+            <span class="row"><input id="s-dir" type="text" aria-label="默认启动目录" autocomplete="off" spellcheck="false" /><button type="button" id="s-dir-pick" class="btn">选择</button></span>
+          </label>
+          <label><span>字号</span><input id="s-font" type="number" min="8" max="40" /></label>
+          <label
+            ><span>代理地址</span><input id="s-proxy" type="text" autocomplete="off" spellcheck="false" placeholder="127.0.0.1:7890" /><small id="s-proxy-hint"></small
+          ></label>
+          <label class="check"><input id="s-notify" type="checkbox" /><span>没在看终端时，命令跑完或程序响铃就提醒</span></label>
+          <label id="l-after"><span>命令运行超过多少秒才提醒</span><input id="s-after" type="number" min="1" max="3600" /></label>
+        </div>
+        <h3 id="s-commands">常用命令</h3>
+        <ul id="command-list" class="cards"></ul>
+        <p id="no-commands" class="hint">还没有常用命令。</p>
+        <div><button type="button" id="command-add" class="btn">添加命令</button></div>
+      </div>
+    </section>
+
+    <dialog id="command" aria-labelledby="command-title">
+      <h3 id="command-title"></h3>
+      <div class="fields">
+        <label><span>名称（可不填）</span><input id="c-name" type="text" maxlength="64" autocomplete="off" /></label>
+        <label><span>命令</span><textarea id="c-command" spellcheck="false"></textarea></label>
+        <label
+          ><span>点选后</span
+          ><select id="c-mode">
+            <option value="run">在当前终端运行</option>
+            <option value="type">只填入，不运行</option>
+            <option value="tab">在新标签运行</option>
+          </select></label
+        >
+        <label id="l-c-dir"
+          ><span>启动目录（可不填）</span>
+          <span class="row"><input id="c-dir" type="text" aria-label="启动目录" autocomplete="off" spellcheck="false" /><button type="button" id="c-dir-pick" class="btn">选择</button></span>
+        </label>
+        <label class="check" id="l-c-proxy"><input id="c-proxy" type="checkbox" /><span>走代理</span></label>
+      </div>
+      <div class="row end">
+        <button type="button" id="c-cancel" class="btn">取消</button>
+        <button type="button" id="c-save" class="btn primary">确定</button>
+      </div>
+    </dialog>
+    <dialog id="ask" aria-labelledby="ask-title">
+      <h3 id="ask-title"></h3>
+      <p id="ask-text"></p>
+      <input id="ask-input" type="text" maxlength="64" aria-label="名称" hidden />
+      <div class="row end">
+        <button type="button" id="ask-no" class="btn">取消</button>
+        <button type="button" id="ask-yes" class="btn primary"></button>
+      </div>
+    </dialog>
+    <div id="toasts" class="toasts"></div>
+    <script src="vendor.js"></script>
+    <script src="main.js"></script>
+    <script src="settings.js"></script>
+  </body>
+</html>

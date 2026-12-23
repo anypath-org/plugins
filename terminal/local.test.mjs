@@ -1,0 +1,352 @@
+// 「终端」的界面放进与宿主相同的隔离框架（sandbox="allow-scripts"，同样的内容
+// 策略），在 Chromium 中操作；后端是真实的插件程序和本机的 bash。
+// 从主仓库根目录运行：node ../plugins/terminal/local.test.mjs
+import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { createInterface } from "node:readline";
+import { fileURLToPath } from "node:url";
+import { names } from "./build.mjs";
+
+const host = resolve(process.env.ANYPATH || process.cwd());
+const here = dirname(fileURLToPath(import.meta.url));
+const { chromium } = createRequire(join(host, "web/package.json"))("playwright");
+
+const work = mkdtempSync(join(tmpdir(), "terminal-"));
+const data = join(work, "data"),
+  place = join(work, "项目"),
+  bin = join(work, "bin");
+for (const d of [data, place, bin]) mkdirSync(d);
+writeFileSync(join(work, ".bash_profile"), "PS1='$ '\n");
+// 打开网页时记下地址，不启动真的浏览器。
+writeFileSync(join(bin, "xdg-open"), `#!/bin/sh\necho "$1" >> '${work}/pages'\n`, { mode: 0o755 });
+execFileSync("go", ["build", "-o", join(work, "program"), "."], { cwd: join(here, "../terminal-service") });
+
+const token = randomBytes(16).toString("hex");
+const child = spawn(join(work, "program"), [], {
+  cwd: work,
+  env: { PATH: bin + ":" + process.env.PATH, HOME: work, SHELL: "/bin/bash", LANG: "C.UTF-8", HTTP_PROXY: "http://127.0.0.1:7899", HTTPS_PROXY: "http://127.0.0.1:7899", http_proxy: "http://127.0.0.1:7899", https_proxy: "http://127.0.0.1:7899", NO_PROXY: "localhost,127.0.0.1,::1", no_proxy: "localhost,127.0.0.1,::1", ANYPATH_DATA: data, ANYPATH_TOKEN: token, ANYPATH_LISTEN: "127.0.0.1:0" },
+  stdio: ["ignore", "pipe", "inherit"],
+});
+const lines = [];
+const address = await new Promise((done) =>
+  createInterface({ input: child.stdout }).on("line", (l) => {
+    if (lines.push(l) === 1) done(l);
+  }),
+);
+const refused = [];
+const local = async (path, init = {}) => {
+  const r = await fetch(`http://${address}/local/${path}`, { ...init, headers: { ...init.headers, "X-AnyPath-Token": token } });
+  const body = await r.text();
+  if (r.status !== 200) refused.push(path + " " + body);
+  return { status: r.status, body };
+};
+async function until(what, f, ms = 8000) {
+  for (const end = Date.now() + ms; ; await new Promise((r) => setTimeout(r, 40))) {
+    const v = await f();
+    if (v) return v;
+    if (Date.now() > end) throw Error("等不到：" + what);
+  }
+}
+
+const read = (name) => readFileSync(join(here, name), "utf8");
+const { prepare } = await import(join(host, "web/src/platform/web/document.ts"));
+const page = (ready, theme) => {
+  const bridge = `(() => { let n = 0; const waiting = new Map();
+    addEventListener("message", (e) => { waiting.get(e.data.n)?.(e.data.r); });
+    window.anypath = {
+      ready: Promise.resolve(${JSON.stringify(ready)}),
+      theme: ${JSON.stringify(theme ? "dark" : "light")}, onTheme: () => () => {},
+      pickDirectory: () => Promise.resolve(${JSON.stringify(place)}),
+      local: (path, init) => new Promise((done) => { waiting.set(++n, done); parent.postMessage({ n, path, init }, "*"); }),
+    }; })()`;
+  assert.deepEqual(names, ["index.html", "vendor.js", "main.js", "settings.js", "vendor.css", "style.css"]);
+  let html = read("index.html");
+  for (const name of names.slice(1))
+    html = name.endsWith(".js")
+      ? html.replace(`<script src="${name}"></script>`, () => `<script>${read(name)}</script>`)
+      : html.replace(`<link rel="stylesheet" href="${name}" />`, () => `<style>${name === "style.css" ? theme || "" : ""}</style><style>${read(name)}</style>`);
+  assert(Buffer.byteLength(html) < 500 << 10, "界面太大");
+  return prepare(html, bridge);
+};
+const dark =
+  ":root{color-scheme:dark;--anypath-bg:#12171d;--anypath-paper:#1a2129;--anypath-text:#e6ebf0;--anypath-muted:#94a1af;--anypath-line:#2b343e;--anypath-accent:#2fbfa3;--anypath-on-accent:#06231d}";
+
+const browser = await chromium.launch({ executablePath: process.env.CHROME });
+let failing;
+const shot = (tab, name) => (process.env.SHOTS ? tab.screenshot({ path: join(process.env.SHOTS, name + ".png") }) : null);
+try {
+  const tab = await browser.newPage({ viewport: { width: 1100, height: 700 } });
+  tab.setDefaultTimeout(8000);
+  failing = tab;
+  const errors = [];
+  tab.on("pageerror", (e) => errors.push(e));
+  await tab.exposeFunction("toProgram", local);
+  await tab.setContent('<body style="margin:0"><iframe sandbox="allow-scripts" style="border:0;width:100vw;height:100vh"></iframe>');
+  await tab.evaluate(() =>
+    addEventListener("message", async (e) => {
+      const r = await window.toProgram(e.data.path, e.data.init);
+      e.source?.postMessage({ n: e.data.n, r }, "*");
+    }),
+  );
+  // 宿主在加载完后把键盘交给框架。
+  const open = async (ready, theme) =>
+    tab.locator("iframe").evaluate(
+      (f, html) =>
+        new Promise((done) => {
+          f.onload = () => done(f.focus());
+          f.srcdoc = html;
+        }),
+      await page(ready, theme),
+    );
+  const v = tab.frameLocator("iframe");
+  const button = (name) => v.getByRole("button", { name, exact: true });
+  const item = (name) => v.getByRole("menuitem", { name, exact: true });
+  const tabsShown = v.getByRole("tab");
+  const pane = v.locator(".screen:not([data-away]) .pane");
+  const active = v.locator(".screen:not([data-away]) .pane[data-active]");
+  const text = async (p = active) => (await p.locator(".xterm-rows > div").allTextContents()).join("\n").replaceAll("\u00a0", " ");
+  const sees = (want, p) => until(want, async () => (await text(p)).includes(want));
+  const type = async (s) => (await tab.keyboard.type(s), await tab.keyboard.press("Enter"));
+  const state = async () => JSON.parse((await local("state")).body);
+  const ready = { platform: "linux", local: true };
+
+  // 手机上只说明。
+  await open({ platform: "android", local: false });
+  await v.getByText("只能在 Windows、macOS 或 Linux 电脑上使用").waitFor();
+  assert.equal((await state()).sessions.length, 0);
+
+  // 打开即有一个终端，直接打字。
+  await open(ready);
+  await sees("$ ");
+  await type("echo 中文-$((40+2)) && tty | wc -l");
+  await sees("中文-42");
+  // 尺寸跟着窗口。
+  await type("stty size");
+  const size = await until("尺寸", async () => (await text()).match(/^(\d+) (\d+)$/m));
+  assert(Number(size[1]) > 25 && Number(size[2]) > 100, size[0]);
+  await tab.setViewportSize({ width: 800, height: 700 });
+  await until("变窄", async () => {
+    await type("clear; stty size");
+    const m = (await text()).match(/^(\d+) (\d+)$/m);
+    return m && Number(m[2]) < Number(size[2]) && Number(m[2]) > 60;
+  });
+  await tab.setViewportSize({ width: 1100, height: 700 });
+
+  // 飞快打字，不丢不乱。
+  const fast = Array.from({ length: 300 }, (_, i) => "abcdefghijklmnopqrstuvwxyz"[(i * 7) % 26]).join("");
+  await type(`clear; echo ${fast} > '${work}/fast'`);
+  await until("写好", () => existsSync(join(work, "fast")));
+  assert.equal(readFileSync(join(work, "fast"), "utf8").trim(), fast);
+
+  // 复制与粘贴。没有选中时 Ctrl+C 是中断。
+  await type("clear; echo copy-me");
+  await sees("copy-me\n");
+  await active.locator(".xterm-rows > div", { hasText: /^copy-me/ }).dblclick({ position: { x: 12, y: 6 }, force: true });
+  await tab.keyboard.press("Control+c");
+  await tab.keyboard.type("echo got-");
+  await tab.keyboard.press("Control+v");
+  await tab.keyboard.press("Enter");
+  await until("粘贴", async () => /^got-copy(-me)?$/m.test(await text()));
+  await type("sleep 100");
+  await until("在运行", async () => JSON.parse((await local("busy", { method: "POST", body: JSON.stringify({ id: (await state()).sessions[0].id }) })).body).busy);
+  await tab.keyboard.press("Control+c");
+  await type("echo stop''ped");
+  await sees("stopped");
+
+  // 分屏：在同一目录，拖动，换焦点。
+  await type(`cd '${place}'; clear; echo the''re`);
+  await sees("there");
+  await tab.keyboard.press("Control+Shift+D");
+  await until("两格", async () => (await pane.count()) === 2);
+  await sees("$ ");
+  await type("pwd");
+  await sees("项目");
+  await tab.keyboard.press("Control+Shift+E");
+  await until("三格", async () => (await pane.count()) === 3);
+  await sees("$ ");
+  await type("echo third");
+  await sees("third\n");
+  const line = v.getByRole("separator").first();
+  const b = await line.boundingBox();
+  await tab.mouse.move(b.x, 300);
+  await tab.mouse.down();
+  await tab.mouse.move(b.x - 200, 300, { steps: 4 });
+  await tab.mouse.up();
+  assert(Math.abs((await line.boundingBox()).x - (b.x - 200)) < 6);
+  await type("echo still''-typing");
+  await sees("still-typing");
+  await shot(tab, "split");
+
+  // 新标签；没在看的标签响铃有标记。
+  await button("新终端").click();
+  await until("两个标签", async () => (await tabsShown.count()) === 2);
+  await sees("$ ");
+  await type("sleep 0.7; printf '\\a'");
+  await tab.keyboard.press("Control+Tab");
+  assert.equal(await pane.count(), 3);
+  await v.locator(".tab[data-bell]").waitFor();
+  await tab.keyboard.press("Control+Tab");
+  await v.locator(".tab[data-bell]").waitFor({ state: "detached" });
+
+  // 全屏程序，以及离开页面再回来：布局、内容都在，旧输出里的查询不会再回答一次。
+  await type("printf '\\033[c\\033[6n'; sleep 0.3; read -n 100 -t 0.2 x; clear; echo kept-here");
+  await sees("kept-here\n");
+  const before = await state();
+  await new Promise((r) => setTimeout(r, 200));
+  await open(ready);
+  await sees("kept-here\n");
+  assert.equal(await tabsShown.count(), 2);
+  await new Promise((r) => setTimeout(r, 300));
+  assert.match((await text()).trimEnd(), /kept-here\n\$$/, "多出了输入");
+  await tab.keyboard.press("Control+Tab");
+  assert.equal(await pane.count(), 3);
+  await sees("third\n");
+  assert.deepEqual((await state()).sessions.map((s) => s.id).sort(), before.sessions.map((s) => s.id).sort());
+  await tab.keyboard.press("Control+Tab");
+  await type("seq 1 500 > n; less n");
+  await until("less", async () => /^1\n2\n3\n/.test(await text()));
+  await open(ready);
+  await until("less 重画", async () => /^1\n2\n3\n/.test(await text()));
+  await tab.keyboard.type("G");
+  await sees("500");
+  await tab.keyboard.type("q");
+  await sees("n; less n\n$");
+
+  // 大量输出时界面仍能操作。
+  await type("seq 1 300000; echo all''done");
+  const t0 = Date.now();
+  await until("输出完", async () => (await text()).includes("alldone"), 30000);
+  console.log("30 万行用时", Date.now() - t0, "ms");
+
+  // 搜索。
+  await type("clear; echo needle needle; echo needle");
+  await sees("needle needle");
+  await tab.keyboard.press("Control+Shift+F");
+  await tab.keyboard.type("needle");
+  await v.locator("#find-count").getByText(/^\d+\/\d+$/).waitFor();
+  await shot(tab, "find");
+  await tab.keyboard.type("zzz");
+  await v.locator("#find-count").getByText("没有").waitFor();
+  await tab.keyboard.press("Escape");
+
+  // 链接要按住 Ctrl。
+  await type("clear; echo https://example.org/a?b=1");
+  await sees("https://example.org/a?b=1\n");
+  const link = active.locator(".xterm-rows > div", { hasText: /^https/ });
+  await link.hover({ position: { x: 40, y: 6 }, force: true });
+  await tab.waitForTimeout(100);
+  await link.click({ position: { x: 40, y: 6 }, force: true });
+  await v.getByText("按住 Ctrl 点击才打开链接").waitFor();
+  await link.click({ position: { x: 42, y: 6 }, force: true, modifiers: ["Control"] });
+  assert.equal((await until("打开网页", () => existsSync(join(work, "pages")) && readFileSync(join(work, "pages"), "utf8"))).trim(), "https://example.org/a?b=1");
+
+  // 右键菜单与改名。
+  await active.click({ button: "right", position: { x: 200, y: 200 } });
+  await shot(tab, "menu");
+  await item("重命名").click();
+  await v.locator("#ask-input").fill("构建");
+  await tab.keyboard.press("Enter");
+  await v.getByRole("tab", { name: "构建" }).waitFor();
+
+  // 设置与常用命令。
+  await button("常用命令").click();
+  await item("管理常用命令").click();
+  const add = async (name, command, mode, more) => {
+    await button("添加命令").click();
+    await v.getByLabel("名称（可不填）").fill(name);
+    await v.getByLabel("命令", { exact: true }).fill(command);
+    await v.getByLabel("点选后").selectOption(mode);
+    await more?.();
+    await button("确定").click();
+  };
+  await add("状态", "echo ran-$((1+1))", "run");
+  await add("", "echo only-typed", "type");
+  await add("代理里", 'echo "in $PWD via $HTTPS_PROXY"', "tab", async () => {
+    await v.locator("#c-dir-pick").click();
+    await v.locator("#c-proxy").check();
+  });
+  await v.getByLabel("字号").fill("99");
+  await button("保存").click();
+  await v.locator("#settings-error").getByText("字号").waitFor();
+  await v.getByLabel("字号").fill("16");
+  await shot(tab, "settings");
+  await button("保存").click();
+  await v.getByText("已保存").waitFor();
+  const settings = (await state()).settings;
+  assert.equal(settings.font, 16);
+  assert.deepEqual(settings.commands.map((c) => c.mode), ["run", "type", "tab"]);
+  await button("常用命令").click();
+  await item("状态").click();
+  await sees("ran-2");
+  await button("常用命令").click();
+  await item("echo only-typed").click();
+  await sees("$ echo only-typed");
+  assert(!/^only-typed/m.test(await text()));
+  await tab.keyboard.press("Control+c");
+  await button("常用命令").click();
+  await item("代理里").click();
+  await until("代理", async () => (await text()).replaceAll("\n", "").includes(`in ${place} via http://127.0.0.1:7899`));
+  assert.match(await v.locator(".tab[data-current]").textContent(), /代理代理里/);
+
+  // 关闭：空闲的直接关，忙的先问；正常退出自动关，出错的留着。
+  await button("关闭 · 代理里").click();
+  await until("两个标签", async () => (await tabsShown.count()) === 2);
+  await type("sleep 100");
+  await until("在运行", async () => {
+    const id = (await state()).layout.tabs[(await state()).layout.current].active;
+    return JSON.parse((await local("busy", { method: "POST", body: JSON.stringify({ id }) })).body).busy;
+  });
+  await tab.keyboard.press("Control+Shift+W");
+  await v.getByText("关闭正在运行命令的终端？").waitFor();
+  await v.locator("#ask-no").click();
+  assert.equal(await tabsShown.count(), 2);
+  await tab.keyboard.press("Control+Shift+W");
+  await v.locator("#ask-yes").click();
+  await until("一个标签", async () => (await tabsShown.count()) === 1);
+  await tab.waitForTimeout(100);
+  await type("exit 7");
+  await v.getByText("已退出，代码 7").waitFor();
+  await button("重新打开").click();
+  await v.getByText("已退出，代码 7").waitFor({ state: "detached" });
+  assert.equal(await pane.count(), 3);
+  await sees("$ ");
+  for (const n of [2, 1, 0]) {
+    await type("exit 0");
+    await until("少一格", async () => (await pane.count()) === n);
+    if (n) await sees("$ ");
+  }
+  await v.getByText("没有打开的终端。").waitFor();
+  assert.equal((await state()).sessions.length, 0);
+  await button("打开终端").click();
+  await sees("$ ");
+
+  // 深色、窄窗口。
+  await open(ready, dark);
+  await sees("$ ");
+  await type("clear; for i in 1 2 3 4 5 6 7; do printf \"\\033[3${i}m颜色$i \\033[9${i}m亮$i\\033[0m \"; done; echo");
+  await sees("颜色7");
+  await shot(tab, "dark");
+  await tab.setViewportSize({ width: 380, height: 700 });
+  await until("不横向溢出", () => v.locator("body").evaluate((e) => e.ownerDocument.documentElement.scrollWidth <= 380));
+  await button("常用命令").click();
+  await shot(tab, "narrow");
+  await tab.keyboard.press("Escape");
+  await button("设置").click();
+  await shot(tab, "narrow-settings");
+  assert.deepEqual(errors, []);
+  console.log("终端界面测试通过");
+} catch (e) {
+  if (failing) await shot(failing, "failed");
+  console.log("被拒绝的请求：", refused);
+  throw e;
+} finally {
+  await browser.close();
+  child.kill("SIGINT");
+}
+const code = await new Promise((done) => (child.exitCode === null ? child.on("exit", done) : done(child.exitCode)));
+assert.equal(code, 0, "停止插件时要自己结束");

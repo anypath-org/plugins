@@ -61,6 +61,17 @@
 
 改动依赖后运行 `node mail-service/licenses.mjs` 更新许可清单，它会拒绝 GPL/LGPL 依赖。构建步骤与「文件」相同，命令换成 `../plugins/mail/build.mjs`。
 
+## 终端（AnyPath 1.0.11 起）
+
+官方原生插件「终端」（`org.anypath.business.terminal`），需求与取舍见主仓库 `openspec/changes/terminal-plugin`。在 Windows、macOS（和 Linux）电脑上使用本机的 shell：标签、分屏、搜索、常用命令、启动目录、走代理、命令跑完提醒。会话在程序里，切到别的页面后继续运行，退出 AnyPath 时结束。只申请 `notifications` 权限，需要 1.0.11-beta.7 及以上的客户端。
+
+- [terminal](terminal/)：界面。`main.js` 是标签、分屏、输入输出、菜单和搜索，`settings.js` 是设置和常用命令。`vendor.js`、`vendor.css` 是 xterm.js 和附加组件，由 `vendor.mjs` 按 `package-lock.json` 的版本打包：先 `npm --prefix terminal ci`，再在主仓库根目录运行 `node ../plugins/terminal/vendor.mjs`（`--check` 只核对）。
+- [terminal-service](terminal-service/)：程序，Go。`pty_unix.go` 和 `pty_windows.go`（ConPTY）是两种系统的伪终端，`output.go` 保留最近的输出供界面回来时重放，`session.go` 是会话，`shells.go` 是环境和代理。
+
+测试：`cd terminal-service && go test ./...`，Windows、macOS、Linux 由 Native programs 工作流运行；在主仓库根目录运行 `node ../plugins/terminal/local.test.mjs`（真实的程序和 bash）。打字手感、中文输入法、系统快捷键和 WSL 只能在真机上验证。
+
+改动依赖后运行 `node terminal-service/licenses.mjs` 更新许可清单，它会拒绝 GPL/LGPL 依赖。构建步骤与「文件」相同，命令换成 `../plugins/terminal/build.mjs`。
+
 ## 番茄钟（AnyPath 1.0.11 起）
 
 官方网页插件「番茄钟」（`org.anypath.business.pomodoro`），需求与取舍见主仓库 `openspec/changes/pomodoro-plugin`。专注与休息交替计时（默认 25/5/15 分钟、每 4 个专注一次长休，可设自动开始），账号内所有设备共用一个计时，按服务器时间各自显示。权限为 `sync`、`background`、`notifications`、`hotkeys`；电脑上的后台实例处理全局快捷键（「开始/暂停」`Ctrl+Alt+P`、「跳过」`Ctrl+Alt+O`，macOS 为 ⌃⌥P、⌃⌥O）并在本机是最后操作的设备时预约到点提醒。手机和浏览器能查看和操作，不提醒。
