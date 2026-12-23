@@ -240,6 +240,55 @@ try {
     assert.match(info, /TIFF|PNG/);
   }
 
+  // 自己的窗口不入图：选区占满屏幕，长截图的工具条只能放在选区里
+  if (os !== "linux") {
+    await act("full");
+    const whole = await until("选区界面", async () => (await windows("overlay")).find((w) => w.sel));
+    await press("overlay", "save");
+    await until("保存全屏", async () => (await recent()).length === 3);
+    // 这时「已保存」的提示还在，再截一次
+    await act("full");
+    await until("选区界面", async () => (await windows("overlay")).find((w) => w.sel));
+    await press("overlay", "save");
+    await until("再存全屏", async () => (await recent()).length === 4);
+    await act("long");
+    await until("选区界面", async () => (await windows("overlay"))[0]);
+    const [w, h] = whole.base;
+    await drive({ window: "overlay", input: drag({ x: 1, y: 1, w: w - 2, h: h - 2 }) });
+    const card = await until("工具条", async () => (await windows("long"))[0]);
+    await sleep(1200);
+    await act("long");
+    await until("长截图窗口", async () => (await windows("page"))[0]);
+    await press("page", "save");
+    const [c, b, a] = await until("保存", async () => ((await recent()).length === 5 ? recent() : null));
+    const pictures = [a, b, c].map((s) => readFileSync(join(saved, s.name)).toString("base64"));
+    // 屏幕右侧（工具条和提示所在的位置）三张应当一样；时钟、光标等小变化不算。
+    const changed = await page.evaluate(async (list) => {
+      const [a, ...others] = await Promise.all(
+        list.map(async (b64) => {
+          const bmp = await createImageBitmap(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))]));
+          const g = new OffscreenCanvas(bmp.width, bmp.height).getContext("2d");
+          g.drawImage(bmp, 0, 0);
+          return { w: bmp.width, h: bmp.height, d: g.getImageData(0, 0, bmp.width, bmp.height).data };
+        }),
+      );
+      return others.map((o) => {
+        const shift = Math.round((a.w - o.w) / 2);
+        let n = 0;
+        for (let y = 0; y < o.h; y++)
+          for (let x = 0; x < o.w; x++) {
+            const i = (y * o.w + x) * 4;
+            const j = ((y + shift) * a.w + x + shift) * 4;
+            if ([0, 1, 2].some((v) => Math.abs(a.d[j + v] - o.d[i + v]) > 40)) n++;
+          }
+        return n;
+      });
+    }, pictures);
+    console.log("自己的窗口", card.x, card.y, card.w, card.h, "变化的像素", changed);
+    if (shots) for (const [i, b64] of pictures.entries()) writeFileSync(join(shots, `${os}-own-${i}.png`), Buffer.from(b64, "base64"));
+    assert.ok(changed.every((n) => n < (card.w * card.h) / 20), String(changed));
+  }
+
   // 真实的键盘：Esc 关闭选区界面
   if (os !== "linux") {
     await act("region");
@@ -260,7 +309,7 @@ try {
   await shot("overlay", "save-failed");
   renameSync(saved + "-没了", saved);
   await press("overlay", "save");
-  await until("保存完成", async () => (await recent()).length === 3);
+  await until("保存完成", async () => (await recent()).length === (os === "linux" ? 3 : 6));
 
   // 没有权限时只说明，不进入选区（只有 Linux 的假系统能收回权限）
   if (os === "linux") {
