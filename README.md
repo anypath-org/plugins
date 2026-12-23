@@ -50,6 +50,17 @@
 
 改动依赖后运行 `node screenshot-service/licenses.mjs` 更新许可清单，它会拒绝 GPL/LGPL 依赖；`screenshot licenses` 显示全文。构建步骤与「文件」相同，命令换成 `../plugins/screenshot/build.mjs`：Linux 上得到 Windows 程序，macOS 的两个从 Screenshot 工作流的工件 `macos-programs` 取；只发部分平台时设 `TARGETS=windows-x64`。
 
+## 邮箱（AnyPath 1.0.11 起）
+
+官方原生插件「邮箱」（`org.anypath.business.mail`），需求与取舍见主仓库 `openspec/changes/mail-plugin`。在电脑上用 IMAP 和 SMTP 收发多个邮箱，新邮件时显示系统通知。邮件留在邮箱服务器，程序只保存账号，密码加密，密钥在 Windows、macOS 的系统凭据库，Linux 为数据目录中的 `key` 文件。只申请 `notifications` 权限，需要 1.0.11-beta.6 及以上的客户端。
+
+- [mail](mail/)：界面。`main.js` 是文件夹、列表、看信、账号和设置，`compose.js` 是写信和草稿。邮件的 HTML 先由程序按白名单清理，再放进影子树显示。
+- [mail-service](mail-service/)：程序，Go。`box.go` 是界面操作用的连接，`watch.go` 是每个收件箱等新邮件的连接，`html.go` 清理 HTML，`compose.go` 写信和发送，`oauth.go` 是 Outlook 登录。`microsoft.txt` 填微软应用的编号（公共客户端，不是秘密）；为空时界面说明 Outlook 暂不可用。
+
+测试：`cd mail-service && go test ./...`，另用 `GOOS=windows go vet ./...`、`GOOS=darwin go vet ./...` 检查两个平台的代码；在主仓库根目录运行 `node ../plugins/mail/local.test.mjs`（以 `-tags fake` 构建程序，邮箱和微软登录是本机的模拟服务 `fakemail`，网址写进文件而不打开）。各家邮箱的差异、系统通知和钥匙串只能用真实账号在真机上验证。
+
+改动依赖后运行 `node mail-service/licenses.mjs` 更新许可清单，它会拒绝 GPL/LGPL 依赖。构建步骤与「文件」相同，命令换成 `../plugins/mail/build.mjs`。
+
 ## 番茄钟（AnyPath 1.0.11 起）
 
 官方网页插件「番茄钟」（`org.anypath.business.pomodoro`），需求与取舍见主仓库 `openspec/changes/pomodoro-plugin`。专注与休息交替计时（默认 25/5/15 分钟、每 4 个专注一次长休，可设自动开始），账号内所有设备共用一个计时，按服务器时间各自显示。权限为 `sync`、`background`、`notifications`、`hotkeys`；电脑上的后台实例处理全局快捷键（「开始/暂停」`Ctrl+Alt+P`、「跳过」`Ctrl+Alt+O`，macOS 为 ⌃⌥P、⌃⌥O）并在本机是最后操作的设备时预约到点提醒。手机和浏览器能查看和操作，不提醒。

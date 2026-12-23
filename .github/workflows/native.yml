@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["files-service/**", "drives-service/**", ".github/workflows/native.yml"]
+    paths: ["files-service/**", "drives-service/**", "mail-service/**", ".github/workflows/native.yml"]
 
 permissions:
   contents: read
@@ -31,3 +31,6 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         working-directory: drives-service
         run: go test -count=1 ./...
+      - name: mail-service
+        working-directory: mail-service
+        run: go vet ./... && go test -count=1 ./...

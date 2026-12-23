@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>邮箱</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <p id="unsupported" class="notice" hidden></p>
+    <div id="app" data-screen="list" hidden>
+      <nav id="side" aria-label="文件夹">
+        <button type="button" id="write" class="btn primary">写信</button>
+        <div id="tree"></div>
+        <button type="button" id="settings-open" class="btn quiet">账号与设置</button>
+      </nav>
+      <section id="list" aria-label="邮件列表">
+        <header class="bar" id="list-bar">
+          <button type="button" id="to-side" class="btn quiet back" aria-label="文件夹">‹</button>
+          <h2 id="folder-name"></h2>
+          <input id="search" type="search" aria-label="搜索此文件夹" placeholder="搜索" autocomplete="off" spellcheck="false" />
+          <button type="button" id="refresh" class="btn quiet">刷新</button>
+        </header>
+        <header class="bar" id="pick-bar" hidden>
+          <span id="pick-count"></span>
+          <button type="button" id="pick-seen" class="btn quiet">标为已读</button>
+          <button type="button" id="pick-unseen" class="btn quiet">标为未读</button>
+          <select id="pick-move" aria-label="把所选邮件移到"></select>
+          <button type="button" id="pick-delete" class="btn quiet">删除</button>
+          <button type="button" id="pick-none" class="btn quiet">取消选择</button>
+        </header>
+        <p id="list-error" class="error pad" role="alert" hidden></p>
+        <ul id="rows"></ul>
+        <p id="list-hint" class="hint pad" hidden></p>
+        <button type="button" id="more" class="btn" hidden>加载更多</button>
+      </section>
+      <section id="read" aria-label="邮件">
+        <p id="read-empty" class="hint">选择一封邮件查看</p>
+        <p id="read-error" class="error pad" role="alert" hidden></p>
+        <article id="mail" hidden>
+          <header class="bar">
+            <button type="button" id="to-list" class="btn quiet back" aria-label="返回列表">‹</button>
+            <button type="button" id="edit-draft" class="btn primary" hidden>继续编辑</button>
+            <button type="button" id="reply" class="btn">回复</button>
+            <button type="button" id="reply-all" class="btn">全部回复</button>
+            <button type="button" id="forward" class="btn">转发</button>
+            <button type="button" id="star" class="btn quiet"></button>
+            <button type="button" id="unseen" class="btn quiet">标为未读</button>
+            <select id="move" aria-label="移到文件夹"></select>
+            <button type="button" id="delete" class="btn quiet">删除</button>
+          </header>
+          <div class="head">
+            <h2 id="subject"></h2>
+            <dl id="people"></dl>
+          </div>
+          <ul id="files" aria-label="附件"></ul>
+          <p id="remote" class="strip" hidden>
+            <span>为保护隐私，没有加载邮件里的网络图片。</span>
+            <button type="button" id="images" class="btn link">显示图片</button>
+          </p>
+          <p id="cut" class="strip" hidden>邮件太长，只显示了一部分。</p>
+          <div id="body"></div>
+        </article>
+      </section>
+    </div>
+
+    <section id="settings" class="sheet" hidden>
+      <div class="page">
+        <header class="bar">
+          <button type="button" id="settings-close" class="btn quiet" aria-label="返回">‹ 返回</button>
+          <h2>账号与设置</h2>
+        </header>
+        <p id="broken" class="error" role="alert" hidden></p>
+        <ul id="accounts" class="cards"></ul>
+        <p id="no-accounts" class="hint" hidden>还没有邮箱账号。密码加密保存在这台电脑上，邮件不经过 AnyPath 服务器。</p>
+        <div><button type="button" id="account-add" class="btn primary">添加邮箱</button></div>
+        <h3>附件保存位置</h3>
+        <div class="row">
+          <code id="dir"></code>
+          <button type="button" id="dir-pick" class="btn">更改</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="form" class="sheet" hidden>
+      <div class="page">
+        <header class="bar">
+          <button type="button" id="form-close" class="btn quiet" aria-label="返回">‹ 返回</button>
+          <h2 id="form-title"></h2>
+        </header>
+        <div id="kinds" role="radiogroup" aria-label="邮箱类型"></div>
+        <p id="form-help" class="hint"></p>
+        <div class="fields">
+          <label id="l-email"><span>邮箱地址</span><input id="f-email" type="email" autocomplete="off" spellcheck="false" /></label>
+          <label id="l-password"><span id="f-secret"></span><input id="f-password" type="password" autocomplete="new-password" /></label>
+          <label><span>显示名称（收件人看到的名字，可不填）</span><input id="f-name" type="text" autocomplete="off" /></label>
+          <div id="servers" class="fields">
+            <label><span>用户名（默认是邮箱地址）</span><input id="f-user" type="text" autocomplete="off" spellcheck="false" /></label>
+            <div class="server">
+              <label
+                ><span>收信服务器（IMAP）</span><input id="f-imap" type="text" autocomplete="off" spellcheck="false" placeholder="imap.example.com"
+              /></label>
+              <label><span>收信端口</span><input id="f-imap-port" type="number" min="1" max="65535" /></label>
+              <label
+                ><span>收信加密</span
+                ><select id="f-imap-tls">
+                  <option value="">SSL/TLS</option>
+                  <option value="1">STARTTLS</option>
+                </select></label
+              >
+            </div>
+            <div class="server">
+              <label
+                ><span>发信服务器（SMTP）</span><input id="f-smtp" type="text" autocomplete="off" spellcheck="false" placeholder="smtp.example.com"
+              /></label>
+              <label><span>发信端口</span><input id="f-smtp-port" type="number" min="1" max="65535" /></label>
+              <label
+                ><span>发信加密</span
+                ><select id="f-smtp-tls">
+                  <option value="">SSL/TLS</option>
+                  <option value="1">STARTTLS</option>
+                </select></label
+              >
+            </div>
+          </div>
+          <label class="check"><input id="f-notify" type="checkbox" /><span>收到新邮件时提醒</span></label>
+          <label class="check" id="l-direct"><input id="f-direct" type="checkbox" /><span>不走代理</span></label>
+        </div>
+        <p id="form-error" class="error" role="alert" hidden></p>
+        <p id="form-wait" class="hint" role="status" hidden></p>
+        <div class="row">
+          <button type="button" id="form-save" class="btn primary"></button>
+          <button type="button" id="form-cancel" class="btn" hidden>取消登录</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="compose" class="sheet" aria-label="写信" hidden>
+      <div class="page">
+        <header class="bar">
+          <button type="button" id="c-close" class="btn quiet" aria-label="关闭">✕</button>
+          <h2 id="c-title">写信</h2>
+          <button type="button" id="c-draft" class="btn">存草稿</button>
+          <button type="button" id="c-send" class="btn primary">发送</button>
+        </header>
+        <div class="fields lines">
+          <label id="c-from-line"
+            ><span>发件人</span
+            ><select id="c-from"></select
+          ></label>
+          <label><span>收件人</span><input id="c-to" type="text" autocomplete="off" spellcheck="false" placeholder="多个地址用逗号分开" /></label>
+          <label class="more-to"><span>抄送</span><input id="c-cc" type="text" autocomplete="off" spellcheck="false" /></label>
+          <label class="more-to"><span>密送</span><input id="c-bcc" type="text" autocomplete="off" spellcheck="false" /></label>
+          <button type="button" id="c-more" class="btn link">抄送和密送</button>
+          <label><span>主题</span><input id="c-subject" type="text" maxlength="500" autocomplete="off" /></label>
+        </div>
+        <textarea id="c-text" aria-label="正文"></textarea>
+        <ul id="c-files" aria-label="要发送的附件"></ul>
+        <div class="row">
+          <button type="button" id="c-attach" class="btn">添加附件</button>
+          <span class="hint">合计不超过 25 MB</span>
+          <input id="c-input" type="file" multiple hidden />
+        </div>
+        <p id="c-error" class="error" role="alert" hidden></p>
+      </div>
+    </section>
+
+    <dialog id="ask" aria-labelledby="ask-title">
+      <h3 id="ask-title"></h3>
+      <p id="ask-text"></p>
+      <div class="row end" id="ask-buttons"></div>
+    </dialog>
+    <div id="toasts" class="toasts"></div>
+    <script src="main.js"></script>
+    <script src="compose.js"></script>
+  </body>
+</html>
