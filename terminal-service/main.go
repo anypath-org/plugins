@@ -14,8 +14,10 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -57,5 +59,13 @@ func main() {
 		os.Exit(1)
 	}
 	fmt.Println(ln.Addr().String())
+	// The device program interrupts plugins it stops; shells are told, too.
+	go func() {
+		c := make(chan os.Signal, 1)
+		signal.Notify(c, os.Interrupt, syscall.SIGTERM)
+		<-c
+		s.Stop()
+		os.Exit(0)
+	}()
 	(&http.Server{Handler: s, ReadHeaderTimeout: 30 * time.Second}).Serve(ln)
 }

@@ -86,6 +86,7 @@ type screen struct {
 	text string
 	over bool
 	code int
+	asks bool // answers where the cursor is, for shells that wait for it
 }
 
 func (r *rig) open(in obj) *screen {
@@ -107,6 +108,9 @@ func (s *screen) read() {
 		s.text = ""
 	}
 	s.text += x.Text
+	if s.asks && strings.Contains(x.Text, "\x1b[6n") {
+		s.r.call("input", obj{"id": s.id, "data": "\x1b[1;1R"})
+	}
 	s.at, s.over, s.code = x.Next, x.Over, x.Code
 }
 
@@ -205,6 +209,7 @@ func TestShells(t *testing.T) {
 			continue
 		}
 		s := r.open(obj{"shell": sh.ID, "dir": r.data, "command": "echo ready-from-shell"})
+		s.asks = true
 		s.until("ready-from-shell\r\n")
 		s.say("exit\r")
 		s.end()
@@ -263,7 +268,7 @@ func TestOutput(t *testing.T) {
 	if len(back.text) > keepLimit+keepSlack+1<<10 {
 		t.Fatal(len(back.text))
 	}
-	if !onWindows && !strings.HasPrefix(back.text, "line ") {
+	if !onWindows && !strings.HasPrefix(strings.TrimPrefix(back.text, "\x1b[?1034h"), "line ") {
 		t.Fatalf("starts in the middle: %q", back.text[:40])
 	}
 }
@@ -327,7 +332,7 @@ func TestEnvironment(t *testing.T) {
 		}
 		s := r.open(in)
 		s.say(show)
-		s.until("done\r\n")
+		s.until("\ndone\r") // cmd sets a title before the line feed
 		return strings.ToUpper(s.text)
 	}
 	plain := env(obj{})
