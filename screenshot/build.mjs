@@ -11,17 +11,20 @@ const here = dirname(fileURLToPath(import.meta.url));
 const read = (name) => readFileSync(join(here, name), "utf8");
 export const names = ["index.html", "main.js", "style.css"];
 const program = join(here, "../screenshot-service");
+// 只发部分平台时用 TARGETS 列出，例如 TARGETS=windows-x64。
 const triples = {
   "windows-x64": "x86_64-pc-windows-gnu",
   "macos-arm64": "aarch64-apple-darwin",
   "macos-x64": "x86_64-apple-darwin",
 };
+const chosen = process.env.TARGETS?.split(" ") ?? Object.keys(triples);
+for (const t of chosen) if (!triples[t]) throw Error("没有这个目标：" + t);
 if (process.argv[1] === fileURLToPath(import.meta.url))
   build({
     program,
     manifest: JSON.parse(read("manifest.json")),
     files: Object.fromEntries(names.map((name) => [name, read(name)])),
-    only: Object.keys(triples),
+    only: chosen,
     compile(target, file) {
       const mac = target.startsWith("macos");
       if (mac && process.platform !== "darwin") return false;

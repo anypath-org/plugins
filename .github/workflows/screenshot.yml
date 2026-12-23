@@ -13,7 +13,57 @@ permissions:
   contents: read
 
 jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, target: x86_64-pc-windows-gnu }
+          - { os: macos-latest, target: aarch64-apple-darwin }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: screenshot-service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: rustup toolchain install stable --profile minimal --component clippy --target ${{ matrix.target }} && rustup default stable
+      # Line ends differ on Windows.
+      - if: runner.os == 'macOS'
+        run: node licenses.mjs --check
+      - run: cargo clippy --locked --target ${{ matrix.target }} --features drive -- -D warnings
+      - run: cargo test --locked --target ${{ matrix.target }}
+
+  # The Windows program is cross-compiled, as for a release.
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, target: x86_64-pc-windows-gnu, ext: .exe }
+          - { os: macos-latest, target: aarch64-apple-darwin, ext: "" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -yq gcc-mingw-w64-x86-64
+      - run: rustup toolchain install stable --profile minimal --target ${{ matrix.target }} && rustup default stable
+      - name: Build with the test interface
+        working-directory: screenshot-service
+        run: cargo build --release --locked --target ${{ matrix.target }} --features drive
+      - uses: actions/upload-artifact@v4
+        with:
+          name: drive-${{ matrix.target }}
+          path: screenshot-service/target/${{ matrix.target }}/release/screenshot-service${{ matrix.ext }}
+
   desktop:
+    needs: build
+    if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
       matrix:
@@ -21,7 +71,7 @@ jobs:
           - { os: windows-latest, target: x86_64-pc-windows-gnu, ext: .exe }
           - { os: macos-latest, target: aarch64-apple-darwin, ext: "" }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 15
     defaults:
       run:
         shell: bash
@@ -30,16 +80,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: rustup toolchain install stable --profile minimal --component clippy --target ${{ matrix.target }} && rustup default stable
-      - name: Check
-        working-directory: screenshot-service
-        run: |
-          if [ "$RUNNER_OS" = macOS ]; then node licenses.mjs --check; fi
-          cargo clippy --release --locked --target ${{ matrix.target }} --features drive -- -D warnings
-          cargo test --release --locked --target ${{ matrix.target }}
-      - name: Build with the test interface
-        working-directory: screenshot-service
-        run: cargo build --release --locked --target ${{ matrix.target }} --target-dir target/drive --features drive
+      - uses: actions/download-artifact@v4
+        with:
+          name: drive-${{ matrix.target }}
+          path: program
       - name: Playwright
         run: |
           mkdir -p host/web shots
@@ -51,7 +95,9 @@ jobs:
           ANYPATH: host
           CHANNEL: chrome
           SHOTS: shots
-        run: node screenshot/system.test.mjs screenshot-service/target/drive/${{ matrix.target }}/release/screenshot-service${{ matrix.ext }}
+        run: |
+          chmod +x program/*
+          node screenshot/system.test.mjs program/screenshot-service${{ matrix.ext }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
