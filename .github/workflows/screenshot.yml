@@ -1,0 +1,76 @@
+name: Screenshot
+
+# The screenshot program on real desktops: takes pictures of a real browser
+# and reads them back. Its macOS programs can only be built on macOS; run
+# this by hand to get them (unsigned, without the test interface).
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["screenshot-service/**", "screenshot/system.test.mjs", "native.mjs", "screenshot/build.mjs", ".github/workflows/screenshot.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, target: x86_64-pc-windows-gnu, ext: .exe }
+          - { os: macos-latest, target: aarch64-apple-darwin, ext: "" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: rustup toolchain install stable --profile minimal --component clippy --target ${{ matrix.target }} && rustup default stable
+      - name: Check
+        working-directory: screenshot-service
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then node licenses.mjs --check; fi
+          cargo clippy --release --locked --target ${{ matrix.target }} --features drive -- -D warnings
+          cargo test --release --locked --target ${{ matrix.target }}
+      - name: Build with the test interface
+        working-directory: screenshot-service
+        run: cargo build --release --locked --target ${{ matrix.target }} --target-dir target/drive --features drive
+      - name: Playwright
+        run: |
+          mkdir -p host/web shots
+          cd host/web
+          echo '{"private":true}' > package.json
+          npm install --no-audit --no-fund playwright@1.66
+      - name: Take pictures
+        env:
+          ANYPATH: host
+          CHANNEL: chrome
+          SHOTS: shots
+        run: node screenshot/system.test.mjs screenshot-service/target/drive/${{ matrix.target }}/release/screenshot-service${{ matrix.ext }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots-${{ matrix.os }}
+          path: shots
+          if-no-files-found: ignore
+
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: rustup toolchain install stable --profile minimal --target aarch64-apple-darwin,x86_64-apple-darwin && rustup default stable
+      - run: node screenshot/build.mjs programs programs
+      - run: file programs/* && programs/macos-arm64 licenses | head -3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-programs
+          path: programs

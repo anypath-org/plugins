@@ -1,6 +1,6 @@
 // Builds an official native plugin: cross-compiles its Go program and packs
 // the view with the program list. Used by the build.mjs of files,
-// drives and launcher; run those from the AnyPath main repository:
+// drives, launcher and screenshot; run those from the AnyPath main repository:
 //
 //   node ../plugins/<插件>/build.mjs programs <输出目录>
 //     Cross-compiles the programs (CGO_ENABLED=0) into <输出目录>.
@@ -41,7 +41,9 @@ export function view(manifest, files, output) {
 
 // only limits the targets (default: all five). gui builds the Windows
 // program without a console window, for programs users start themselves.
-export function build({ program, manifest, files, only = Object.keys(targets), gui = false }) {
+// compile(target, file) builds a program that is not written in Go, or
+// returns false when this machine cannot.
+export function build({ program, manifest, files, only = Object.keys(targets), gui = false, compile }) {
   const chosen = Object.entries(targets).filter(([target]) => only.includes(target));
   const [command, out] = process.argv.slice(2);
   if (!out || !["programs", "manifest"].includes(command)) throw Error("用法 build.mjs programs|manifest <输出目录>");
@@ -49,6 +51,11 @@ export function build({ program, manifest, files, only = Object.keys(targets), g
   if (command === "programs") {
     mkdirSync(dir, { recursive: true });
     for (const [target, [goos, goarch, ext]] of chosen) {
+      if (compile) {
+        const done = compile(target, join(dir, target + ext)) !== false;
+        console.log(target, done ? statSync(join(dir, target + ext)).size : "不能在本机构建，跳过");
+        continue;
+      }
       const flags = gui && goos === "windows" ? "-s -w -H=windowsgui" : "-s -w";
       execFileSync("go", ["build", "-trimpath", "-ldflags", flags, "-o", join(dir, target + ext), "."], {
         cwd: program,

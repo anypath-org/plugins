@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>截图</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <p id="unsupported" class="hint" hidden>「截图」只能在 Windows 或 macOS 电脑上使用。</p>
+      <p id="failed" class="error" role="alert" hidden></p>
+      <div id="home" hidden>
+        <section id="permission" class="notice" hidden>
+          <h3>需要录屏权限</h3>
+          <p>
+            macOS 要求先允许录制屏幕才能截图。在「系统设置 → 隐私与安全性 → 录屏与系统录音」里允许 AnyPath 或 screenshot，然后重新打开 AnyPath。
+          </p>
+          <p class="hint">macOS 会定期再次询问是否继续允许，这是系统的规定。</p>
+          <div class="row"><button type="button" id="allow" class="btn primary">打开系统设置</button></div>
+        </section>
+        <section>
+          <h3>截图</h3>
+          <div class="row">
+            <button type="button" id="region" class="btn primary">区域截图</button>
+            <button type="button" id="long" class="btn">长截图</button>
+            <button type="button" id="full" class="btn">全屏截图</button>
+            <label class="check"><input id="delay" type="checkbox" checked /><span>3 秒后开始</span></label>
+          </div>
+          <p class="hint">
+            平时用快捷键更方便：<span id="keys"></span>。可以在插件中心的「截图」详情里修改。
+          </p>
+          <p class="hint">
+            长截图：选好区域后慢慢向下滚动，再按一次快捷键或点「完成」。视频、动画多的页面可能接不上。
+          </p>
+        </section>
+        <section>
+          <h3>保存</h3>
+          <div class="setting">
+            <div>
+              <span>保存到</span>
+              <small id="dir"></small>
+            </div>
+            <div class="row">
+              <button type="button" id="pick" class="btn">更改</button>
+              <button type="button" id="standard" class="btn">恢复默认</button>
+            </div>
+          </div>
+          <div class="setting">
+            <div>
+              <label for="format">图片格式</label>
+              <small>PNG 清晰无损；JPEG 文件更小。</small>
+            </div>
+            <select id="format">
+              <option value="png">PNG</option>
+              <option value="jpg">JPEG</option>
+            </select>
+          </div>
+        </section>
+        <section>
+          <h3>最近保存</h3>
+          <ul id="recent" class="grid"></ul>
+          <p id="empty" class="hint" hidden>还没有保存过截图。</p>
+        </section>
+      </div>
+    </div>
+    <div id="toasts" class="toasts"></div>
+    <script src="main.js"></script>
+  </body>
+</html>
