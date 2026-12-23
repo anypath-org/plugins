@@ -118,7 +118,8 @@ const decode = (page, file) =>
         found.push({ n, y });
       }
       inside = mark;
-      const edge = at(Math.round(300 * k), y);
+      // 条码和文字之间的空白，避开文字的彩边。
+      const edge = at(Math.round(222 * k), y);
       if (blue(edge)) bars.top++;
       if (red(edge)) bars.foot++;
     }
