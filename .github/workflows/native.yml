@@ -7,13 +7,14 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["files-service/**", "drives-service/**", "mail-service/**", ".github/workflows/native.yml"]
+    paths: ["files-service/**", "drives-service/**", "mail-service/**", "terminal-service/**", ".github/workflows/native.yml"]
 
 permissions:
   contents: read
 
 jobs:
   test:
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -34,3 +35,6 @@ jobs:
       - name: mail-service
         working-directory: mail-service
         run: go vet ./... && go test -count=1 ./...
+      - name: terminal-service
+        working-directory: terminal-service
+        run: go vet ./... && go test -count=1 -v ./...

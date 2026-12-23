@@ -26,3 +26,4 @@ rclone.conf
 
 target/
 mail-service/mail-service
+terminal-service/terminal-service
