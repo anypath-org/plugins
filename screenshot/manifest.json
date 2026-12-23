@@ -5,7 +5,7 @@
   "name": "截图",
   "version": "1.0.0",
   "engines": { "anypath": ">=1.0.11" },
-  "description": "用快捷键截取区域、窗口、全屏和长页面，截完直接标注、复制或保存，图片只留在本机。支持 Windows 和 macOS。",
+  "description": "用快捷键截取区域、窗口、全屏和长页面，截完直接标注、复制或保存，图片只留在本机。目前支持 Windows，macOS 随后加入。",
   "icon": "camera",
   "permissions": ["hotkeys"],
   "hotkeys": [
