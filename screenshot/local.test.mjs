@@ -53,6 +53,20 @@ const page = (ready) => {
     addEventListener("message", (e) => { waiting.get(e.data.n)?.(e.data.r); });
     window.anypath = {
       ready: Promise.resolve(${JSON.stringify(ready)}),
+      hotkeys: (() => {
+        const keys = [
+          { id: "region", title: "区域截图", key: "Ctrl+Alt+A", state: "ok" },
+          { id: "long", title: "长截图", key: "Ctrl+Alt+S", state: "busy" },
+        ];
+        return {
+          list: async () => keys,
+          edit: async (id) => {
+            if (id === "region") Object.assign(keys[0], { key: null, state: "off" });
+            else Object.assign(keys[1], { key: "Ctrl+Alt+L", state: "ok" });
+            return keys;
+          },
+        };
+      })(),
       pickDirectory: () => Promise.resolve(${JSON.stringify(other)}),
       local: (path, init) => new Promise((done) => { waiting.set(++n, done); parent.postMessage({ n, path, init }, "*"); }),
     };`;
@@ -90,10 +104,23 @@ try {
   await v.getByText("插件程序还没有就绪", { exact: false }).waitFor();
 
   await open({ platform: "macos", local: true });
-  await v.getByText("⌃⌥A 区域截图", { exact: false }).waitFor();
+  await v.getByText("还没有保存过截图。").waitFor();
   await open({ platform: "windows", local: true });
   await v.getByText("还没有保存过截图。").waitFor();
-  await v.getByText("Ctrl+Alt+A 区域截图", { exact: false }).waitFor();
+
+  // 快捷键：显示当前按键，经 AnyPath 的窗口修改
+  const keys = v.locator("#keys");
+  await keys.getByText("Ctrl+Alt+A").waitFor();
+  await keys.getByText("已被占用", { exact: false }).waitFor();
+  await shot(tab, "screenshot-keys");
+  await button("修改快捷键 · 长截图").click();
+  await keys.getByText("Ctrl+Alt+L").waitFor();
+  assert.equal(await keys.getByText("已被占用", { exact: false }).count(), 0);
+  await button("修改快捷键 · 区域截图").click();
+  await keys.getByText("已停用").waitFor();
+  await v.locator("html").dispatchEvent("pointerenter");
+  await keys.getByText("已停用").waitFor();
+
   assert.equal(await v.locator("#permission").isVisible(), false);
   const standard = await v.locator("#dir").textContent();
   assert.match(standard, /AnyPath 截图$/);

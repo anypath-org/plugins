@@ -44,7 +44,6 @@
       busy = false;
     }
   }
-  // 截图在别的窗口里完成，回到这里时更新。
   const refresh = () =>
     call("state")
       .then(draw)
@@ -70,6 +69,34 @@
     );
   }
 
+  // 按键由 AnyPath 保管：这里只显示，修改时打开 AnyPath 的窗口。
+  const notes = { busy: "已被占用，请换一个", invalid: "按键无效，请换一个", unsupported: "当前系统不支持", off: "已停用" };
+  let drawn = "";
+  function drawKeys(list) {
+    // 没有变化就不重画，免得换掉正要点的按钮。
+    const text = JSON.stringify(list);
+    if (text === drawn) return;
+    drawn = text;
+    $("hotkeys").hidden = false;
+    $("keys").replaceChildren(
+      ...list.map((h) => {
+        const change = el("button", { type: "button", className: "btn", textContent: "修改", onclick: () => editKey(h.id) });
+        change.setAttribute("aria-label", "修改快捷键 · " + h.title);
+        const about = el("div", {}, el("span", { textContent: h.title }));
+        if (notes[h.state]) about.append(el("small", { className: h.state === "off" ? "" : "error", textContent: notes[h.state] }));
+        return el("div", { className: "setting" }, about, el("div", { className: "row" }, el("span", { className: "key", textContent: h.key ?? "" }), change));
+      }),
+    );
+  }
+  const readKeys = () => anypath.hotkeys?.list().then(drawKeys, () => {});
+  async function editKey(id) {
+    try {
+      drawKeys(await anypath.hotkeys.edit(id));
+    } catch (e) {
+      toast(e.message || "无法修改快捷键", "error");
+    }
+  }
+
   for (const action of ["region", "long", "full"])
     $(action).onclick = () => run(() => call("hotkey", "POST", { action }));
   $("allow").onclick = () => run(() => call("permission", "POST", {}));
@@ -89,7 +116,6 @@
       if (info.platform === "windows" || info.platform === "macos") $("unsupported").textContent = "插件程序还没有就绪，请稍后重新打开。";
       return ($("unsupported").hidden = false);
     }
-    $("keys").textContent = info.platform === "macos" ? "⌃⌥A 区域截图，⌃⌥S 长截图" : "Ctrl+Alt+A 区域截图，Ctrl+Alt+S 长截图";
     try {
       draw(await call("state"));
     } catch (e) {
@@ -97,7 +123,13 @@
       return ($("failed").hidden = false);
     }
     $("home").hidden = false;
-    addEventListener("focus", refresh);
-    document.documentElement.addEventListener("pointerenter", refresh);
+    readKeys();
+    // 截图在别的窗口里完成，按键也可能在插件中心改过。
+    const back = () => {
+      refresh();
+      readKeys();
+    };
+    addEventListener("focus", back);
+    document.documentElement.addEventListener("pointerenter", back);
   })();
 })();

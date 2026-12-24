@@ -43,7 +43,7 @@
 
 官方原生插件「截图」（`org.anypath.business.screenshot`），需求与取舍见主仓库 `openspec/changes/screenshot-plugin`。在 Windows x64 和 macOS 上用快捷键截取区域、窗口、全屏和长页面，直接标注后复制或保存。只申请 `hotkeys` 权限，需要 1.0.11-beta.5 及以上的客户端。macOS arm64 从 1.0.1 起以临时签名试用，更新后可能要重新允许录屏；Developer ID 证书下来后换正式签名。
 
-- [screenshot](screenshot/)：界面。截图按钮、保存目录和格式、最近保存的截图、录屏权限说明，全部经本机通道 `anypath.local`。
+- [screenshot](screenshot/)：界面。截图按钮、快捷键（显示当前按键，经宿主窗口修改）、保存目录和格式、最近保存的截图、录屏权限说明，全部经本机通道 `anypath.local`。
 - [screenshot-service](screenshot-service/)：程序，用 Rust 写。选区、标注和长截图都在它自己的窗口里。`stitch.rs`（长截图拼接）、`annotate.rs`（标注）、`editor.rs`（选区与编辑的状态）不依赖系统，系统调用在 `sys/`。Linux 部分只供自测，不发行。长截图由用户自己滚动，对不上时提示往回滚，不猜。
 
 测试：`cd screenshot-service && cargo test`，另用 `cargo clippy --target x86_64-pc-windows-gnu` 检查 Windows 代码；在主仓库根目录运行 `xvfb-run -a node ../plugins/screenshot/local.test.mjs`（界面和真实的程序）。`screenshot/system.test.mjs` 在真实桌面上截取浏览器里的条码页面并逐行核对，由 [Screenshot 工作流](.github/workflows/screenshot.yml)在 Windows 和 macOS 虚拟机上运行；要用 `drive` 功能构建程序，发行的程序不带它。多显示器、缩放比例、中文输入法和 macOS 首次授权只能在真机上验证。

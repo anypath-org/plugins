@@ -3,10 +3,10 @@
   "view": "native",
   "id": "org.anypath.business.screenshot",
   "name": "截图",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "engines": { "anypath": ">=1.0.11" },
   "description": "用快捷键截取区域、窗口、全屏和长页面，截完直接标注、复制或保存，图片只留在本机。Mac 版为试用：首次使用要允许录屏，插件更新后可能需要重新允许。",
-  "changelog": "去掉「3 秒后开始」，点按钮立即截图。",
+  "changelog": "可以直接在插件页查看和修改快捷键（需要 AnyPath 1.0.11-beta.10 或更新版本）。",
   "icon": "camera",
   "permissions": ["hotkeys"],
   "hotkeys": [
