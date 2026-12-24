@@ -3,9 +3,10 @@
   "view": "native",
   "id": "org.anypath.business.screenshot",
   "name": "截图",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "engines": { "anypath": ">=1.0.11" },
-  "description": "用快捷键截取区域、窗口、全屏和长页面，截完直接标注、复制或保存，图片只留在本机。目前支持 Windows，macOS 随后加入。",
+  "description": "用快捷键截取区域、窗口、全屏和长页面，截完直接标注、复制或保存，图片只留在本机。Mac 版为试用：首次使用要允许录屏，插件更新后可能需要重新允许。",
+  "changelog": "加入 M 系列芯片的 Mac（试用）；Windows 程序不变。",
   "icon": "camera",
   "permissions": ["hotkeys"],
   "hotkeys": [
