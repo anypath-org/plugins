@@ -105,13 +105,10 @@ try {
   await v.getByLabel("图片格式").selectOption("jpg");
   await toast("已保存");
 
-  // 延时后才出现选区界面；保存后回到这里就能看到
-  const began = Date.now();
+  // 点按钮立即出现选区界面；保存后回到这里就能看到
+  assert.equal(await v.getByRole("checkbox").count(), 0);
   await button("全屏截图").click();
-  await toast("3 秒后开始");
-  assert.equal(await overlay(), undefined);
-  await until("选区界面", overlay);
-  assert.ok(Date.now() - began > 2500);
+  await until("选区界面", overlay, 2000);
   await press("save");
   await until("保存", async () => readdirSync(other).length === 1);
   assert.match(readdirSync(other)[0], /\.jpg$/);
@@ -119,8 +116,6 @@ try {
   await v.locator("#recent li img").waitFor();
   assert.ok(await v.locator("#recent li img").evaluate(async (n) => (await n.decode(), n.naturalWidth > 0)));
 
-  // 不延时
-  await v.getByLabel("3 秒后开始").uncheck();
   await button("区域截图").click();
   await until("选区界面", overlay);
   await drive({ window: "overlay", input: [["escape"]] });

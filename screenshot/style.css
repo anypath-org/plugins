@@ -119,12 +119,6 @@ select {
   background: none;
   text-decoration: underline;
 }
-.check {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-left: 4px;
-}
 .notice {
   background: var(--wash);
   border-radius: 10px;

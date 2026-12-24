@@ -71,10 +71,7 @@
   }
 
   for (const action of ["region", "long", "full"])
-    $(action).onclick = () => {
-      const delay = $("delay").checked ? 3 : 0;
-      run(() => call("hotkey", "POST", { action, delay }), delay ? "3 秒后开始，请切换到要截取的窗口" : "");
-    };
+    $(action).onclick = () => run(() => call("hotkey", "POST", { action }));
   $("allow").onclick = () => run(() => call("permission", "POST", {}));
   $("pick").onclick = () =>
     run(async () => {
