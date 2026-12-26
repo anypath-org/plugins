@@ -166,6 +166,7 @@ class Term {
     this.at = 0;
     this.pending = "";
     this.sending = false;
+    this.used = back;
     this.replay = back; // 重放期间，终端对旧输出里查询的回答不能送给程序
     this.x = new Xterm.Terminal({
       allowProposedApi: true, // 宽度表和搜索标记需要
@@ -269,6 +270,7 @@ class Term {
   // 本机请求是并行的，先后不保证：每次只发一个，其间的按键合并到下一个。
   async type(data) {
     if (this.over || this.gone) return;
+    this.used = true;
     this.pending += data;
     if (this.sending) return;
     this.sending = true;
@@ -289,8 +291,9 @@ class Term {
   end(code) {
     this.over = true;
     this.x.options.cursorBlink = false;
-    if (code === 0) return removePane(this.info.id);
     const cut = this.info.remote && code === 255; // ssh 自己出错
+    // 服务器上的退出代码是最后一条命令的，Ubuntu 默认还总是 1：用过就算正常退出。
+    if (code === 0 || (this.info.remote && !cut && this.used)) return removePane(this.info.id);
     const again = button(cut ? "重新连接" : "重新打开", () => reopen(this));
     this.ended.replaceChildren(
       el("span", { textContent: cut ? "没有连上，或连接已断开" : `已退出，代码 ${code}` }),

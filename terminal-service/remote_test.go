@@ -79,7 +79,7 @@ func TestRefused(t *testing.T) {
 	s := r.open(obj{"shell": id})
 	s.asks = true
 	s.end()
-	if s.code != disconnected || !strings.Contains(s.text, "127.0.0.1") {
+	if s.code != disconnected || !strings.Contains(s.text, "refused") {
 		t.Fatal(s.code, s.text)
 	}
 	if n := r.told(); n != "关着的|连接已断开" {
@@ -223,7 +223,7 @@ func TestServer(t *testing.T) {
 	n := r.open(obj{"again": s.id, "shell": "ssh:box"})
 	n.say("exit\r")
 	n.end()
-	if n.code != 0 {
+	if n.code == disconnected { // Ubuntu's .bash_logout makes it 1
 		t.Fatal(n.code, n.text)
 	}
 	// Closed by the user: nothing to tell.

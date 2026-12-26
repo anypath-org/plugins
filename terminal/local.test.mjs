@@ -31,8 +31,9 @@ writeFileSync(
 echo "$@" >> '${work}/ssh'
 [ -e '${work}/down' ] && { echo 'ssh: connect to host: Connection refused'; exit 255; }
 PS1='remote$ ' bash --norc --noprofile
+code=$?
 [ -e '${work}/cut' ] && exit 255
-exit 0
+exit $code
 `,
   { mode: 0o755 },
 );
@@ -370,6 +371,8 @@ try {
   assert.match(calls()[2], /-A -s main-2;/, "回到原来的会话");
   await type("echo back''again");
   await sees("backagain");
+  await type("exit 3");
+  await until("一格", async () => (await pane.count()) === 1);
   // 保持会话的不用问。
   await button("关闭 · 开发机").click();
   await until("一个标签", async () => (await tabsShown.count()) === 1);
