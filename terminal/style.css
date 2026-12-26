@@ -170,7 +170,8 @@ body {
   display: flex;
   align-items: center;
   gap: 2px;
-  padding: 7px 8px;
+  /* 标签栏在宿主的标题栏那一行时，让开窗口按钮并与它们对齐。 */
+  padding: max(7px, calc(var(--anypath-title-height, 0px) - 43px)) calc(8px + var(--anypath-title-right, 0px)) 7px calc(8px + var(--anypath-title-left, 0px));
   border-bottom: 1px solid var(--line);
 }
 #bar .btn {
@@ -249,8 +250,10 @@ body {
   padding: 7px 8px 7px 4px;
   color: var(--muted);
 }
+/* 总留一点空处，用来拖动窗口。 */
 .space {
-  flex: 1;
+  flex: 1 0 40px;
+  align-self: stretch;
 }
 #stage {
   position: relative;
@@ -646,6 +649,7 @@ svg.icon {
   z-index: 3;
   overflow-y: auto;
   background: var(--bg);
+  border-top: var(--anypath-title-height, 0px) solid var(--bg);
 }
 .page {
   max-width: 720px;
@@ -807,6 +811,12 @@ dialog::backdrop {
 }
 .toast.error {
   border-left: 4px solid #fbbf24;
+}
+/* 一行放不下窗口按钮和标签时，标签栏放到下一行。main.js 用同样的宽度。 */
+@media (max-width: 640px) {
+  #bar {
+    padding: calc(7px + var(--anypath-title-height, 0px)) 8px 7px;
+  }
 }
 @media (max-width: 560px) {
   .host .plan,

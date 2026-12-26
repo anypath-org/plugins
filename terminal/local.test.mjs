@@ -77,6 +77,7 @@ const page = (ready, theme) => {
     window.anypath = {
       ready: Promise.resolve(${JSON.stringify(ready)}),
       theme: ${JSON.stringify(theme ? "dark" : "light")}, onTheme: () => () => {},
+      titleBar: (left, right) => (parent.postMessage({ free: [left, right] }, "*"), Promise.resolve(null)),
       pickDirectory: () => Promise.resolve(${JSON.stringify(place)}),
       local: (path, init) => new Promise((done) => { waiting.set(++n, done); parent.postMessage({ n, path, init }, "*"); }),
     }; })()`;
@@ -105,6 +106,7 @@ try {
   await tab.setContent('<body style="margin:0"><iframe sandbox="allow-scripts" style="border:0;width:100vw;height:100vh"></iframe>');
   await tab.evaluate(() =>
     addEventListener("message", async (e) => {
+      if (e.data.free) return (window.free = e.data.free);
       const r = await window.toProgram(e.data.path, e.data.init);
       e.source?.postMessage({ n: e.data.n, r }, "*");
     }),
@@ -491,6 +493,45 @@ try {
   await sees("remote$ ");
   assert.match(await v.locator("#status").innerText(), /已打开\s+root@10\.0\.0\.1:2222\s+保持会话 · main/);
   await shot(tab, "session");
+  // 在宿主的标题栏那一行：让开窗口按钮，空着的一段交给宿主拖动窗口。
+  const root = v.locator("html");
+  const rect = (s) => v.locator(s).evaluate((e) => ((r) => ({ left: r.left, right: r.right, top: r.top, bottom: r.bottom }))(e.getBoundingClientRect()));
+  const inset = (h, l, r) => root.evaluate((e, x) => ["height", "left", "right"].forEach((k, i) => e.style.setProperty("--anypath-title-" + k, x[i] + "px")), [h, l, r]);
+  const free = async () => {
+    const s = await rect(".space");
+    await until("空处", () => tab.evaluate(([l, r]) => window.free?.[0] === Math.ceil(l) && window.free[1] === Math.floor(r), [s.left, s.right]));
+    return s;
+  };
+  await free();
+  await inset(56, 0, 138);
+  assert((await free()).right <= (await rect("#commands")).left);
+  assert.equal((await rect("#settings-open")).right, 1100 - 138 - 8);
+  const [bar, tool] = [await rect("#bar"), await rect("#new")];
+  assert.deepEqual([bar.top, bar.bottom, Math.round((tool.top + tool.bottom) / 2)], [0, 56, 31]);
+  await shot(tab, "title");
+  await tab.setViewportSize({ width: 641, height: 700 });
+  await inset(56, 60, 138);
+  const s = await free();
+  assert(s.right - s.left >= 40 && (await rect("#home-open")).left >= 60);
+  assert((await rect("#settings-open")).right <= 641 - 138);
+  assert((await rect("#tabs")).right - (await rect("#tabs")).left > 90);
+  // 再窄就放到窗口按钮下面一行。
+  await tab.setViewportSize({ width: 480, height: 700 });
+  await until("整行可拖", () => tab.evaluate(() => String(window.free) === "0,480"));
+  assert((await rect("#home-open")).top >= 56);
+  assert((await rect("#tabs")).right - (await rect("#tabs")).left > 150);
+  await shot(tab, "title-narrow");
+  await tab.setViewportSize({ width: 800, height: 700 });
+  await button("设置").click();
+  await until("设置里整行可拖", () => tab.evaluate(() => String(window.free) === "0,800"));
+  assert((await rect("#settings-save")).top >= 56);
+  await v.locator("#settings").evaluate((e) => (e.scrollTop = 400));
+  assert((await rect("#settings-save")).top >= 56);
+  await shot(tab, "title-settings");
+  await button("‹ 返回").click();
+  await tab.setViewportSize({ width: 1100, height: 700 });
+  await inset(0, 0, 0);
+  await free();
   // 已打开的点了只是过去；要再开一个在「更多」里。
   const connected = calls().length;
   await button("首页").click();

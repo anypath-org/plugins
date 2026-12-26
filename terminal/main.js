@@ -947,6 +947,19 @@ addEventListener("focus", () => {
   watching();
 });
 
+// 铺满到宿主的标题栏那一行，告诉它哪一段空着、可以拖动窗口。
+let told = "";
+function titleBar() {
+  if (!anypath.titleBar || $("app").hidden) return;
+  const r = $("settings").hidden && innerWidth > 640 ? document.querySelector(".space").getBoundingClientRect() : { left: 0, right: innerWidth };
+  const now = [Math.ceil(r.left), Math.floor(r.right)];
+  if (told === String(now)) return;
+  told = String(now);
+  anypath.titleBar(...now).catch(() => {});
+}
+const moved = new ResizeObserver(titleBar);
+for (const n of [document.querySelector(".space"), $("tabs"), $("settings")]) moved.observe(n);
+
 (async () => {
   const ready = await anypath.ready;
   platform = ready.platform || "";
@@ -967,6 +980,7 @@ addEventListener("focus", () => {
   }
   anypath.onTheme(paint);
   show("app", true);
+  titleBar();
   paint();
   restore();
 })();
