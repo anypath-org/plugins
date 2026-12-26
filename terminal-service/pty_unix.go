@@ -5,6 +5,7 @@ package main
 import (
 	"bufio"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"os/user"
@@ -38,6 +39,41 @@ func startTerminal(sh shell, dir string, env []string, cols, rows int) (terminal
 		return nil, err
 	}
 	return &unixTerminal{File: f, cmd: c}, nil
+}
+
+// startPiped starts a program whose input and output are pipes, while it
+// asks its questions in a terminal.
+func startPiped(sh shell, dir string, env []string, cols, rows int) (terminal, io.WriteCloser, io.ReadCloser, error) {
+	c := exec.Command(sh.path, sh.args...)
+	c.Dir, c.Env = dir, with(env, "PWD="+dir)
+	master, tty, err := pty.Open()
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	defer tty.Close()
+	pty.Setsize(master, &pty.Winsize{Cols: uint16(cols), Rows: uint16(rows)})
+	inR, inW, err := os.Pipe()
+	if err != nil {
+		master.Close()
+		return nil, nil, nil, err
+	}
+	defer inR.Close()
+	outR, outW, err := os.Pipe()
+	if err != nil {
+		master.Close()
+		inW.Close()
+		return nil, nil, nil, err
+	}
+	defer outW.Close()
+	c.Stdin, c.Stdout, c.Stderr = inR, outW, tty
+	c.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 2}
+	if err := c.Start(); err != nil {
+		master.Close()
+		inW.Close()
+		outR.Close()
+		return nil, nil, nil, err
+	}
+	return &unixTerminal{File: master, cmd: c}, inW, outR, nil
 }
 
 func (t *unixTerminal) Resize(cols, rows int) error {

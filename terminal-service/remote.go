@@ -80,18 +80,26 @@ func keepName(slot int) string {
 	return fmt.Sprintf("main-%d", slot)
 }
 
-// arguments for ssh. Its own questions (is this the right server, the
-// password) are asked in the terminal.
-func (h Host) arguments(slot int) []string {
+// testOptions come first in tests.
+var testOptions []string
+
+// options say how to reach the server.
+func (h Host) options() []string {
 	// Notices within a minute that the connection is gone.
-	args := []string{"-t", "-o", "ConnectTimeout=20", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3"}
+	args := append(slices.Clone(testOptions), "-o", "ConnectTimeout=20", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3")
 	if h.Port != 0 {
 		args = append(args, "-p", strconv.Itoa(h.Port))
 	}
 	if h.Key != "" {
 		args = append(args, "-i", h.Key)
 	}
-	args = append(args, "--", h.Address)
+	return args
+}
+
+// arguments for ssh. Its own questions (is this the right server, the
+// password) are asked in the terminal.
+func (h Host) arguments(slot int) []string {
+	args := append([]string{"-t"}, append(h.options(), "--", h.Address)...)
 	if h.Keep {
 		// Without double quotes, which Windows would need escaped; sh, as the
 		// account may have any shell. -u: the locale may not say UTF-8.

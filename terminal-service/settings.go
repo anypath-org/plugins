@@ -31,6 +31,7 @@ type Settings struct {
 	Font     int       `json:"font"`
 	Notify   bool      `json:"notify"`
 	After    int       `json:"after"` // seconds a command runs before its end is told
+	Save     string    `json:"save"`  // where downloads go; "" for the usual folder
 	Commands []Command `json:"commands"`
 	Hosts    []Host    `json:"hosts"`
 }
@@ -65,6 +66,9 @@ func (s *Settings) check() error {
 	}
 	if s.After < 1 || s.After > 3600 {
 		return errors.New("提醒时间应在 1 到 3600 秒之间")
+	}
+	if s.Save != "" && !filepath.IsAbs(s.Save) {
+		return errors.New("保存位置无效")
 	}
 	if len(s.Commands) > 100 {
 		return errors.New("最多保存 100 条常用命令")

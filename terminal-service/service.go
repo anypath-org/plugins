@@ -34,12 +34,19 @@ type Service struct {
 	settings Settings
 	sessions []*session
 	layout   json.RawMessage // the view's own, given back when it returns
+
+	linking   sync.Mutex       // one new connection at a time
+	links     map[string]*link // for files, by terminal
+	transfers []*transfer
+	parts     string // folder of uploads taken over from the view
 }
 
 func NewService(data, token string, env []string, notify func(id, title, body string)) *Service {
 	file := filepath.Join(data, "settings.json")
 	proxy, env := hostProxy(env)
-	return &Service{token: token, file: file, env: localized(env), proxy: proxy, shells: findShells(), notify: notify,
+	parts := filepath.Join(data, "uploads")
+	os.RemoveAll(parts) // left by a program that was ended
+	return &Service{links: map[string]*link{}, parts: parts, token: token, file: file, env: localized(env), proxy: proxy, shells: findShells(), notify: notify,
 		settings: loadSettings(file), layout: json.RawMessage("null")}
 }
 
@@ -91,6 +98,12 @@ func (s *Service) find(id string) (*session, error) {
 	if i := slices.IndexFunc(s.sessions, func(x *session) bool { return x.id == id }); i >= 0 {
 		return s.sessions[i], nil
 	}
+	// Where ssh asks before files can be moved: a terminal like the others.
+	for _, l := range s.links {
+		if l.prompt.id == id {
+			return l.prompt, nil
+		}
+	}
 	return nil, errors.New("终端已关闭")
 }
 
@@ -124,7 +137,9 @@ type request struct {
 	From, Again                              string // sessions
 	Proxy                                    bool
 	Cols, Rows                               int
-	At                                       int64
+	At, Size                                 int64
+	Path, Transfer                           string
+	Replace                                  bool
 	IDs                                      []string
 	Layout                                   json.RawMessage
 	Settings                                 *Settings
@@ -243,6 +258,7 @@ func (s *Service) drop(id string) {
 	s.mu.Lock()
 	s.sessions = slices.DeleteFunc(s.sessions, func(x *session) bool { return x.id == id })
 	s.mu.Unlock()
+	go s.unlink(id)
 }
 
 // Stop ends all sessions.
@@ -252,6 +268,9 @@ func (s *Service) Stop() {
 	s.sessions = nil
 	s.mu.Unlock()
 	var w sync.WaitGroup
+	for _, x := range list {
+		w.Go(func() { s.unlink(x.id) })
+	}
 	for _, x := range list {
 		w.Go(x.End)
 	}
@@ -314,6 +333,8 @@ func (s *Service) operation(ctx context.Context, name string, r request) (any, e
 			return nil, err
 		}
 		return ok, browse(address)
+	case "transfers", "transfers-clear", "transfer-cancel", "transfer-show", "upload-part":
+		return s.transferOperation(name, r)
 	}
 	x, err := s.find(r.ID)
 	if err != nil {
@@ -323,6 +344,8 @@ func (s *Service) operation(ctx context.Context, name string, r request) (any, e
 		return nil, err
 	}
 	switch name {
+	case "files", "files-ready", "files-list", "upload", "download":
+		return s.filesOperation(ctx, name, x, r)
 	case "read":
 		return x.Read(ctx, r.At), nil
 	case "input":
@@ -336,7 +359,8 @@ func (s *Service) operation(ctx context.Context, name string, r request) (any, e
 		x.mu.Unlock()
 		// What runs on a server cannot be seen; what is kept there goes on.
 		if h := x.shell.host; h != nil {
-			return map[string]bool{"busy": !over && !h.Keep}, nil
+			moving := s.transferring(x.id)
+			return map[string]bool{"busy": !over && !h.Keep || moving, "moving": moving}, nil
 		}
 		return map[string]bool{"busy": !over && x.t.Busy()}, nil
 	case "rename":

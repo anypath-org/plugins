@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -32,6 +34,94 @@ type winTerminal struct {
 }
 
 func startTerminal(sh shell, dir string, env []string, cols, rows int) (terminal, error) {
+	return startConsole(sh, dir, env, cols, rows, nil)
+}
+
+// startPiped starts a program whose input and output are pipes, while it
+// asks its questions in a console. Its messages are shown there, too.
+func startPiped(sh shell, dir string, env []string, cols, rows int) (terminal, io.WriteCloser, io.ReadCloser, error) {
+	var ours, theirs []windows.Handle
+	defer func() {
+		for _, h := range theirs {
+			windows.CloseHandle(h)
+		}
+	}()
+	pipe := func(write bool) error {
+		var r, w windows.Handle
+		if err := windows.CreatePipe(&r, &w, nil, 0); err != nil {
+			return err
+		}
+		if write {
+			r, w = w, r
+		}
+		ours, theirs = append(ours, r), append(theirs, w)
+		return windows.SetHandleInformation(w, windows.HANDLE_FLAG_INHERIT, windows.HANDLE_FLAG_INHERIT)
+	}
+	fail := func(err error) (terminal, io.WriteCloser, io.ReadCloser, error) {
+		for _, h := range ours {
+			windows.CloseHandle(h)
+		}
+		return nil, nil, nil, err
+	}
+	for _, write := range []bool{true, false, false} {
+		if err := pipe(write); err != nil {
+			return fail(err)
+		}
+	}
+	t, err := startConsole(sh, dir, env, cols, rows, theirs)
+	if err != nil {
+		return fail(err)
+	}
+	c := &saidConsole{winTerminal: t, both: make(chan []byte)}
+	go c.pass(t.out, false)
+	go c.pass(os.NewFile(uintptr(ours[2]), "err"), true)
+	return c, os.NewFile(uintptr(ours[0]), "stdin"), os.NewFile(uintptr(ours[1]), "stdout"), nil
+}
+
+// saidConsole shows what the program writes to its error pipe with what is
+// in the console.
+type saidConsole struct {
+	*winTerminal
+	both chan []byte
+	rest []byte
+	over int
+}
+
+func (c *saidConsole) pass(f *os.File, lines bool) {
+	for {
+		p := make([]byte, 4096)
+		n, err := f.Read(p)
+		if p = p[:n]; lines {
+			p = bytes.ReplaceAll(bytes.ReplaceAll(p, []byte("\r\n"), []byte("\n")), []byte("\n"), []byte("\r\n"))
+		}
+		if n > 0 {
+			c.both <- p
+		}
+		if err != nil {
+			if lines {
+				f.Close()
+			}
+			c.both <- nil
+			return
+		}
+	}
+}
+
+func (c *saidConsole) Read(p []byte) (int, error) {
+	for len(c.rest) == 0 {
+		if c.over == 2 {
+			return 0, io.EOF
+		}
+		if c.rest = <-c.both; c.rest == nil {
+			c.over++
+		}
+	}
+	n := copy(p, c.rest)
+	c.rest = c.rest[n:]
+	return n, nil
+}
+
+func startConsole(sh shell, dir string, env []string, cols, rows int, std []windows.Handle) (*winTerminal, error) {
 	if windows.RtlGetVersion().BuildNumber < 17763 {
 		return nil, errors.New("需要 Windows 10 1809 或更高版本")
 	}
@@ -53,7 +143,7 @@ func startTerminal(sh shell, dir string, env []string, cols, rows int) (terminal
 		t.out.Close()
 		return nil, err
 	}
-	if err := t.start(sh, dir, env); err != nil {
+	if err := t.start(sh, dir, env, std); err != nil {
 		go t.out.Close()
 		t.in.Close()
 		windows.ClosePseudoConsole(t.console)
@@ -62,8 +152,8 @@ func startTerminal(sh shell, dir string, env []string, cols, rows int) (terminal
 	return t, nil
 }
 
-func (t *winTerminal) start(sh shell, dir string, env []string) error {
-	list, err := windows.NewProcThreadAttributeList(1)
+func (t *winTerminal) start(sh shell, dir string, env []string, std []windows.Handle) error {
+	list, err := windows.NewProcThreadAttributeList(2)
 	if err != nil {
 		return err
 	}
@@ -77,6 +167,13 @@ func (t *winTerminal) start(sh shell, dir string, env []string) error {
 	// Empty handles: else the shell gets this program's, which are the
 	// host's pipes, and writes there instead of into the console.
 	si.Flags = windows.STARTF_USESTDHANDLES
+	if len(std) == 3 {
+		// Only these are passed on.
+		if err := list.Update(windows.PROC_THREAD_ATTRIBUTE_HANDLE_LIST, unsafe.Pointer(&std[0]), uintptr(len(std))*unsafe.Sizeof(std[0])); err != nil {
+			return err
+		}
+		si.StdInput, si.StdOutput, si.StdErr = std[0], std[1], std[2]
+	}
 	path, err := windows.UTF16PtrFromString(sh.path)
 	if err != nil {
 		return err
@@ -92,8 +189,9 @@ func (t *winTerminal) start(sh shell, dir string, env []string) error {
 		}
 	}
 	var pi windows.ProcessInformation
-	err = windows.CreateProcess(path, line, nil, nil, false, windows.EXTENDED_STARTUPINFO_PRESENT|windows.CREATE_UNICODE_ENVIRONMENT, envBlock(env), where, &si.StartupInfo, &pi)
+	err = windows.CreateProcess(path, line, nil, nil, len(std) > 0, windows.EXTENDED_STARTUPINFO_PRESENT|windows.CREATE_UNICODE_ENVIRONMENT, envBlock(env), where, &si.StartupInfo, &pi)
 	runtime.KeepAlive(si)
+	runtime.KeepAlive(std)
 	if err != nil {
 		return err
 	}
