@@ -322,7 +322,7 @@ function drawServers() {
           ...list.map((s) =>
             el(
               "tr",
-              { dataset: { id: s.id }, onclick: () => openServer(s) },
+              { dataset: { id: s.id, key: keyOf(s) }, onclick: () => openServer(s) },
               el("td", {}, el("button", { type: "button", className: "name", textContent: s.name || s.id }), el("small", { textContent: s.account.name + " · " + kinds[s.kind] + (s.note ? " · " + s.note : "") })),
               el("td", {}, el("span", { className: "status " + s.status, textContent: statuses[s.status] })),
               el("td", {}, s.public[0] || s.private[0] || "—", s.public[0] && s.private[0] ? el("small", { textContent: s.private[0] }) : null),
@@ -493,62 +493,77 @@ function loadCard(s) {
   );
   choice.setAttribute("role", "radiogroup");
   choice.setAttribute("aria-label", "时间范围");
+  reread = read;
   read();
-  return el("section", { className: "stack-load" }, el("div", { className: "load-head" }, el("h3", { textContent: "负载" }), when, choice), body);
+  return el("section", { className: "card stack-load" }, el("div", { className: "load-head" }, el("h3", { textContent: "负载" }), when, choice), body);
 }
 
+// ---- 服务器详情页 ----
+
+let opened = ""; // 账号/实例 ID，空为列表
+let before = 0; // 列表滚动到的位置
+let reread; // 重新读取负载
+const keyOf = (s) => s.account.id + "/" + s.id;
+
 function openServer(s) {
-  dialog(
-    "",
-    (close) => {
-      const text = el("input", { type: "text", value: s.note, maxLength: 100, placeholder: "写上用途，例如「官网」", autocomplete: "off" });
-      const save = async () => {
-        try {
-          await call("note", { id: s.account.id, server: s.id, text: text.value });
-          close();
-          await load();
-          syncNow();
-        } catch (e) {
-          failed(e);
-        }
-      };
-      text.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" && !e.isComposing) save();
-      });
-      const ips = (list) => (list.length ? list.map((ip) => el("div", {}, ip + " ", button("复制", () => copy(ip), "link", "复制 " + ip))) : ["无"]);
-      const rows = [
-        ["状态", [el("span", { className: "status " + s.status, textContent: statuses[s.status] })]],
-        ["配置", [[size(s), s.type].filter(Boolean).join(" · ")]],
-        ["公网 IP", ips(s.public)],
-        ["内网 IP", ips(s.private)],
-        ["系统", [s.os || "未知"]],
-        ["位置", [[place(s), s.zone || s.region].join(" · ")]],
-        ["到期", [s.expires ? `${clock(s.expires)}（${due(s)}）` : "按量付费"]],
-        ["账号", [s.account.name + " · " + kinds[s.kind]]],
-        ["实例 ID", [s.id]],
-      ];
-      const title = el("h3", { id: "box-title", textContent: s.name || s.id, tabIndex: -1 });
-      title.dataset.first = "";
-      return el(
-        "div",
-        { className: "pages" },
-        el("div", { className: "head" }, title, button("×", () => close(), "quiet icon", "关闭")),
-        el(
-          "div",
-          { className: "page" },
-          el(
-            "div",
-            { className: "body" },
-            el("div", { className: "facts" }, ...rows.map(([k, v]) => el("div", {}, el("span", { textContent: k }), el("div", {}, ...v)))),
-            loadCard(s),
-          ),
-          el("div", { className: "foot" }, el("label", { className: "note" }, "备注", text), button("保存备注", save, "primary")),
-        ),
-      );
-    },
-    "sheet wide",
+  before = scrollY;
+  opened = keyOf(s);
+  draw();
+  scrollTo(0, 0);
+  $("server-title").focus();
+}
+function closeServer() {
+  const was = opened;
+  opened = "";
+  draw();
+  scrollTo(0, before);
+  [...$("list").querySelectorAll("tr[data-id]")].find((r) => r.dataset.key === was)?.querySelector(".name").focus({ preventScroll: true });
+}
+
+function facts(s) {
+  const ips = (list) => (list.length ? list.map((ip) => el("div", {}, ip + " ", button("复制", () => copy(ip), "link", "复制 " + ip))) : ["无"]);
+  const rows = [
+    ["状态", [el("span", { className: "status " + s.status, textContent: statuses[s.status] })]],
+    ["配置", [[size(s), s.type].filter(Boolean).join(" · ")]],
+    ["公网 IP", ips(s.public)],
+    ["内网 IP", ips(s.private)],
+    ["系统", [s.os || "未知"]],
+    ["位置", [[place(s), s.zone || s.region].join(" · ")]],
+    ["到期", [s.expires ? `${clock(s.expires)}（${due(s)}）` : "按量付费"]],
+    ["账号", [s.account.name + " · " + kinds[s.kind]]],
+    ["实例 ID", [s.id]],
+  ];
+  return rows.map(([k, v]) => el("div", {}, el("span", { textContent: k }), el("div", {}, ...v)));
+}
+
+function drawServer(s) {
+  const page = $("server");
+  // 定时更新时只换基本信息，不动负载和正在写的备注。
+  if (page.dataset.key === opened) return page.querySelector(".facts").replaceChildren(...facts(s));
+  page.dataset.key = opened;
+  const text = el("input", { type: "text", value: s.note, maxLength: 100, placeholder: "写上用途，例如「官网」", autocomplete: "off" });
+  const save = async () => {
+    try {
+      await call("note", { id: s.account.id, server: s.id, text: text.value });
+      toast("已保存备注");
+      await load();
+      syncNow();
+    } catch (e) {
+      failed(e);
+    }
+  };
+  text.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.isComposing) save();
+  });
+  page.replaceChildren(
+    el("div", { className: "server-head" }, button("‹ 返回", closeServer, "quiet", "返回服务器列表"), el("h2", { id: "server-title", tabIndex: -1, textContent: s.name || s.id })),
+    el("div", { className: "card" }, el("div", { className: "facts" }, ...facts(s)), el("div", { className: "note" }, el("label", {}, "备注", text), button("保存备注", save))),
+    loadCard(s),
   );
 }
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !e.isComposing && !e.defaultPrevented && opened && tab === "servers" && !$("box").open) closeServer();
+});
 
 // ---- 费用 ----
 
@@ -633,23 +648,38 @@ function draw() {
     $(name).hidden = name !== tab;
     $("tab-" + name).setAttribute("aria-selected", name === tab);
   }
+  const server = opened && servers().find((s) => keyOf(s) === opened);
+  if (!server) {
+    opened = "";
+    $("server").dataset.key = "";
+    $("server").replaceChildren();
+  }
+  $("server").hidden = !server;
+  if (server) $("servers").hidden = true;
   const busy = state.accounts.some((a) => a.result.busy);
   const checked = Math.min(...state.accounts.map((a) => a.result.checked || 0));
   $("updated").textContent = !state.accounts.length ? "" : busy ? "正在读取…" : checked ? ago(checked) + "更新" : "";
   $("refresh").hidden = !state.accounts.length;
   $("refresh").disabled = busy;
   drawProblems();
+  if (server) return drawServer(server);
   ({ overview: drawOverview, servers: drawServers, costs: drawCosts, settings: drawSettings })[tab]();
 }
 for (const name of ["overview", "servers", "costs", "settings"])
   $("tab-" + name).onclick = () => {
     tab = name;
+    opened = "";
     draw();
   };
 $("search").oninput = drawServers;
 $("cost-account").onchange = (e) => ((pick.account = e.target.value), drawCosts());
 $("cost-month").onchange = (e) => ((pick.month = e.target.value), drawCosts());
-$("refresh").onclick = () => call("refresh").then(load).catch(failed);
+$("refresh").onclick = () => {
+  if (opened) reread();
+  call("refresh")
+    .then(() => load())
+    .catch(failed);
+};
 
 let shown = "";
 async function load(quiet) {

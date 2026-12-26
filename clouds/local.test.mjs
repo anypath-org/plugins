@@ -202,6 +202,16 @@ try {
   await shot(a, "server-week");
   await a.view.getByLabel("备注", { exact: true }).click();
   await a.tab.keyboard.press("Enter");
+  await a.sees("已保存备注");
+  // 定时更新不重画图、不清掉正在写的内容；Esc 返回列表并回到那一行
+  await a.view.locator(".metric").first().evaluate((e) => (e.dataset.same = "1"));
+  await a.type("备注", "draft");
+  await a.view.locator("body").evaluate(() => load());
+  assert.equal(await a.view.getByLabel("备注", { exact: true }).inputValue(), "draft");
+  assert.equal(await a.view.locator('.metric[data-same="1"]').count(), 1);
+  await a.tab.keyboard.press("Escape");
+  await a.view.locator("#server").waitFor({ state: "hidden" });
+  assert.equal(await a.view.locator(".name:focus").textContent(), "web-1");
   await a.view.getByLabel("搜索服务器").fill("website");
   await a.view.locator("tr[data-id]", { hasText: "website main" }).waitFor();
 
@@ -326,7 +336,7 @@ try {
   await b.sees("已用 5 GB / 共 20 GB");
   await b.view.locator(".disks").scrollIntoViewIfNeeded();
   await shot(b, "narrow-server");
-  await b.click("关闭");
+  await b.click("返回服务器列表");
   await a.go("设置");
   await a.click("添加谷歌云");
   await a.view.locator("input[type=file]").setInputFiles({ name: "k.json", mimeType: "application/json", buffer: Buffer.from(cloud.key) });
@@ -335,11 +345,11 @@ try {
   await a.go("服务器");
   await a.click("gce-old");
   await a.sees("服务器没有运行");
-  await a.click("关闭");
+  await a.click("返回服务器列表");
   await a.click("gce-main");
   await a.sees("磁盘空间要在服务器上安装谷歌的 Ops Agent 才能看到");
   await shot(a, "server-google");
-  await a.click("关闭");
+  await a.click("返回服务器列表");
   await change({ fail: { "monitoring.googleapis.com": "forbidden" } });
   await a.click("gce-main");
   await a.view.getByRole("radio", { name: "24 小时" }).click();

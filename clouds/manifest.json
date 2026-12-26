@@ -3,10 +3,10 @@
   "view": "native",
   "id": "org.anypath.business.clouds",
   "name": "云资源",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "engines": { "anypath": ">=1.0.11" },
   "description": "一处查看阿里云和谷歌云的服务器、费用和余额，快到期或花费异常时提醒。只读取、不修改；密钥只发往云厂商。可选端到端加密，把配置同步到自己的其他电脑。",
-  "changelog": "服务器的磁盘空间显示已用和总容量。",
+  "changelog": "服务器详情改为整页打开；磁盘空间显示已用和总容量。",
   "icon": "server",
   "network": true,
   "permissions": ["notifications", "sync"]
