@@ -188,7 +188,19 @@ type linkState struct {
 }
 
 func (s *Service) connectFiles(ctx context.Context, x *session, wait bool) (linkState, error) {
-	l, err := s.files(x)
+	var l *link
+	var err error
+	if wait {
+		// Only what "files" began: a wait never connects again by itself.
+		s.mu.Lock()
+		l = s.links[x.id]
+		s.mu.Unlock()
+		if l == nil {
+			err = errors.New("终端已关闭")
+		}
+	} else {
+		l, err = s.files(x)
+	}
 	if err != nil {
 		return linkState{}, err
 	}

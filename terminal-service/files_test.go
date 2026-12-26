@@ -200,9 +200,16 @@ func TestFiles(t *testing.T) {
 	p := s.login("wrong")
 	// Asked again by ssh itself.
 	p.until("try again")
+	// Windows drops what was typed before it asks.
+	for end := time.Now().Add(15 * time.Second); strings.Count(p.text, "password:") < 2; p.read() {
+		if time.Now().After(end) {
+			t.Fatalf("does not ask again: %q", p.text)
+		}
+	}
 	p.say("s3cret\r")
 	if st := s.ready(); !st["ready"].(bool) {
-		t.Fatal(st, p.text)
+		p.read()
+		t.Fatalf("%v %q", st, p.text)
 	}
 	if strings.Contains(p.text, "s3cret") {
 		t.Error("password shown")
@@ -344,6 +351,7 @@ func TestFilesKept(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "here"), []byte("x"), 0600)
 	a.say("cd " + dir + "; echo in-$((40+2))\r")
 	a.until("in-42")
+	r.good("files", obj{"id": a.id})
 	if st := a.ready(); !st["ready"].(bool) {
 		t.Fatal(st)
 	}

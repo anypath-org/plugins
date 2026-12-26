@@ -788,6 +788,168 @@ dialog[open] {
 dialog::backdrop {
   background: rgb(0 0 0 / 0.35);
 }
+#files {
+  width: min(680px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  grid-template-columns: minmax(0, 1fr);
+}
+#files > header,
+#transfers > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+#files h3,
+#transfers h3 {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#files p,
+#f-asks {
+  margin: 0;
+}
+#f-connect,
+#f-main,
+#f-asks {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+#f-retry {
+  justify-self: start;
+}
+#f-prompt {
+  overflow: hidden;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+#f-drop {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--wash);
+}
+#f-drop-text {
+  flex: 1 1 200px;
+  overflow-wrap: anywhere;
+}
+#f-where > input[type="text"] {
+  flex: 1 1 160px;
+  width: auto;
+}
+#f-list,
+#t-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+#f-list {
+  height: min(320px, 36vh);
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 4px;
+}
+#f-list .hint {
+  padding: 8px;
+}
+#f-list [data-found] {
+  background: var(--wash);
+  border-radius: 6px;
+}
+.entry {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  text-align: left;
+}
+.entry:hover {
+  background: var(--hover);
+}
+.entry .icon,
+#t-list .icon {
+  flex: none;
+  color: var(--muted);
+}
+.entry .name,
+#t-list .name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.entry small {
+  white-space: nowrap;
+}
+#f-save {
+  overflow-wrap: anywhere;
+}
+#transfers {
+  position: fixed;
+  z-index: 2;
+  right: 16px;
+  bottom: 44px;
+  width: min(360px, calc(100vw - 32px));
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.18);
+}
+#files > #transfers {
+  position: static;
+  width: auto;
+  box-shadow: none;
+}
+#transfers h3 {
+  font-size: 13px;
+}
+#t-list {
+  max-height: min(180px, 24vh);
+  overflow-y: auto;
+}
+#t-list li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 8px;
+  padding: 5px 0;
+}
+#t-list small {
+  grid-column: 2 / -1;
+  grid-row: 2;
+}
+#t-list [data-state="failed"] small,
+#t-list li[data-state="failed"] small {
+  color: var(--danger);
+}
+#t-list progress {
+  grid-column: 2 / -1;
+  width: 100%;
+  height: 6px;
+  accent-color: var(--accent);
+}
+#drop-here {
+  position: absolute;
+  z-index: 2;
+  inset: 8px 8px 0;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--accent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  font-size: 16px;
+  pointer-events: none;
+}
 .toasts {
   position: fixed;
   z-index: 5;

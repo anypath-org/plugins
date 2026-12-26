@@ -21,6 +21,10 @@ const icons = {
   more: "M6 12h.01M12 12h.01M18 12h.01",
   server: "M6 4h12a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM6 13h12a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2zM8 7.5h.01M8 16.5h.01",
   prompt: "M5 7l5 5-5 5M12 17h7",
+  move: "M8 20V5M4 9l4-4 4 4M16 4v15M12 15l4 4 4-4",
+  up: "M12 19V5M6 11l6-6 6 6",
+  down: "M12 5v14M6 13l6 6 6-6",
+  file: "M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM14 3v5h5",
   folder: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
   globe: "M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0zM4 12h16M12 4c3 3 3 13 0 16M12 4c-3 3-3 13 0 16",
 };
@@ -397,12 +401,18 @@ class Term {
     e.preventDefault();
     activate(this.info.id);
     const c = mac() ? "⌘" : "Ctrl+Shift+";
+    // ls 会给带空格的名称加引号。
+    const name = this.x.getSelection().trim().replace(/^(['"])(.*)\1$/, "$2");
+    const one = name && name.length <= 1000 && !/[\r\n]/.test(name);
     menu(e.clientX, e.clientY, [
       { text: "复制", key: c + "C", off: !this.x.hasSelection(), run: () => this.copy() },
       { text: "粘贴", key: c + "V", run: () => this.paste() },
       { text: "全选", run: () => (this.x.focus(), this.x.selectAll()) },
       { text: "搜索", key: c + "F", run: openFind },
       { text: "清屏", key: mac() ? "⌘K" : "", run: () => this.x.clear() },
+      ...(canMove(this)
+        ? ["-", ...(one ? [{ text: `下载「${name.length > 24 ? "…" + name.slice(-23) : name}」`, run: () => openFiles({ path: name }) }] : []), { text: "传文件…", run: () => openFiles() }]
+        : []),
       "-",
       ...splitItems(),
       "-",
@@ -506,6 +516,7 @@ function drawStatus() {
   const t = active();
   show("status", !!t);
   show("tools", !!t);
+  show("files-open", canMove(t));
   if (!t) return;
   const { remote, address, kept, kind, proxy } = t.info;
   const parts = remote ? [el("i", { className: t.over ? "dot off" : "dot" }), t.over ? "已断开" : "已打开", address] : [kind];
@@ -678,6 +689,7 @@ function lost(term) {
 async function mayClose(ids) {
   const busy = await Promise.all(ids.map((id) => (terms.get(id)?.over ? { busy: false } : call("busy", { id }).catch(() => ({ busy: false })))));
   const n = busy.filter((b) => b.busy).length;
+  if (busy.some((b) => b.moving)) return (await ask("正在传文件，仍要关闭？", "没有传完的文件会中断。", "关闭", { danger: true })) !== null;
   if (n === 1 && terms.get(ids[busy.findIndex((b) => b.busy)])?.info.remote)
     return (await ask("断开与服务器的连接？", "里面正在运行的命令可能会结束。", "断开", { danger: true })) !== null;
   return !n || (await ask(n > 1 ? `关闭 ${n} 个正在运行命令的终端？` : "关闭正在运行命令的终端？", "里面的命令会结束。", "关闭", { danger: true })) !== null;
@@ -910,7 +922,7 @@ $("commands").onclick = () =>
   ]);
 $("split").onclick = () => under($("split"), splitItems());
 
-const covered = () => !$("settings").hidden || $("ask").open || $("command").open || $("host").open;
+const covered = () => !$("settings").hidden || $("ask").open || $("command").open || $("host").open || $("files").open;
 document.addEventListener(
   "keydown",
   (e) => {
@@ -983,4 +995,5 @@ for (const n of [document.querySelector(".space"), $("tabs"), $("settings")]) mo
   titleBar();
   paint();
   restore();
+  refreshTransfers();
 })();

@@ -16,6 +16,7 @@
         <button type="button" id="new" class="tool" data-icon="plus" aria-label="新终端" aria-haspopup="menu" title="新终端"></button>
         <span class="space"></span>
         <div id="tools">
+          <button type="button" id="files-open" class="tool" data-icon="move" aria-label="传文件" title="传文件：上传和下载" hidden></button>
           <button type="button" id="commands" class="tool" data-icon="bolt" aria-label="常用命令" aria-haspopup="menu" title="常用命令"></button>
           <button type="button" id="split" class="tool" data-icon="split" aria-label="分屏" aria-haspopup="menu" title="分屏"></button>
           <button type="button" id="find-open" class="tool" data-icon="search" aria-label="搜索" title="搜索"></button>
@@ -41,6 +42,7 @@
           </section>
           <p id="go-none" class="hint" hidden>没有找到。</p>
         </div>
+        <div id="drop-here" hidden><p>松开后上传到服务器</p></div>
         <div id="find" role="search" hidden>
           <input id="find-text" type="search" aria-label="在终端里搜索" placeholder="搜索" autocomplete="off" spellcheck="false" />
           <span id="find-count" role="status"></span>
@@ -127,6 +129,36 @@
         <button type="button" id="h-save" class="btn primary"></button>
       </div>
     </dialog>
+    <dialog id="files" aria-labelledby="files-title">
+      <header>
+        <h3 id="files-title"></h3>
+        <button type="button" id="files-close" class="btn quiet" aria-label="关闭文件窗口">✕</button>
+      </header>
+      <p id="f-error" class="error" role="alert" hidden></p>
+      <div id="f-connect">
+        <p id="f-wait" class="hint" role="status"></p>
+        <div id="f-asks" hidden>
+          <p class="hint">传文件要另外登录一次，请在下面回答。密码只交给系统的 ssh，不会保存。</p>
+          <div id="f-prompt"></div>
+        </div>
+        <button type="button" id="f-retry" class="btn" hidden>重试</button>
+      </div>
+      <div id="f-main" hidden>
+        <div id="f-drop" class="row" hidden>
+          <span id="f-drop-text"></span>
+          <button type="button" id="f-drop-no" class="btn">取消</button>
+          <button type="button" id="f-drop-yes" class="btn primary">上传到这里</button>
+        </div>
+        <div class="row" id="f-where">
+          <button type="button" id="f-up" class="btn" aria-label="上一级" title="上一级">↑</button>
+          <input id="f-path" type="text" aria-label="服务器上的文件夹" autocomplete="off" autocapitalize="off" spellcheck="false" />
+          <button type="button" id="f-send" class="btn primary">上传文件…</button>
+          <input id="f-input" type="file" multiple hidden />
+        </div>
+        <ul id="f-list" aria-label="服务器上的文件"></ul>
+        <p class="hint">点文件即下载，保存到 <span id="f-save"></span> <button type="button" id="f-save-pick" class="btn link">更改</button></p>
+      </div>
+    </dialog>
     <dialog id="ask" aria-labelledby="ask-title">
       <h3 id="ask-title"></h3>
       <p id="ask-text"></p>
@@ -136,10 +168,18 @@
         <button type="button" id="ask-yes" class="btn primary"></button>
       </div>
     </dialog>
+    <section id="transfers" aria-labelledby="t-title" hidden>
+      <header>
+        <h3 id="t-title"></h3>
+        <button type="button" id="t-clear" class="btn link">清除已完成</button>
+      </header>
+      <ul id="t-list"></ul>
+    </section>
     <div id="toasts" class="toasts"></div>
     <script src="vendor.js"></script>
     <script src="themes.js"></script>
     <script src="main.js"></script>
     <script src="settings.js"></script>
+    <script src="files.js"></script>
   </body>
 </html>

@@ -226,6 +226,7 @@ const edited = () => ({
   font: Number($("s-font").value),
   notify: $("s-notify").checked,
   after: Number($("s-after").value),
+  save: state.settings.save,
   commands,
   hosts,
 });

@@ -29,6 +29,17 @@ writeFileSync(
   join(bin, "ssh"),
   `#!/bin/bash
 echo "$@" >> '${work}/ssh'
+case "$*" in *AnyPath-files*)
+  # 传文件的连接：在终端里问密码，标准输入输出是数据。
+  while :; do
+    printf "me@box's password: " > /dev/tty; read -rs p < /dev/tty; echo > /dev/tty
+    [ "$p" = s3cret ] && break
+    echo 'Permission denied, please try again.' >&2
+  done
+  echo 'hello from .profile'
+  echo 'AnyPath-files '
+  cd '${work}/remote' && HOME='${work}/remote' exec /usr/lib/openssh/sftp-server;;
+esac
 [ -e '${work}/down' ] && { echo 'ssh: connect to host: Connection refused'; exit 255; }
 PS1='remote$ ' bash --norc --noprofile
 code=$?
@@ -81,7 +92,7 @@ const page = (ready, theme) => {
       pickDirectory: () => Promise.resolve(${JSON.stringify(place)}),
       local: (path, init) => new Promise((done) => { waiting.set(++n, done); parent.postMessage({ n, path, init }, "*"); }),
     }; })()`;
-  assert.deepEqual(names, ["index.html", "vendor.js", "themes.js", "main.js", "settings.js", "vendor.css", "style.css"]);
+  assert.deepEqual(names, ["index.html", "vendor.js", "themes.js", "main.js", "settings.js", "files.js", "vendor.css", "style.css"]);
   let html = read("index.html");
   for (const name of names.slice(1))
     html = name.endsWith(".js")
@@ -585,6 +596,96 @@ try {
   await button("取消").click();
   await button("测试机").click();
   assert.match(calls()[connected - 1], /root@10\.0\.0\.1 exec/);
+
+  // 传文件：只在远程终端里有；密码由 ssh 在小终端里问。
+  if (existsSync("/usr/lib/openssh/sftp-server")) {
+    const there = join(work, "remote"),
+      down = join(work, "下载");
+    mkdirSync(join(there, "logs"), { recursive: true });
+    mkdirSync(down);
+    writeFileSync(join(there, "报告 1.txt"), "报告内容");
+    writeFileSync(join(there, "logs/app.log"), "x".repeat(3000));
+    await local("settings", { method: "POST", body: JSON.stringify({ settings: { ...(await state()).settings, save: down } }) });
+    await button("传文件").click();
+    const prompt = v.locator("#f-prompt .xterm-rows");
+    await prompt.getByText("password:").waitFor();
+    await tab.keyboard.type("wrong");
+    await tab.keyboard.press("Enter");
+    await prompt.getByText("try again").waitFor();
+    await shot(tab, "files-login");
+    await tab.keyboard.type("s3cret");
+    await tab.keyboard.press("Enter");
+    const got = (name) => button("下载 " + name);
+    await got("报告 1.txt").waitFor();
+    assert.equal(await v.locator("#f-path").inputValue(), there);
+    assert.equal(await v.locator("#f-list li").first().innerText(), "logs");
+    await got("报告 1.txt").click();
+    await v.locator('#t-list [data-state="done"]').waitFor();
+    assert.equal(readFileSync(join(down, "报告 1.txt"), "utf8"), "报告内容");
+    await button("logs").click();
+    await got("app.log").waitFor();
+    // 上传：选文件，超过一段的大小；上传后出现在列表里。
+    const big = randomBytes((5 << 20) + 7);
+    writeFileSync(join(work, "big.bin"), big);
+    await v.locator("#f-input").setInputFiles(join(work, "big.bin"));
+    await got("big.bin").waitFor();
+    assert(readFileSync(join(there, "logs/big.bin")).equals(big));
+    await shot(tab, "files");
+    // 同名的要先问。
+    writeFileSync(join(work, "app.log"), "new");
+    await v.locator("#f-input").setInputFiles(join(work, "app.log"));
+    await v.getByText("替换「app.log」？").waitFor();
+    await v.locator("#ask-no").click();
+    assert.equal(readFileSync(join(there, "logs/app.log"), "utf8").length, 3000);
+    await v.locator("#f-input").setInputFiles(join(work, "app.log"));
+    await v.locator("#ask-yes").click();
+    await until("替换", () => readFileSync(join(there, "logs/app.log"), "utf8") === "new");
+    // 相对路径、上一级、不存在的路径。
+    await button("上一级").click();
+    await got("报告 1.txt").waitFor();
+    await write(v.locator("#f-path"), "nope");
+    await tab.keyboard.press("Enter");
+    await v.getByText("服务器上没有").waitFor();
+    await tab.keyboard.press("Escape");
+    await until("关掉文件窗口", async () => !(await v.locator("#files").isVisible()));
+    await v.locator("#transfers").waitFor();
+    await shot(tab, "transfers");
+    // 终端里选中文件名，右键下载；已经登录过，不再问密码。
+    await type("clear; echo logs/app.log");
+    await until("输出", async () => (await text()).startsWith("logs/app.log"));
+    await active.dblclick({ position: { x: 40, y: 20 } });
+    await active.click({ button: "right", position: { x: 60, y: 20 } });
+    await v.getByRole("menuitem", { name: /^下载「.*app\.log」$/ }).click();
+    await until("下载好", () => existsSync(join(down, "app.log")));
+    assert.equal(readFileSync(join(down, "app.log"), "utf8"), "new");
+    await tab.keyboard.press("Escape");
+    // 拖进终端：先显示要传到哪里，确认后才传。
+    const drop = (type) =>
+      v.locator("#stage").evaluate((e, type) => {
+        const d = new DataTransfer();
+        d.items.add(new File(["dropped"], "dropped.txt"));
+        e.dispatchEvent(new DragEvent(type, { dataTransfer: d, bubbles: true, cancelable: true }));
+      }, type);
+    await drop("dragover");
+    await v.getByText("松开后上传到服务器").waitFor();
+    await shot(tab, "drop");
+    await drop("drop");
+    await v.getByText("把「dropped.txt」上传到这个文件夹？").waitFor();
+    await shot(tab, "drop-where");
+    assert(!existsSync(join(there, "dropped.txt")));
+    await button("上传到这里").click();
+    await got("dropped.txt").waitFor();
+    assert.equal(readFileSync(join(there, "dropped.txt"), "utf8"), "dropped");
+    await tab.setViewportSize({ width: 380, height: 700 });
+    await shot(tab, "files-narrow");
+    await tab.setViewportSize({ width: 1100, height: 700 });
+    await button("关闭文件窗口").click();
+    await button("清除已完成").click();
+    await v.locator("#transfers").waitFor({ state: "hidden" });
+    assert.equal(calls().filter((c) => c.includes("AnyPath-files")).length, 1);
+  }
+  await tabsShown.first().click();
+  assert(!(await button("传文件").isVisible()));
   await button("关闭 · 测试机").click();
   await until("一个标签", async () => (await tabsShown.count()) === 1);
 
