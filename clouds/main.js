@@ -41,16 +41,19 @@ async function call(name, value = {}) {
 }
 
 function copy(text) {
+  const before = document.activeElement;
   const area = el("textarea", { value: text });
   ($("box").open ? $("box") : document.body).append(area);
   area.select();
   const done = document.execCommand("copy");
   area.remove();
+  before?.focus();
   toast(done ? "已复制" : "没能复制，请手动选中", done ? "ok" : "error");
 }
 
 // 对话框。draw(close) 返回内容；关闭后以 close 的参数完成。
-function dialog(title, draw) {
+// sheet：内容自带标题栏（含 #box-title）和底部按钮，中间单独滚动。
+function dialog(title, draw, sheet) {
   return new Promise((done) => {
     const box = $("box");
     const close = (value) => {
@@ -58,9 +61,17 @@ function dialog(title, draw) {
       box.replaceChildren();
       done(value);
     };
-    box.replaceChildren(el("h3", { id: "box-title", textContent: title }), draw(close));
-    box.oncancel = () => done();
+    box.className = sheet ? "sheet" : "";
+    box.replaceChildren(...(sheet ? [] : [el("h3", { id: "box-title", textContent: title })]), draw(close));
+    // 在第二页按 Esc 是返回，不丢掉已填的内容。
+    box.oncancel = (e) => {
+      const back = box.querySelector("[data-back]:not([hidden])");
+      if (!back) return done();
+      e.preventDefault();
+      back.click();
+    };
     if (!box.open) box.showModal();
+    box.querySelector("[data-first]")?.focus();
   });
 }
 const ask = (title, text, yes, style = "primary") =>

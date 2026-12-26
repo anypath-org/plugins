@@ -10,104 +10,152 @@ function field(label, props) {
   return { input, node: el("label", { className: "field" }, label, input) };
 }
 
+const step = (title, text, ...more) => el("li", {}, el("strong", { textContent: title }), el("p", { textContent: text }), ...more);
 const guides = {
   aliyun: () => [
-    el(
-      "ol",
-      {},
-      el("li", { textContent: "在阿里云控制台打开「RAM 访问控制 → 权限策略 → 创建权限策略 → 脚本编辑」，粘贴下面的内容。它只允许查看，不能改动任何东西。" }),
-      el("li", { textContent: "在「用户」里创建一个用户，访问方式选「使用永久 AccessKey 访问」，把 AccessKey ID 和 Secret 填到这里。" }),
-      el("li", { textContent: "给这个用户授予刚才的策略。不要使用主账号的 AccessKey。" }),
+    step(
+      "创建权限策略",
+      "RAM 访问控制 → 权限策略 → 创建权限策略 → 脚本编辑，粘贴策略内容。",
+      button("复制策略", () => copy(policy)),
+      el("details", {}, el("summary", { textContent: "查看内容（5 项，全部只读）" }), el("pre", { textContent: policy })),
     ),
-    el("pre", { textContent: policy }),
-    button("复制策略", () => copy(policy)),
+    step("创建用户", "用户 → 创建用户，访问方式选「使用永久 AccessKey 访问」，记下 AccessKey ID 和 Secret。"),
+    step("给用户授权", "选择第 1 步创建的策略。不要使用主账号的 AccessKey。"),
   ],
   google: () => [
-    el(
-      "ol",
-      {},
-      el("li", { textContent: "在谷歌云控制台打开「IAM 和管理 → 服务账号」，创建一个服务账号。" }),
-      el("li", { textContent: "授予它「Compute Viewer」。要看费用再加「BigQuery Job User」和「BigQuery Data Viewer」，并开启账单导出。" }),
-      el("li", { textContent: "在服务账号的「密钥」页添加 JSON 密钥，下载后在这里选择。选好后可以删掉下载的文件。" }),
-    ),
+    step("创建服务账号", "谷歌云控制台 → IAM 和管理 → 服务账号 → 创建服务账号。"),
+    step("授予只读角色", "授予「Compute Viewer」。要看费用再加「BigQuery Job User」和「BigQuery Data Viewer」，并开启账单导出。"),
+    step("下载密钥", "在服务账号的「密钥」页添加 JSON 密钥并下载。在表单里选好后，可以删掉下载的文件。"),
   ],
 };
 
+// 表单和「怎样得到密钥」是同一个对话框里的两页，来回切换时已填的内容不变。
 function editAccount(kind, a) {
-  return dialog((a ? "修改" : "添加") + (kind === "aliyun" ? "阿里云" : "谷歌云"), (close) => {
-    const name = field("名称", { value: a?.name || "", maxLength: 40, placeholder: kind === "aliyun" ? "阿里云" : "谷歌云" });
-    const error = el("p", { className: "error", hidden: true });
-    error.setAttribute("role", "alert");
-    const direct = el("input", { type: "checkbox", checked: !!a?.direct });
-    const parts = [];
-    let values;
-    if (kind === "aliyun") {
-      const site = el("select", {}, el("option", { value: "cn", textContent: "国内站（aliyun.com）" }), el("option", { value: "intl", textContent: "国际站（alibabacloud.com）" }));
-      site.value = a?.site || "cn";
-      const key = field("AccessKey ID", { value: a?.key || "" });
-      const secret = field("AccessKey Secret", { type: "password", autocomplete: "new-password", placeholder: a ? "不修改就留空" : "" });
-      const low = field("余额低于多少时提醒（留空则不提醒）", { value: a?.low ? String(a.low / 1e6) : "", inputMode: "decimal" });
-      parts.push(el("label", { className: "field" }, "站点", site), key.node, secret.node, low.node);
-      values = () => ({ site: site.value, key: key.input.value, secret: secret.input.value, low: low.input.value });
-    } else {
-      let secret = "";
-      const chosen = el("small", { textContent: a ? a.key + "（不修改就不用选）" : "还没有选择" });
-      const projects = field("项目 ID（多个用逗号分开）", { value: (a?.projects || []).join(", "), placeholder: "默认为密钥所在的项目" });
-      const table = field("账单数据表（一般留空，自动查找）", { value: a?.table || "", placeholder: "项目.数据集.gcp_billing_export_v1_…" });
-      const file = el("input", {
-        type: "file",
-        accept: ".json,application/json",
-        onchange: async () => {
-          const f = file.files[0];
-          if (!f) return;
+  const cloud = kind === "aliyun" ? "阿里云" : "谷歌云";
+  return dialog(
+    "",
+    (close) => {
+      const name = field("名称（可选）", { value: a?.name || "", maxLength: 40, placeholder: cloud });
+      const error = el("p", { className: "error", hidden: true });
+      error.setAttribute("role", "alert");
+      const direct = el("input", { type: "checkbox", checked: !!a?.direct });
+      const head = [];
+      const main = [];
+      const optional = [name.node];
+      let values, first;
+      if (kind === "aliyun") {
+        const site = (value, text) => {
+          const input = el("input", { type: "radio", name: "site", value, checked: (a?.site || "cn") === value });
+          return { input, node: el("label", {}, input, el("span", { textContent: text })) };
+        };
+        const cn = site("cn", "国内站");
+        const intl = site("intl", "国际站");
+        const sites = el("div", { className: "seg" }, cn.node, intl.node);
+        sites.setAttribute("role", "radiogroup");
+        sites.setAttribute("aria-label", "站点");
+        const key = field("AccessKey ID", { value: a?.key || "", placeholder: "LTAI…" });
+        const secret = field("AccessKey Secret", { type: "password", autocomplete: "new-password", placeholder: a ? "不修改就留空" : "" });
+        const low = field("余额低于时提醒（可选）", { value: a?.low ? String(a.low / 1e6) : "", inputMode: "decimal", placeholder: "不提醒" });
+        head.push(sites);
+        main.push(key.node, secret.node);
+        optional.push(low.node);
+        first = key.input;
+        values = () => ({ site: intl.input.checked ? "intl" : "cn", key: key.input.value, secret: secret.input.value, low: low.input.value });
+      } else {
+        let secret = "";
+        let filled = "";
+        const chosen = el("small", { textContent: a ? a.key + "（不修改就不用选）" : "还没有选择" });
+        const projects = field("项目 ID（多个用逗号分开）", { value: (a?.projects || []).join(", "), placeholder: "默认为密钥所在的项目" });
+        const table = field("账单数据表（可选）", { value: a?.table || "", placeholder: "自动查找" });
+        const file = el("input", {
+          type: "file",
+          accept: ".json,application/json",
+          onchange: async () => {
+            const f = file.files[0];
+            if (!f) return;
+            error.hidden = true;
+            try {
+              if (f.size > 65536) throw 0;
+              secret = await f.text();
+              const key = JSON.parse(secret);
+              chosen.textContent = key.client_email || "";
+              // 只替换自己填过的内容，不动用户写的。
+              if (typeof key.project_id === "string" && projects.input.value === filled) projects.input.value = filled = key.project_id;
+            } catch {
+              secret = "";
+              chosen.textContent = "这不是服务账号的 JSON 密钥文件";
+            }
+          },
+        });
+        main.push(
+          el("div", { className: "field" }, "服务账号的 JSON 密钥", el("label", { className: "file" }, file, el("span", { className: "btn", textContent: "选择文件" }), chosen)),
+          projects.node,
+        );
+        file.setAttribute("aria-label", "服务账号的 JSON 密钥");
+        optional.push(table.node);
+        first = file;
+        values = () => ({ secret, projects: projects.input.value, table: table.input.value });
+      }
+      first.dataset.first = "";
+      const save = button(
+        a ? "保存" : "添加",
+        async () => {
+          save.disabled = true;
+          save.textContent = "正在验证…";
+          error.hidden = true;
           try {
-            if (f.size > 65536) throw 0;
-            secret = await f.text();
-            chosen.textContent = JSON.parse(secret).client_email || "";
-          } catch {
-            secret = "";
-            chosen.textContent = "这不是服务账号的 JSON 密钥文件";
+            await call("account/save", { kind, id: a?.id || "", name: name.input.value, direct: direct.checked, ...values() });
+            close(true);
+            await load();
+            syncNow();
+          } catch (e) {
+            error.textContent = e.message;
+            error.hidden = false;
+            save.disabled = false;
+            save.textContent = a ? "保存" : "添加";
           }
         },
+        "primary",
+      );
+
+      const title = el("h3", { id: "box-title" });
+      const back = button("‹", () => leave(), "quiet icon", "返回");
+      back.dataset.back = "";
+      const ready = button("已拿到密钥，去填写", () => leave(), "primary");
+      const leave = () => {
+        turn(false);
+        first.focus();
+      };
+      const turn = (guide) => {
+        form.hidden = guide;
+        help.hidden = back.hidden = !guide;
+        title.textContent = guide ? "创建只读密钥" : (a ? "修改" : "添加") + cloud;
+      };
+      const open = el("button", { type: "button", className: "guide", onclick: () => (turn(true), ready.focus({ preventScroll: true })) }, el("span", {}, "还没有只读密钥？", el("small", { textContent: "按三步创建" })), el("b", { textContent: "›" }));
+      const form = el(
+        "div",
+        { className: "page" },
+        el(
+          "div",
+          { className: "body" },
+          ...head,
+          a ? null : open,
+          ...main,
+          el("div", { className: "two" }, ...optional),
+          state.proxied || a?.direct ? el("label", { className: "tick" }, direct, "这个账号不走代理（只对本机有效）") : null,
+        ),
+        error,
+        el("div", { className: "foot" }, el("small", { textContent: "密钥加密存在本机" }), button("取消", () => close(false)), save),
+      );
+      const help = el("div", { className: "page" }, el("div", { className: "body" }, el("ol", { className: "steps" }, ...guides[kind]())), el("div", { className: "foot" }, el("small"), ready));
+      form.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && !e.isComposing && e.target.matches("input:not([type=file])") && !save.disabled) save.click();
       });
-      parts.push(el("label", { className: "field" }, "服务账号的 JSON 密钥", file, chosen), projects.node, table.node);
-      values = () => ({ secret, projects: projects.input.value, table: table.input.value });
-    }
-    const save = button(
-      a ? "保存" : "添加",
-      async () => {
-        save.disabled = true;
-        save.textContent = "正在验证…";
-        error.hidden = true;
-        try {
-          await call("account/save", { kind, id: a?.id || "", name: name.input.value, direct: direct.checked, ...values() });
-          close(true);
-          await load();
-          syncNow();
-        } catch (e) {
-          error.textContent = e.message;
-          error.hidden = false;
-          save.disabled = false;
-          save.textContent = a ? "保存" : "添加";
-        }
-      },
-      "primary",
-    );
-    const body = el(
-      "div",
-      { className: "body" },
-      el("details", { open: !a }, el("summary", { textContent: "怎样得到只读密钥" }), ...guides[kind]()),
-      name.node,
-      ...parts,
-      state.proxied || a?.direct ? el("label", { className: "tick" }, direct, "这个账号不走代理（只对本机有效）") : null,
-      error,
-      el("div", { className: "row end" }, button("取消", () => close(false)), save),
-    );
-    body.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && !e.isComposing && e.target.matches("input:not([type=file])") && !save.disabled) save.click();
-    });
-    return body;
-  });
+      turn(false);
+      return el("div", { className: "pages" }, el("div", { className: "head" }, back, title, button("×", () => close(false), "quiet icon", "关闭")), form, help);
+    },
+    true,
+  );
 }
 
 async function removeAccount(a) {

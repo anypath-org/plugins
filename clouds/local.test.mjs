@@ -126,13 +126,28 @@ try {
   // 阿里云：错的密钥不保存，对的保存后读出服务器和费用
   await a.click("添加阿里云");
   await shot(a, "add-aliyun");
-  await a.type("名称", "Company 1");
-  await a.type("AccessKey ID", "LTAIwrongwrong");
+  // 必填的都在窗口内，不用滚动；去看步骤再回来，已填的还在
+  const fits = () => a.view.locator(".page:visible .body").evaluate((e) => e.scrollHeight <= e.clientHeight);
+  assert.ok(await fits(), "表单需要滚动");
+  await a.tab.keyboard.type("LTAIwrongwrong");
+  await a.type("名称（可选）", "Company 1");
+  await a.view.getByRole("radio", { name: "国际站" }).click();
+  await a.click("还没有只读密钥？ 按三步创建 ›");
+  await a.sees("创建权限策略");
+  assert.ok(await fits(), "说明需要滚动");
+  await shot(a, "guide-aliyun");
+  await a.click("复制策略");
+  await a.sees("已复制");
+  await a.tab.keyboard.press("Escape");
+  assert.equal(await a.view.getByLabel("AccessKey ID", { exact: true }).inputValue(), "LTAIwrongwrong");
+  assert.ok(await a.view.getByRole("radio", { name: "国际站" }).isChecked());
+  await a.view.getByRole("radio", { name: "国内站" }).click();
   await a.type("AccessKey Secret", cloud.secret);
   await a.click("添加");
   await a.sees("找不到这个 AccessKey ID");
+  await shot(a, "add-error");
   await a.type("AccessKey ID", cloud.id);
-  await a.type("余额低于多少时提醒（留空则不提醒）", "2000");
+  await a.type("余额低于时提醒（可选）", "2000");
   await a.tab.keyboard.press("Enter");
   await a.sees("低于提醒值 ¥2,000.00");
   await a.sees("¥220.05");
@@ -146,6 +161,8 @@ try {
   await a.sees("请使用谷歌云「服务账号」的 JSON 密钥");
   await a.view.locator("input[type=file]").setInputFiles({ name: "k.json", mimeType: "application/json", buffer: Buffer.from(cloud.key) });
   await a.sees("viewer@demo-project.iam.gserviceaccount.com");
+  assert.equal(await a.view.getByLabel("项目 ID（多个用逗号分开）").inputValue(), "demo-project");
+  await shot(a, "add-google");
   await a.click("添加");
   await a.view.getByRole("button", { name: "移除 谷歌云" }).waitFor();
   await a.go("总览");
@@ -215,6 +232,19 @@ try {
   await shot(b, "narrow-servers");
   const wide = await b.view.locator("body").evaluate((e) => e.ownerDocument.documentElement.scrollWidth);
   assert.ok(wide <= 390, "横向溢出 " + wide);
+
+  // 窄屏深色：修改账号不显示创建密钥的入口
+  await b.go("设置");
+  await b.click("修改 Company 1");
+  assert.equal(await b.view.locator(".guide").count(), 0);
+  await shot(b, "narrow-edit");
+  await b.click("关闭");
+  await b.click("添加谷歌云");
+  await shot(b, "narrow-google");
+  await b.click("还没有只读密钥？ 按三步创建 ›");
+  await shot(b, "narrow-guide");
+  await b.click("已拿到密钥，去填写");
+  await b.click("取消");
 
   // 第二台移除账号，第一台自动跟上
   await b.go("设置");

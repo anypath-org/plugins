@@ -67,6 +67,7 @@ button {
   cursor: pointer;
 }
 button:focus-visible,
+summary:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
@@ -501,4 +502,205 @@ pre {
 .stack-wide {
   display: grid;
   gap: 16px;
+}
+
+/* 输入框聚焦：细边加浅色外圈 */
+input:not([type="checkbox"], [type="radio"]):focus-visible,
+select:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--accent) 20%, transparent);
+  outline-offset: 0;
+  border-color: var(--accent);
+}
+summary {
+  border-radius: 4px;
+}
+
+/* 标题和按钮固定、中间滚动的对话框 */
+dialog.sheet {
+  width: min(460px, calc(100vw - 32px));
+  padding: 0;
+  overflow: hidden;
+}
+.pages,
+.page {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.pages {
+  max-height: calc(100vh - 34px);
+}
+.head,
+.foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.head {
+  padding: 14px 14px 0 20px;
+}
+.head h3 {
+  flex: 1;
+  min-width: 0;
+}
+.btn.icon {
+  padding: 2px 8px;
+  font-size: 20px;
+  line-height: 1.2;
+  color: var(--muted);
+}
+.head .btn.icon:first-child {
+  margin-left: -10px;
+}
+.foot {
+  padding: 12px 20px;
+  border-top: 1px solid var(--line);
+}
+.foot small {
+  flex: 1;
+}
+#box .page > .body {
+  gap: 14px;
+  padding: 14px 20px 18px;
+  overflow-y: auto;
+}
+.page > .error {
+  flex: none;
+  padding: 0 20px 14px;
+}
+.sheet .field {
+  font-size: 13px;
+  color: var(--muted);
+}
+.sheet .field input {
+  font-size: 14px;
+  color: var(--text);
+}
+.sheet ::placeholder {
+  color: var(--muted);
+  opacity: 0.65;
+}
+div.field {
+  display: grid;
+  gap: 4px;
+}
+.two {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+.seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: var(--hover);
+  border-radius: 9px;
+  padding: 3px;
+}
+.seg label,
+.file {
+  position: relative;
+}
+.seg input,
+.file input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.seg span {
+  display: block;
+  padding: 5px;
+  border-radius: 7px;
+  text-align: center;
+  color: var(--muted);
+}
+.seg input:checked + span {
+  background: var(--paper);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.15);
+}
+.seg input:focus-visible + span,
+.file input:focus-visible + span {
+  outline: 2px solid var(--accent);
+}
+.file {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.file .btn {
+  font-size: 14px;
+  color: var(--text);
+}
+.file:hover .btn {
+  background: var(--hover);
+}
+.file small {
+  flex: 1;
+  min-width: 0;
+}
+.guide {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  border: 0;
+  border-radius: 10px;
+  padding: 9px 12px;
+  text-align: left;
+  background: var(--wash);
+}
+.guide span {
+  flex: 1;
+}
+.guide b {
+  color: var(--accent);
+  font-size: 18px;
+  font-weight: 400;
+}
+.steps {
+  list-style: none;
+  counter-reset: step;
+  display: grid;
+  gap: 18px;
+  margin: 0;
+  padding: 0;
+}
+.steps li {
+  counter-increment: step;
+  position: relative;
+  min-width: 0;
+  padding-left: 36px;
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+.steps li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  width: 24px;
+  line-height: 24px;
+  border-radius: 50%;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+  background: var(--wash);
+  color: var(--accent);
+}
+.steps p,
+.steps summary {
+  color: var(--muted);
+  font-size: 13px;
+}
+.steps details {
+  width: 100%;
+  min-width: 0;
 }
