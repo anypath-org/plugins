@@ -181,7 +181,10 @@ function editHost(yes, done, h = {}) {
   $("host").showModal();
 }
 $("h-cancel").onclick = () => $("host").close();
-$("host").onkeydown = (e) => e.key === "Enter" && !e.isComposing && e.target.tagName === "INPUT" && $("h-save").click();
+// 不能返回 false：那会取消这次按键。
+$("host").onkeydown = (e) => {
+  if (e.key === "Enter" && !e.isComposing && e.target.tagName === "INPUT") $("h-save").click();
+};
 $("host-add").onclick = () => editHost("确定", (h) => (hosts.push(h), drawHosts()));
 
 // 从菜单添加：立即保存并连接。

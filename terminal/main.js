@@ -58,7 +58,9 @@ function ask(title, text, yes, { danger, value } = {}) {
     $("ask-yes").className = "btn " + (danger ? "danger" : "primary");
     const accept = () => close(value !== undefined ? $("ask-input").value : true);
     $("ask-yes").onclick = accept;
-    $("ask-input").onkeydown = (e) => e.key === "Enter" && !e.isComposing && accept();
+    $("ask-input").onkeydown = (e) => {
+      if (e.key === "Enter" && !e.isComposing) accept();
+    };
     $("ask-no").onclick = () => close(null);
     box.oncancel = () => done(null);
     box.showModal();

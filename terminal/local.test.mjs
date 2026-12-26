@@ -128,6 +128,14 @@ try {
   const text = async (p = active) => (await p.locator(".xterm-rows > div").allTextContents()).join("\n").replaceAll("\u00a0", " ");
   const sees = (want, p) => until(want, async () => (await text(p)).includes(want));
   const type = async (s) => (await tab.keyboard.type(s), await tab.keyboard.press("Enter"));
+  // 像用户那样逐键输入：直接填值会绕过按键处理。
+  const write = async (field, value) => {
+    await field.click();
+    await tab.keyboard.press("Control+a");
+    await tab.keyboard.press("Delete");
+    await tab.keyboard.type(value);
+    assert.equal(await field.inputValue(), value);
+  };
   const state = async () => JSON.parse((await local("state")).body);
   const ready = { platform: "linux", local: true };
 
@@ -265,7 +273,7 @@ try {
   await active.click({ button: "right", position: { x: 200, y: 200 } });
   await shot(tab, "menu");
   await item("重命名").click();
-  await v.locator("#ask-input").fill("构建");
+  await write(v.locator("#ask-input"), "ci 构建");
   await tab.keyboard.press("Enter");
   await v.getByRole("tab", { name: "构建" }).waitFor();
 
@@ -274,8 +282,8 @@ try {
   await item("管理常用命令").click();
   const add = async (name, command, mode, more) => {
     await button("添加命令").click();
-    await v.locator("#c-name").fill(name);
-    await v.getByLabel("命令", { exact: true }).fill(command);
+    await write(v.locator("#c-name"), name);
+    await write(v.getByLabel("命令", { exact: true }), command);
     await v.getByLabel("点选后").selectOption(mode);
     await more?.();
     await button("确定").click();
@@ -286,10 +294,10 @@ try {
     await v.locator("#c-dir-pick").click();
     await v.locator("#c-proxy").check();
   });
-  await v.getByLabel("字号").fill("99");
+  await write(v.getByLabel("字号"), "99");
   await button("保存").click();
   await v.locator("#settings-error").getByText("字号").waitFor();
-  await v.getByLabel("字号").fill("16");
+  await write(v.getByLabel("字号"), "16");
   await shot(tab, "settings");
   await button("保存").click();
   await v.getByText("已保存").waitFor();
@@ -345,11 +353,11 @@ try {
   const remote = async (name) => (await button("远程连接").click(), await item(name).click());
   const calls = () => readFileSync(join(work, "ssh"), "utf8").trim().split("\n");
   await remote("添加服务器…");
-  await v.getByLabel("服务器", { exact: true }).fill("-oProxyCommand=x");
+  await write(v.getByLabel("服务器", { exact: true }), "-oProxyCommand=x");
   await button("保存并连接").click();
   await v.locator("#host-error").getByText("服务器地址无效").waitFor();
-  await v.getByLabel("服务器", { exact: true }).fill("ssh root@10.0.0.1:2222");
-  await v.locator("#h-name").fill("开发机");
+  await write(v.getByLabel("服务器", { exact: true }), "ssh root@10.0.0.1:2222");
+  await write(v.locator("#h-name"), "开发机");
   await v.locator("#h-keep").check();
   // 密钥：~/.ssh 里的直接列出；别处的先选文件夹。
   const key = v.getByLabel("密钥");
@@ -415,10 +423,10 @@ try {
   await button("修改 · 开发机").click();
   assert.equal(await v.locator("#h-port").inputValue(), "2222");
   await until("原来的密钥", async () => (await chosen()) === "id_test");
-  await v.locator("#h-name").fill("测试机");
+  await write(v.locator("#h-name"), "测试机");
   await button("确定").click();
   await button("添加服务器").click();
-  await v.getByLabel("服务器", { exact: true }).fill("me@web");
+  await write(v.getByLabel("服务器", { exact: true }), "me@web");
   await button("确定").click();
   await shot(tab, "hosts");
   await button("保存").click();
