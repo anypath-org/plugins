@@ -289,7 +289,7 @@ section[role="tabpanel"] {
 .chart {
   position: relative;
   height: 160px;
-  margin: 10px 0 22px 72px;
+  margin: 14px 0 22px;
   border-bottom: 1px solid var(--line);
   display: flex;
   gap: 2px;

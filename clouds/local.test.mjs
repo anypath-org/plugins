@@ -197,6 +197,30 @@ try {
   await a.view.getByLabel("账号", { exact: true }).selectOption({ label: "谷歌云" });
   assert.equal(await a.view.getByText("按产品（CNY）").count(), 0);
 
+  // 金额再大、货币名再长，刻度也在卡片内，且不压住图
+  const outside = await a.view.locator("#costs, main").first().evaluate((main) => {
+    const bad = [];
+    for (const top of [0.013, 2, 2712.5, 49300, 12345678]) {
+      const card = main.ownerDocument.createElement("div");
+      card.className = "card";
+      card.append(columns([{ label: "12月", full: "2026-12", value: top * 1e6 }], "SGD", "x"));
+      main.append(card);
+      const box = card.getBoundingClientRect();
+      const plot = card.querySelector(".chart").getBoundingClientRect();
+      for (const t of card.querySelectorAll(".grid span")) {
+        const r = t.getBoundingClientRect();
+        if (r.left < box.left + 12 || r.right > plot.left) bad.push(t.textContent);
+      }
+      if (top !== 49300) card.remove();
+      else card.id = "sample";
+    }
+    return bad;
+  });
+  assert.deepEqual(outside, []);
+  await a.view.locator("#sample").scrollIntoViewIfNeeded();
+  await shot(a, "large");
+  await a.view.locator("#sample").evaluate((e) => e.remove());
+
   // 程序发出余额和到期提醒
   const told = p1.lines.slice(1).map((l) => JSON.parse(l).notify.title);
   assert.ok(told.includes("余额不足") && told.includes("服务器即将到期"), told.join());

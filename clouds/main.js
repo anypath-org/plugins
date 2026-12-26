@@ -146,9 +146,11 @@ function columns(items, currency, label) {
   const top = Math.max(...items.map((i) => i.value), 0);
   if (!top) return hint("没有花费");
   const unit = 10 ** Math.floor(Math.log10(top));
-  const max = [1, 2, 2.5, 5, 10].map((n) => n * unit).find((n) => n >= top);
+  const max = [1, 2, 3, 4, 5, 6, 8, 10].map((n) => n * unit).find((n) => n >= top);
   const step = Math.ceil(items.length / 6);
-  const grid = [1, 0.5].map((f) => el("div", { className: "grid" }, el("span", { textContent: money(max * f, currency) })));
+  // 币种已写在标题里，刻度只写数字；左边按最长的刻度留位置。
+  const ticks = [1, 0.5].map((f) => new Intl.NumberFormat("zh-CN", { maximumSignificantDigits: 3 }).format((max * f) / 1e6));
+  const grid = ticks.map((t) => el("div", { className: "grid" }, el("span", { textContent: t })));
   grid.forEach((g, i) => (g.style.bottom = [100, 50][i] + "%"));
   const cols = items.map((item, i) => {
     const bar = el("i");
@@ -157,6 +159,7 @@ function columns(items, currency, label) {
   });
   const tip = el("div", { className: "tip", hidden: true });
   const chart = el("div", { className: "chart", tabIndex: 0 }, ...grid, ...cols, tip);
+  chart.style.marginLeft = Math.max(...ticks.map((t) => t.length)) + 1 + "ch";
   chart.setAttribute("role", "img");
   chart.setAttribute("aria-label", label + "，左右键逐项查看，下方有表格");
   let at = -1;
