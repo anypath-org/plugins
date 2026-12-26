@@ -90,7 +90,7 @@ PikPak、本地文件、下载任务、数据看板、文件同步、设备概�
 
 ## 云资源（AnyPath 1.0.11 起）
 
-官方原生插件「云资源」（`org.anypath.business.clouds`），需求与取舍见主仓库 `openspec/changes/clouds-plugin`。在电脑上查看阿里云和谷歌云的服务器、费用和余额，只调用查询接口；密钥加密保存在本机，加密密钥在 Windows、macOS 的系统凭据库，Linux 为数据目录中的 `key` 文件。配置同步默认关闭，开启后端到端加密。申请 `notifications` 和 `sync` 权限，需要 1.0.11-beta.14 及以上的客户端。
+官方原生插件「云资源」（`org.anypath.business.clouds`），需求与取舍见主仓库 `openspec/changes/clouds-plugin`。在电脑上查看阿里云和谷歌云的服务器、费用和余额，只调用查询接口；密钥加密保存在本机，加密密钥在 Windows、macOS 的系统凭据库，Linux 为数据目录中的 `key` 文件。配置同步默认关闭，开启后端到端加密。申请 `notifications` 和 `sync` 权限，需要 1.0.11-beta.15 及以上的客户端。
 
 - [clouds](clouds/)：界面。`main.js` 是总览、服务器和费用，`settings.js` 是账号、提醒和同步。同步的密文由页面经 `anypath.sync` 搬运，加密解密都在程序里。
 - [clouds-service](clouds-service/)：程序，Go 只用标准库、go-keyring 和代理解析。`aliyun.go`、`google.go` 列出了会调用的全部接口，新增接口必须是只读的；`data.go` 定时读取并缓存结果，`alert.go` 判断提醒，`sync.go` 是同步的格式、密钥与合并。
