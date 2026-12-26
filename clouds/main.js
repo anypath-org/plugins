@@ -707,6 +707,22 @@ function later() {
   );
 }
 
+// 铺到宿主的标题栏那一行，告诉它哪一段空着、可以拖动窗口。宿主自己显示标题栏时
+// （给出的高度为 0），这里不再重复名称。
+let told = "";
+function titleBar() {
+  if (!anypath.titleBar || $("app").hidden) return;
+  document.body.classList.toggle("titled", parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--anypath-title-height")) > 0);
+  const r = $("space").getBoundingClientRect();
+  const now = [Math.ceil(r.left), Math.floor(r.right)];
+  if (told === String(now)) return;
+  told = String(now);
+  anypath.titleBar(...now).catch(() => {});
+}
+const moved = new ResizeObserver(titleBar);
+for (const n of [document.documentElement, $("space"), $("tabs"), $("updated")]) moved.observe(n);
+new MutationObserver(titleBar).observe(document.documentElement, { attributeFilter: ["style"] });
+
 async function begin() {
   const ready = await anypath.ready;
   let problem = "";
@@ -723,6 +739,7 @@ async function begin() {
   $("unsupported").textContent = problem;
   $("unsupported").hidden = !problem;
   $("app").hidden = !!problem;
+  titleBar();
   if (problem) return;
   syncNow();
 }

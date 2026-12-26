@@ -67,11 +67,12 @@ function synced(op, value, revision) {
 }
 
 const read = (name) => readFileSync(join(here, name), "utf8");
-const page = (theme) => {
+const page = (theme, title) => {
   const bridge = `(() => { let n = 0, listen; const waiting = new Map();
     addEventListener("message", (e) => { if (e.data.changed) listen?.(e.data.changed); else waiting.get(e.data.n)?.(e.data.r); });
     const send = (m) => new Promise((done) => { waiting.set(++n, done); parent.postMessage({ n, ...m }, "*"); });
     window.anypath = {
+      titleBar: async (left, right) => { window.free = [left, right]; for (const [k, v] of Object.entries(${JSON.stringify(title)})) document.documentElement.style.setProperty("--anypath-title-" + k, v + "px"); return null; },
       ready: Promise.resolve({ local: true, platform: "windows" }),
       local: (path, init) => send({ path, init }),
       sync: { get: () => send({ sync: "get" }), set: (value, revision) => send({ sync: "set", value, revision }), onChange: (f) => { listen = f; } },
@@ -86,7 +87,7 @@ const dark =
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME });
 const errors = [];
-async function open(p, theme, width = 1100) {
+async function open(p, theme, width = 1100, title = { height: 56, left: 0, right: 138 }) {
   const tab = await browser.newPage({ viewport: { width, height: 820 }, locale: "zh-CN" });
   tab.setDefaultTimeout(8000);
   tab.on("pageerror", (e) => errors.push(e));
@@ -102,7 +103,7 @@ async function open(p, theme, width = 1100) {
       f.contentWindow.postMessage({ n, r }, "*");
     });
     f.srcdoc = html;
-  }, await page(theme));
+  }, await page(theme, title));
   space.tabs.add(tab);
   const view = tab.frameLocator("iframe");
   const click = (name) => view.getByRole("button", { name, exact: true }).click();
@@ -215,11 +216,27 @@ try {
   await a.view.getByLabel("搜索服务器").fill("website");
   await a.view.locator("tr[data-id]", { hasText: "website main" }).waitFor();
 
+  // 标签与名称同一行，不压到窗口按钮；空着的一段告诉宿主，滚动后仍在顶上
+  const bar = (w) =>
+    w.view.locator("body").evaluate((b) => {
+      const at = (q) => b.querySelector(q).getBoundingClientRect().toJSON();
+      return { free: window.free, name: at("#top h1"), tabs: at("#tabs"), refresh: at("#refresh"), top: at("#top"), width: innerWidth };
+    });
+  let t = await bar(a);
+  assert.ok(t.name.width > 0 && t.tabs.left > t.name.right && Math.abs(t.tabs.y + t.tabs.height / 2 - t.name.y - t.name.height / 2) < 3, JSON.stringify(t));
+  assert.ok(t.refresh.right <= t.width - 138 && t.free[0] >= t.tabs.right && t.free[1] <= t.refresh.left && t.free[1] - t.free[0] > 100, JSON.stringify(t));
+
+  assert.equal(await a.view.locator("body").evaluate((b) => getComputedStyle(b).backgroundColor), "rgb(247, 249, 251)");
+
   // 费用：两种货币分开；按账号筛选
   await a.go("费用");
   await a.sees("本月 按产品（CNY），共 ¥220.05");
   await a.sees("本月 按产品（USD）");
   await shot(a, "costs");
+  await a.view.locator("body").evaluate(() => scrollTo(0, 300));
+  assert.equal((await bar(a)).top.y, 0);
+  await shot(a, "scrolled");
+  await a.view.locator("body").evaluate(() => scrollTo(0, 0));
   await a.view.getByLabel("账号", { exact: true }).selectOption({ label: "谷歌云" });
   assert.equal(await a.view.getByText("按产品（CNY）").count(), 0);
 
@@ -266,7 +283,7 @@ try {
   for (const t of [cloud.id, cloud.secret, "Company", "website", key]) assert.ok(!space.value.includes(t), t);
 
   // 第二台电脑：错字被发现，输对后得到账号和备注
-  const b = await open(await program("two"), dark, 390);
+  const b = await open(await program("two"), dark, 390, { height: 56, left: 52, right: 0 });
   await b.click("已在另一台电脑上开启同步？输入同步密钥");
   const field = "在已开启同步的电脑上，从「设置 → 配置同步」查看";
   await b.type(field, key.slice(0, -1) + (key.endsWith("0") ? "1" : "0"));
@@ -280,6 +297,8 @@ try {
   await b.go("服务器");
   await b.view.locator("tr[data-id]", { hasText: "website main" }).waitFor();
   await shot(b, "narrow-servers");
+  t = await bar(b);
+  assert.ok(t.name.left >= 52 && t.tabs.top >= t.name.bottom && t.free[1] - t.free[0] > 100, JSON.stringify(t));
   const wide = await b.view.locator("body").evaluate((e) => e.ownerDocument.documentElement.scrollWidth);
   assert.ok(wide <= 390, "横向溢出 " + wide);
 

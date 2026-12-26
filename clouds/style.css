@@ -201,9 +201,10 @@ dialog {
   overflow-y: auto;
 }
 main {
-  max-width: 1120px;
+  --pad: clamp(12px, 3vw, 32px);
+  max-width: 1180px;
   margin: 0 auto;
-  padding: 12px 16px 32px;
+  padding: 0 var(--pad) 32px;
 }
 section[role="tabpanel"] {
   display: grid;
@@ -213,13 +214,59 @@ section[role="tabpanel"] {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 12px;
-  margin-bottom: 14px;
+  gap: 6px 12px;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  min-height: 56px;
+  padding: 6px 0 4px;
+  margin-bottom: 8px;
+  background: var(--bg);
+}
+#top h1 {
+  display: none;
+  margin: 0 8px 0 0;
+  font-size: 20px;
+}
+/* 与宿主的标题栏同一行：显示名称，让开窗口按钮。main 居中，两侧已有的空白也算上。 */
+.titled #top {
+  --side: calc(max(0px, (100vw - 1180px) / 2) + var(--pad));
+  padding-left: max(0px, var(--anypath-title-left, 0px) - var(--side));
+  padding-right: max(0px, var(--anypath-title-right, 0px) - var(--side));
+}
+.titled #top h1 {
+  display: block;
+}
+#space {
+  flex: 1;
+  align-self: stretch;
 }
 #tabs {
   display: flex;
   gap: 2px;
-  margin-right: auto;
+}
+@media (max-width: 640px) {
+  /* 名称单独一行，标签在下面 */
+  .titled #top {
+    padding-left: 0;
+    padding-right: 0;
+  }
+  .titled #top h1 {
+    margin-left: max(0px, var(--anypath-title-left, 0px) - var(--pad));
+  }
+  .titled #space {
+    order: 1;
+    flex: 1 0 40%;
+    min-height: 40px;
+    margin-right: max(0px, var(--anypath-title-right, 0px) - var(--pad));
+  }
+  .titled #tabs {
+    order: 2;
+    margin-right: auto;
+  }
+  .titled #refresh {
+    order: 3;
+  }
 }
 #tabs button {
   border: 0;
