@@ -252,6 +252,7 @@ body {
   position: absolute;
   inset: 0;
   display: flex;
+  background: var(--term-bg);
 }
 .screen[data-away] {
   visibility: hidden;
@@ -444,6 +445,48 @@ body {
 }
 .fields label > span {
   color: var(--muted);
+}
+#s-theme {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr));
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+#s-theme legend {
+  padding: 0 0 4px;
+  color: var(--muted);
+}
+.fields .scheme {
+  display: block;
+  position: relative;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.scheme:has(:checked) {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.scheme:has(:focus-visible) {
+  outline-width: 3px;
+}
+.scheme input {
+  position: absolute;
+  opacity: 0;
+}
+.scheme .colors {
+  display: flex;
+  gap: 4px;
+  margin-top: 6px;
+}
+.scheme i {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
 }
 .fields .check {
   display: flex;

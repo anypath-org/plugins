@@ -27,6 +27,7 @@ type Settings struct {
 	Shell    string    `json:"shell"` // "" for the first
 	Dir      string    `json:"dir"`   // "" for home
 	Proxy    string    `json:"proxy"` // "" for the client's
+	Theme    string    `json:"theme"` // of the view; "" for AnyPath's
 	Font     int       `json:"font"`
 	Notify   bool      `json:"notify"`
 	After    int       `json:"after"` // seconds a command runs before its end is told
@@ -58,6 +59,9 @@ func (s *Settings) check() error {
 	}
 	if s.Font < 8 || s.Font > 40 {
 		return errors.New("字号应在 8 到 40 之间")
+	}
+	if len(s.Theme) > 32 {
+		return errors.New("配色无效")
 	}
 	if s.After < 1 || s.After > 3600 {
 		return errors.New("提醒时间应在 1 到 3600 秒之间")

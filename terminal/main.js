@@ -134,7 +134,10 @@ const palettes = {
     brightBlack: "#5c6875", brightRed: "#d9473f", brightGreen: "#26924a", brightYellow: "#a37400", brightBlue: "#3478dd", brightMagenta: "#a256c7", brightCyan: "#148a96", brightWhite: "#4a5562",
   },
 };
-function theme() {
+// id 为空时跟随 AnyPath。
+function theme(id = state.settings.theme) {
+  const fixed = schemeTheme(id);
+  if (fixed) return fixed;
   const css = getComputedStyle(document.body);
   const probe = el("i", { hidden: true });
   document.body.append(probe);
@@ -152,6 +155,11 @@ function theme() {
     cursorAccent: css.backgroundColor,
     selectionBackground: anypath.theme === "dark" ? "#3d5a80aa" : "#a9cdf5aa",
   };
+}
+function paint() {
+  const t = theme();
+  $("stage").style.setProperty("--term-bg", t.background);
+  for (const x of terms.values()) x.x.options.theme = t;
 }
 const fonts = () =>
   (mac() ? '"SF Mono", Menlo, Monaco, ' : '"Cascadia Mono", "Cascadia Code", Consolas, "DejaVu Sans Mono", ') + '"PingFang SC", "Microsoft YaHei UI", "Noto Sans CJK SC", monospace';
@@ -779,11 +787,9 @@ addEventListener("focus", () => {
     $("unsupported").textContent = e.message;
     return show("unsupported", true);
   }
-  anypath.onTheme(() => {
-    const t = theme();
-    for (const x of terms.values()) x.x.options.theme = t;
-  });
+  anypath.onTheme(paint);
   show("app", true);
+  paint();
   restore();
   if (!tabs.length) openTab();
 })();

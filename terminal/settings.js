@@ -9,6 +9,7 @@ function openSettings(to) {
   $("s-shell").value = state.shells.some((x) => x.id === s.shell) ? s.shell : state.shells[0]?.id || "";
   $("s-dir").value = s.dir;
   $("s-dir").placeholder = state.home;
+  drawSchemes(s.theme);
   $("s-font").value = s.font;
   $("s-proxy").value = s.proxy.replace(/^http:\/\//, "");
   $("s-proxy-hint").textContent =
@@ -26,6 +27,21 @@ function openSettings(to) {
   show("settings", true);
   if (to) $(to).scrollIntoView();
   else $("settings").scrollTop = 0;
+}
+
+function drawSchemes(chosen) {
+  const known = Object.hasOwn(schemes, chosen) ? chosen : "";
+  for (const old of document.querySelectorAll(".scheme")) old.remove();
+  for (const id of ["", ...Object.keys(schemes)]) {
+    const t = theme(id);
+    const pick = el("input", { type: "radio", name: "theme", value: id, checked: id === known });
+    const colors = el("span", { className: "colors" }, ...["red", "green", "yellow", "blue", "magenta", "cyan"].map((c) => Object.assign(el("i"), { style: "background:" + t[c] })));
+    colors.setAttribute("aria-hidden", "true");
+    const box = el("label", { className: "scheme" }, pick, id ? schemes[id][0] : "跟随 AnyPath", colors);
+    box.style.background = t.background;
+    box.style.color = t.foreground;
+    $("s-theme").append(box);
+  }
 }
 
 const modes = { run: "在当前终端运行", type: "只填入", tab: "在新标签运行" };
@@ -206,6 +222,7 @@ const edited = () => ({
   shell: $("s-shell").value === (state.shells[0]?.id || "") && !state.settings.shell ? "" : $("s-shell").value,
   dir: $("s-dir").value.trim(),
   proxy: $("s-proxy").value.trim(),
+  theme: document.querySelector(".scheme input:checked").value,
   font: Number($("s-font").value),
   notify: $("s-notify").checked,
   after: Number($("s-after").value),
@@ -220,7 +237,7 @@ function closeSettings() {
 
 $("settings-open").onclick = () => openSettings();
 $("settings-close").onclick = async () => {
-  const shape = (s) => JSON.stringify([s.shell, s.dir, s.proxy.replace(/^http:\/\//, ""), s.font, s.notify, s.after, s.commands.map((c) => [c.name, c.command, c.mode, c.dir || "", !!c.proxy]), s.hosts.map((h) => [h.name, h.address, h.port || 0, h.key || "", !!h.keep])]);
+  const shape = (s) => JSON.stringify([s.shell, s.dir, s.proxy.replace(/^http:\/\//, ""), s.theme, s.font, s.notify, s.after, s.commands.map((c) => [c.name, c.command, c.mode, c.dir || "", !!c.proxy]), s.hosts.map((h) => [h.name, h.address, h.port || 0, h.key || "", !!h.keep])]);
   if (shape(edited()) !== shape(state.settings) && (await ask("放弃没有保存的改动？", "", "放弃", { danger: true })) === null) return;
   closeSettings();
 };
@@ -228,6 +245,7 @@ $("settings-save").onclick = async () => {
   show("settings-error", false);
   try {
     state.settings = await call("settings", { settings: edited() });
+    paint();
     for (const t of terms.values()) {
       t.x.options.fontSize = state.settings.font;
       t.fit();

@@ -80,7 +80,7 @@ const page = (ready, theme) => {
       pickDirectory: () => Promise.resolve(${JSON.stringify(place)}),
       local: (path, init) => new Promise((done) => { waiting.set(++n, done); parent.postMessage({ n, path, init }, "*"); }),
     }; })()`;
-  assert.deepEqual(names, ["index.html", "vendor.js", "main.js", "settings.js", "vendor.css", "style.css"]);
+  assert.deepEqual(names, ["index.html", "vendor.js", "themes.js", "main.js", "settings.js", "vendor.css", "style.css"]);
   let html = read("index.html");
   for (const name of names.slice(1))
     html = name.endsWith(".js")
@@ -298,11 +298,31 @@ try {
   await button("保存").click();
   await v.locator("#settings-error").getByText("字号").waitFor();
   await write(v.getByLabel("字号"), "16");
+  // 配色：默认跟随 AnyPath；所有配色的文字都看得清。
+  assert.equal(await v.locator(".scheme").count(), 11);
+  assert(await v.getByRole("radio", { name: "跟随 AnyPath" }).isChecked());
+  const dim = await v.locator("body").evaluate(() => {
+    const light = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255).map((x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)).reduce((n, x, i) => n + x * [0.2126, 0.7152, 0.0722][i], 0);
+    return Object.keys(schemes).filter((id) => {
+      const t = schemeTheme(id);
+      if (Object.keys(t).length !== 21 || !Object.values(t).every((c) => /^#[0-9a-f]{6}$/.test(c))) return true;
+      const [a, b] = [light(t.background), light(t.foreground)].sort((x, y) => y - x);
+      return (a + 0.05) / (b + 0.05) < 4.5;
+    });
+  });
+  assert.deepEqual(dim, []);
+  await v.getByText("Dracula").click();
   await shot(tab, "settings");
+  await v.locator("#s-theme").scrollIntoViewIfNeeded();
+  await shot(tab, "schemes");
   await button("保存").click();
   await v.getByText("已保存").waitFor();
   const settings = (await state()).settings;
   assert.equal(settings.font, 16);
+  assert.equal(settings.theme, "dracula");
+  const ground = () => active.locator(".xterm-scrollable-element").first().evaluate((e) => [getComputedStyle(e).backgroundColor, getComputedStyle(e.closest(".screen")).backgroundColor].join());
+  await until("换了配色", async () => (await ground()) === "rgb(40, 42, 54),rgb(40, 42, 54)");
+  await shot(tab, "dracula");
   assert.deepEqual(settings.commands.map((c) => c.mode), ["run", "type", "tab"]);
   await button("常用命令").click();
   await item("状态").click();
@@ -438,6 +458,12 @@ try {
   await sees("$ ");
   await type("clear; for i in 1 2 3 4 5 6 7; do printf \"\\033[3${i}m颜色$i \\033[9${i}m亮$i\\033[0m \"; done; echo");
   await sees("颜色7");
+  // 离开再回来还是选定的配色。
+  assert.match(await ground(), /^rgb\(40, 42, 54\)/);
+  await local("settings", { method: "POST", body: JSON.stringify({ settings: { ...(await state()).settings, theme: "" } }) });
+  await open(ready, dark);
+  await sees("颜色7");
+  await until("跟随 AnyPath", async () => (await ground()) === "rgb(18, 23, 29),rgb(18, 23, 29)");
   await shot(tab, "dark");
   await tab.setViewportSize({ width: 380, height: 700 });
   await until("不横向溢出", () => v.locator("body").evaluate((e) => e.ownerDocument.documentElement.scrollWidth <= 380));

@@ -381,7 +381,7 @@ func TestSettings(t *testing.T) {
 		t.Fatal(l)
 	}
 	for want, f := range map[string]func(*Settings){
-		"代理地址无效": func(s *Settings) { s.Proxy = "nothing" }, "字号": func(s *Settings) { s.Font = 0 }, "提醒时间": func(s *Settings) { s.After = 0 },
+		"配色无效": func(s *Settings) { s.Theme = strings.Repeat("x", 33) }, "代理地址无效": func(s *Settings) { s.Proxy = "nothing" }, "字号": func(s *Settings) { s.Font = 0 }, "提醒时间": func(s *Settings) { s.After = 0 },
 		"命令不能为空": func(s *Settings) { s.Commands = []Command{{Mode: "run"}} }, "使用方式": func(s *Settings) { s.Commands = []Command{{Command: "x"}} },
 	} {
 		x := defaults()

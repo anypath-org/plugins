@@ -3,10 +3,10 @@
   "view": "native",
   "id": "org.anypath.business.terminal",
   "name": "终端",
-  "version": "1.1.2",
+  "version": "1.2.0",
   "engines": { "anypath": ">=1.0.11" },
   "description": "在 AnyPath 里使用这台电脑的终端：多标签和分屏，可选 PowerShell、WSL、Git Bash 或 zsh 等；可保存服务器一键 SSH 连接，断线可重连并回到原来的画面；支持常用命令和走代理，命令跑完时提醒。切到别的页面后继续运行，退出 AnyPath 时结束。",
-  "changelog": "修正「添加服务器」和「重命名」里无法用键盘输入。",
+  "changelog": "终端设置里可以选配色：One Dark、Dracula、Tokyo Night、Nord、Solarized 等 10 种，默认跟随 AnyPath。",
   "icon": "terminal",
   "permissions": ["notifications"]
 }

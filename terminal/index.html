@@ -49,6 +49,7 @@
             ><span>默认启动目录（不填为用户目录）</span>
             <span class="row"><input id="s-dir" type="text" aria-label="默认启动目录" autocomplete="off" spellcheck="false" /><button type="button" id="s-dir-pick" class="btn">选择</button></span>
           </label>
+          <fieldset id="s-theme"><legend>配色</legend></fieldset>
           <label><span>字号</span><input id="s-font" type="number" min="8" max="40" /></label>
           <label
             ><span>代理地址</span><input id="s-proxy" type="text" autocomplete="off" spellcheck="false" placeholder="127.0.0.1:7890" /><small id="s-proxy-hint"></small
@@ -120,6 +121,7 @@
     </dialog>
     <div id="toasts" class="toasts"></div>
     <script src="vendor.js"></script>
+    <script src="themes.js"></script>
     <script src="main.js"></script>
     <script src="settings.js"></script>
   </body>
