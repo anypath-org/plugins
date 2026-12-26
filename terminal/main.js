@@ -239,7 +239,9 @@ class Term {
     this.x.attachCustomKeyEventHandler((e) => this.key(e));
     this.screen = el("div", { className: "term" });
     this.ended = el("div", { className: "ended", hidden: true });
-    this.box = el("div", { className: "pane" }, this.screen, this.ended);
+    this.size = el("div", { className: "size", hidden: true });
+    this.size.setAttribute("aria-hidden", "true");
+    this.box = el("div", { className: "pane" }, this.screen, this.ended, this.size);
     this.box.addEventListener("focusin", () => activate(this.info.id));
     this.box.addEventListener("contextmenu", (e) => this.menu(e));
     new ResizeObserver(() => this.fit()).observe(this.screen);
@@ -253,9 +255,17 @@ class Term {
     if (!this.reading) {
       this.reading = true;
       this.resize();
-      this.x.onResize(() => (this.resize(), drawStatus()));
+      this.x.onResize(() => (this.resize(), this.showSize()));
       this.read();
     }
+  }
+
+  // 大小改变时短暂显示行列数。
+  showSize() {
+    this.size.textContent = `${this.x.cols} × ${this.x.rows}`;
+    this.size.hidden = false;
+    clearTimeout(this.sized);
+    this.sized = setTimeout(() => (this.size.hidden = true), 900);
   }
 
   // 尺寸只发最新的，一次一个，避免先后颠倒。
@@ -494,7 +504,7 @@ function drawTabs() {
     ...tabs.map((t) => {
       const term = terms.get(t.active);
       const text = term.label();
-      const pick = el("button", { type: "button", className: "label", title: text, onclick: () => select(t) }, term.info.remote ? el("i", { className: term.over ? "dot off" : "dot" }) : icon("prompt"), term.info.proxy ? el("small", { textContent: "代理" }) : null, text);
+      const pick = el("button", { type: "button", className: "label", title: about(term), onclick: () => select(t) }, term.info.remote ? el("i", { className: term.over ? "dot off" : "dot" }) : icon("prompt"), term.info.proxy ? el("small", { textContent: "代理" }) : null, text);
       pick.setAttribute("role", "tab");
       pick.setAttribute("aria-selected", t === current);
       pick.ondblclick = () => rename(term);
@@ -506,25 +516,21 @@ function drawTabs() {
       return box;
     }),
   );
-  drawStatus();
+  drawTools();
   if (!current && !$("home").hidden) drawHome();
   $("tabs").querySelector("[data-current]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
 
-// 底部一行：当前终端是什么。远程的只知道 ssh 还在不在，不知道有没有登录。
-function drawStatus() {
+function drawTools() {
   const t = active();
-  show("status", !!t);
   show("tools", !!t);
   show("files-open", canMove(t));
-  if (!t) return;
-  const { remote, address, kept, kind, proxy } = t.info;
-  const parts = remote ? [el("i", { className: t.over ? "dot off" : "dot" }), t.over ? "已断开" : "已打开", address] : [kind];
-  $("status").replaceChildren(
-    ...parts.map((p) => (typeof p === "string" ? el("span", { textContent: p }) : p)),
-    ...[kept && "保持会话 · " + kept, proxy && "走代理"].filter(Boolean).map((p) => el("span", { className: "wide", textContent: p })),
-    el("span", { className: "size", textContent: `${t.x.cols} × ${t.x.rows}` }),
-  );
+}
+// 鼠标停在标签上时的说明。远程的只知道 ssh 还在不在，不知道有没有登录。
+function about(term) {
+  const { remote, address, kept } = term.info;
+  if (!remote) return term.label();
+  return [term.label(), address, kept && "保持会话 · " + kept, term.over && "已断开"].filter((x, i, all) => x && all.indexOf(x) === i).join("\n");
 }
 
 function select(tab) {

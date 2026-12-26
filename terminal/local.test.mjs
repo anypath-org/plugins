@@ -163,14 +163,21 @@ try {
   await v.getByText("远程服务器").waitFor();
   await button("jump").waitFor();
   await shot(tab, "home-first");
-  assert(!(await button("分屏").isVisible()) && !(await v.locator("#status").isVisible()));
+  assert(!(await button("分屏").isVisible()));
   assert.equal((await state()).sessions.length, 0);
   await until("焦点", () => v.locator("#go-text").evaluate((b) => b === document.activeElement));
   await tab.keyboard.press("Enter");
   await sees("$ ");
   assert(!(await v.locator("#home").isVisible()));
   assert(await button("分屏").isVisible());
-  await v.locator("#status").getByText(/^\d+ × \d+$/).waitFor();
+  // 行列数平时不显示，改变大小时出现一会儿。
+  const sized = v.locator(".screen:not([data-away]) .size");
+  assert.equal(await sized.isVisible(), false);
+  await tab.setViewportSize({ width: 1000, height: 700 });
+  await sized.getByText(/^\d+ × \d+$/).waitFor();
+  await shot(tab, "size");
+  await sized.waitFor({ state: "hidden" });
+  await tab.setViewportSize({ width: 1100, height: 700 });
   await type("echo 中文-$((40+2)) && tty | wc -l");
   await sees("中文-42");
   // 尺寸跟着窗口。
@@ -502,7 +509,7 @@ try {
   await button("测试机").click();
   await v.getByRole("tab", { name: "测试机" }).waitFor();
   await sees("remote$ ");
-  assert.match(await v.locator("#status").innerText(), /已打开\s+root@10\.0\.0\.1:2222\s+保持会话 · main/);
+  assert.equal(await v.getByRole("tab", { name: "测试机" }).getAttribute("title"), "测试机\nroot@10.0.0.1:2222\n保持会话 · main");
   await shot(tab, "session");
   // 在宿主的标题栏那一行：让开窗口按钮，空着的一段交给宿主拖动窗口。
   const root = v.locator("html");

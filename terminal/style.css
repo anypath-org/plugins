@@ -454,23 +454,6 @@ svg.icon {
 #tools {
   display: flex;
 }
-#status {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 5px 18px 7px;
-  font-size: 12px;
-  color: var(--muted);
-}
-#status span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-#status .size {
-  flex: none;
-  margin-left: auto;
-}
 .dot {
   display: inline-block;
   flex: none;
@@ -485,7 +468,7 @@ svg.icon {
 }
 .screen {
   position: absolute;
-  inset: 8px 8px 0;
+  inset: 8px;
   display: flex;
   overflow: hidden;
   border: 1px solid var(--line);
@@ -897,7 +880,7 @@ dialog::backdrop {
   position: fixed;
   z-index: 2;
   right: 16px;
-  bottom: 44px;
+  bottom: 20px;
   width: min(360px, calc(100vw - 32px));
   padding: 10px 12px;
   border: 1px solid var(--line);
@@ -941,7 +924,7 @@ dialog::backdrop {
 #drop-here {
   position: absolute;
   z-index: 2;
-  inset: 8px 8px 0;
+  inset: 8px;
   display: grid;
   place-items: center;
   border: 2px dashed var(--accent);
@@ -950,10 +933,22 @@ dialog::backdrop {
   font-size: 16px;
   pointer-events: none;
 }
+.pane > .size {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  padding: 6px 14px;
+  border-radius: 8px;
+  background: #18212be0;
+  color: #fff;
+  pointer-events: none;
+}
 .toasts {
   position: fixed;
   z-index: 5;
-  bottom: 44px;
+  bottom: 20px;
   left: 20px;
   right: 16px;
   display: grid;
@@ -981,8 +976,7 @@ dialog::backdrop {
   }
 }
 @media (max-width: 560px) {
-  .host .plan,
-  #status .wide {
+  .host .plan {
     display: none;
   }
 }
