@@ -31,9 +31,12 @@ type Settings struct {
 	Notify   bool      `json:"notify"`
 	After    int       `json:"after"` // seconds a command runs before its end is told
 	Commands []Command `json:"commands"`
+	Hosts    []Host    `json:"hosts"`
 }
 
-func defaults() Settings { return Settings{Font: 14, Notify: true, After: 10, Commands: []Command{}} }
+func defaults() Settings {
+	return Settings{Font: 14, Notify: true, After: 10, Commands: []Command{}, Hosts: []Host{}}
+}
 
 func loadSettings(file string) Settings {
 	s := defaults()
@@ -76,6 +79,17 @@ func (s *Settings) check() error {
 		}
 		if c.Mode != "tab" {
 			c.Dir, c.Proxy = "", false
+		}
+	}
+	if len(s.Hosts) > 200 {
+		return errors.New("最多保存 200 台服务器")
+	}
+	if s.Hosts == nil {
+		s.Hosts = []Host{}
+	}
+	for i := range s.Hosts {
+		if err := s.Hosts[i].check(); err != nil {
+			return err
 		}
 	}
 	return nil

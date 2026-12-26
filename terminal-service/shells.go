@@ -16,6 +16,9 @@ type shell struct {
 	env  []string
 	// opaque: what runs inside cannot be seen from here (WSL).
 	opaque bool
+	// host: ssh to a server; slot tells its terminals apart.
+	host *Host
+	slot int
 }
 
 var proxyNames = []string{"HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY"}

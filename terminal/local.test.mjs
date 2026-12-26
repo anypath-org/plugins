@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -24,6 +24,20 @@ for (const d of [data, place, bin]) mkdirSync(d);
 writeFileSync(join(work, ".bash_profile"), "PS1='$ '\n");
 // 打开网页时记下地址，不启动真的浏览器。
 writeFileSync(join(bin, "xdg-open"), `#!/bin/sh\necho "$1" >> '${work}/pages'\n`, { mode: 0o755 });
+// 假的 ssh：记下参数，down 在时连不上，cut 在时退出算断线。真实的 sshd 在程序测试里。
+writeFileSync(
+  join(bin, "ssh"),
+  `#!/bin/bash
+echo "$@" >> '${work}/ssh'
+[ -e '${work}/down' ] && { echo 'ssh: connect to host: Connection refused'; exit 255; }
+PS1='remote$ ' bash --norc --noprofile
+[ -e '${work}/cut' ] && exit 255
+exit 0
+`,
+  { mode: 0o755 },
+);
+mkdirSync(join(work, ".ssh"));
+writeFileSync(join(work, ".ssh/config"), "Host jump *.lan\n  HostName 10.0.0.9\nHost *\n");
 execFileSync("go", ["build", "-o", join(work, "program"), "."], { cwd: join(here, "../terminal-service") });
 
 const token = randomBytes(16).toString("hex");
@@ -258,7 +272,7 @@ try {
   await item("管理常用命令").click();
   const add = async (name, command, mode, more) => {
     await button("添加命令").click();
-    await v.getByLabel("名称（可不填）").fill(name);
+    await v.locator("#c-name").fill(name);
     await v.getByLabel("命令", { exact: true }).fill(command);
     await v.getByLabel("点选后").selectOption(mode);
     await more?.();
@@ -324,6 +338,71 @@ try {
   assert.equal((await state()).sessions.length, 0);
   await button("打开终端").click();
   await sees("$ ");
+
+  // 远程连接：添加即连接；断线后按回车在原处重连；关闭要确认。
+  const remote = async (name) => (await button("远程连接").click(), await item(name).click());
+  const calls = () => readFileSync(join(work, "ssh"), "utf8").trim().split("\n");
+  await remote("添加服务器…");
+  await v.getByLabel("服务器", { exact: true }).fill("-oProxyCommand=x");
+  await button("保存并连接").click();
+  await v.locator("#host-error").getByText("服务器地址无效").waitFor();
+  await v.getByLabel("服务器", { exact: true }).fill("ssh root@10.0.0.1:2222");
+  await v.locator("#h-name").fill("开发机");
+  await v.locator("#h-keep").check();
+  await shot(tab, "host");
+  await tab.keyboard.press("Tab");
+  await button("保存并连接").click();
+  await v.getByRole("tab", { name: "开发机" }).waitFor();
+  await sees("remote$ ");
+  assert.match(calls()[0], /-p 2222 -- root@10\.0\.0\.1 exec sh -c .*-A -s main;/);
+  await tab.keyboard.press("Control+Shift+D");
+  await until("两格", async () => (await pane.count()) === 2);
+  await sees("remote$ ");
+  assert.match(calls()[1], /-A -s main-2;/);
+  writeFileSync(join(work, "cut"), "");
+  await type("exit");
+  await v.getByText("没有连上，或连接已断开").waitFor();
+  await shot(tab, "cut");
+  rmSync(join(work, "cut"));
+  await tab.keyboard.press("Enter");
+  await v.getByText("没有连上，或连接已断开").waitFor({ state: "detached" });
+  await sees("remote$ ");
+  assert.match(calls()[2], /-A -s main-2;/, "回到原来的会话");
+  await type("echo back''again");
+  await sees("backagain");
+  // 保持会话的不用问。
+  await button("关闭 · 开发机").click();
+  await until("一个标签", async () => (await tabsShown.count()) === 1);
+  // 配置里的主机；连不上时说明，菜单里不列通配符。
+  await button("远程连接").click();
+  await v.getByText("来自 ~/.ssh/config").waitFor();
+  assert.equal(await v.getByRole("menuitem", { name: /\*/ }).count(), 0);
+  await shot(tab, "remote-menu");
+  writeFileSync(join(work, "down"), "");
+  await item("jump").click();
+  await v.getByText("没有连上，或连接已断开").waitFor();
+  await sees("Connection refused");
+  rmSync(join(work, "down"));
+  await button("重新连接").click();
+  await sees("remote$ ");
+  assert.match(calls().at(-1), /-- jump$/);
+  await button("关闭 · jump").click();
+  await v.getByText("断开与服务器的连接？").waitFor();
+  await v.locator("#ask-yes").click();
+  await until("一个标签", async () => (await tabsShown.count()) === 1);
+  // 管理。
+  await remote("管理服务器");
+  await button("修改 · 开发机").click();
+  assert.equal(await v.locator("#h-port").inputValue(), "2222");
+  await v.locator("#h-name").fill("测试机");
+  await button("确定").click();
+  await button("添加服务器").click();
+  await v.getByLabel("服务器", { exact: true }).fill("me@web");
+  await button("确定").click();
+  await shot(tab, "hosts");
+  await button("保存").click();
+  await until("已保存", async () => (await state()).settings.hosts.map((h) => h.name + h.address).join() === "测试机root@10.0.0.1,me@web");
+  assert.equal((await state()).settings.commands.length, 3);
 
   // 深色、窄窗口。
   await open(ready, dark);

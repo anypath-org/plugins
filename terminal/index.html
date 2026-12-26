@@ -15,6 +15,7 @@
         <button type="button" id="new" class="btn quiet" aria-label="新终端" title="新终端">＋</button>
         <button type="button" id="new-menu" class="btn quiet" aria-label="选择终端类型" aria-haspopup="menu" title="选择终端类型">▾</button>
         <span class="space"></span>
+        <button type="button" id="remote" class="btn quiet" aria-haspopup="menu">远程连接</button>
         <button type="button" id="commands" class="btn quiet" aria-haspopup="menu">常用命令</button>
         <button type="button" id="split" class="btn quiet" aria-haspopup="menu">分屏</button>
         <button type="button" id="settings-open" class="btn quiet">设置</button>
@@ -55,6 +56,10 @@
           <label class="check"><input id="s-notify" type="checkbox" /><span>没在看终端时，命令跑完或程序响铃就提醒</span></label>
           <label id="l-after"><span>命令运行超过多少秒才提醒</span><input id="s-after" type="number" min="1" max="3600" /></label>
         </div>
+        <h3 id="s-hosts">远程连接</h3>
+        <ul id="host-list" class="cards"></ul>
+        <p id="no-hosts" class="hint">还没有保存服务器。</p>
+        <div><button type="button" id="host-add" class="btn">添加服务器</button></div>
         <h3 id="s-commands">常用命令</h3>
         <ul id="command-list" class="cards"></ul>
         <p id="no-commands" class="hint">还没有常用命令。</p>
@@ -84,6 +89,24 @@
       <div class="row end">
         <button type="button" id="c-cancel" class="btn">取消</button>
         <button type="button" id="c-save" class="btn primary">确定</button>
+      </div>
+    </dialog>
+    <dialog id="host" aria-labelledby="host-title">
+      <h3 id="host-title"></h3>
+      <p id="host-error" class="error" role="alert" hidden></p>
+      <div class="fields">
+        <label><span>服务器</span><input id="h-address" type="text" placeholder="root@192.168.1.10" autocomplete="off" autocapitalize="off" spellcheck="false" /></label>
+        <label><span>名称（可不填）</span><input id="h-name" type="text" maxlength="64" autocomplete="off" /></label>
+        <label><span>端口（不填为 22）</span><input id="h-port" type="number" min="1" max="65535" /></label>
+        <label><span>密钥文件（可不填）</span><input id="h-key" type="text" placeholder="~/.ssh/id_ed25519" autocomplete="off" autocapitalize="off" spellcheck="false" /></label>
+        <label class="check"
+          ><input id="h-keep" type="checkbox" /><span>保持会话：断线后任务继续运行，重连时回到原来的画面<small>需要服务器上装有 tmux，没有时照常连接。</small></span></label
+        >
+        <p class="hint">密码在连接后的终端里输入，不会保存。</p>
+      </div>
+      <div class="row end">
+        <button type="button" id="h-cancel" class="btn">取消</button>
+        <button type="button" id="h-save" class="btn primary"></button>
       </div>
     </dialog>
     <dialog id="ask" aria-labelledby="ask-title">

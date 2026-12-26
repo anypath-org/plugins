@@ -1,7 +1,8 @@
 // 终端设置和常用命令的管理。
 let commands = [];
+let hosts = [];
 
-function openSettings(toCommands) {
+function openSettings(to) {
   closeFind(true);
   const s = state.settings;
   $("s-shell").replaceChildren(...state.shells.map((x) => new Option(x.name, x.id)));
@@ -19,9 +20,11 @@ function openSettings(toCommands) {
   show("l-after", s.notify);
   commands = s.commands.map((c) => ({ ...c }));
   drawCommands();
+  hosts = s.hosts.map((h) => ({ ...h }));
+  drawHosts();
   show("settings-error", false);
   show("settings", true);
-  if (toCommands) $("s-commands").scrollIntoView();
+  if (to) $(to).scrollIntoView();
   else $("settings").scrollTop = 0;
 }
 
@@ -81,6 +84,68 @@ $("c-save").onclick = () => {
 };
 $("command-add").onclick = () => editCommand(-1);
 
+// ---- 服务器 ----
+
+function drawHosts() {
+  show("no-hosts", !hosts.length);
+  $("host-list").replaceChildren(
+    ...hosts.map((h, i) => {
+      const name = h.name || h.address;
+      const up = button("↑", () => (hosts.splice(i - 1, 0, ...hosts.splice(i, 1)), drawHosts()), "quiet", "上移 · " + name);
+      up.disabled = !i;
+      return el(
+        "li",
+        {},
+        el(
+          "div",
+          { className: "name" },
+          el("strong", { textContent: name }),
+          h.name ? el("code", { textContent: h.address }) : null,
+          el("small", { textContent: [h.port && "端口 " + h.port, h.key, h.keep && "保持会话"].filter(Boolean).join(" · ") }),
+        ),
+        up,
+        button("修改", () => editHost("确定", (n) => ((hosts[i] = n), drawHosts()), h), "", "修改 · " + name),
+        button("删除", () => (hosts.splice(i, 1), drawHosts()), "", "删除 · " + name),
+      );
+    }),
+  );
+}
+
+// done 可以抛出错误，显示在对话框里。
+function editHost(yes, done, h = {}) {
+  $("host-title").textContent = h.address ? "修改服务器" : "添加服务器";
+  for (const k of ["address", "name", "port", "key"]) $("h-" + k).value = h[k] || "";
+  $("h-keep").checked = !!h.keep;
+  $("h-save").textContent = yes;
+  $("h-save").disabled = false;
+  show("host-error", false);
+  $("h-save").onclick = async () => {
+    // 从别处复制来的整条命令也认得开头的 ssh。
+    const address = $("h-address").value.trim().replace(/^ssh\s+/, "");
+    if (!address) return $("h-address").focus();
+    $("h-save").disabled = true;
+    try {
+      await done({ id: h.id || "", name: $("h-name").value.trim(), address, port: Number($("h-port").value) || 0, key: $("h-key").value.trim(), keep: $("h-keep").checked });
+      $("host").close();
+    } catch (e) {
+      $("host-error").textContent = e.message;
+      show("host-error", true);
+    }
+    $("h-save").disabled = false;
+  };
+  $("host").showModal();
+}
+$("h-cancel").onclick = () => $("host").close();
+$("host").onkeydown = (e) => e.key === "Enter" && !e.isComposing && e.target.tagName === "INPUT" && $("h-save").click();
+$("host-add").onclick = () => editHost("确定", (h) => (hosts.push(h), drawHosts()));
+
+// 从菜单添加：立即保存并连接。
+const addHost = () =>
+  editHost("保存并连接", async (h) => {
+    state.settings = await call("settings", { settings: { ...state.settings, hosts: [...state.settings.hosts, h] } });
+    openTab({ shell: "host:" + state.settings.hosts.at(-1).id });
+  });
+
 for (const id of ["s-dir", "c-dir"])
   $(id + "-pick").onclick = async (e) => {
     e.preventDefault();
@@ -97,6 +162,7 @@ const edited = () => ({
   notify: $("s-notify").checked,
   after: Number($("s-after").value),
   commands,
+  hosts,
 });
 
 function closeSettings() {
@@ -104,9 +170,9 @@ function closeSettings() {
   active()?.x.focus();
 }
 
-$("settings-open").onclick = () => openSettings(false);
+$("settings-open").onclick = () => openSettings();
 $("settings-close").onclick = async () => {
-  const shape = (s) => JSON.stringify([s.shell, s.dir, s.proxy.replace(/^http:\/\//, ""), s.font, s.notify, s.after, s.commands.map((c) => [c.name, c.command, c.mode, c.dir || "", !!c.proxy])]);
+  const shape = (s) => JSON.stringify([s.shell, s.dir, s.proxy.replace(/^http:\/\//, ""), s.font, s.notify, s.after, s.commands.map((c) => [c.name, c.command, c.mode, c.dir || "", !!c.proxy]), s.hosts.map((h) => [h.name, h.address, h.port || 0, h.key || "", !!h.keep])]);
   if (shape(edited()) !== shape(state.settings) && (await ask("放弃没有保存的改动？", "", "放弃", { danger: true })) === null) return;
   closeSettings();
 };

@@ -147,6 +147,20 @@ func findShells() []shell {
 	return out
 }
 
+// sshCommand runs ssh from a login shell: programs that the configuration
+// starts (ProxyCommand) need the user's PATH.
+func sshCommand(args []string) (string, []string, error) {
+	path, err := exec.LookPath("ssh")
+	if err != nil || !filepath.IsAbs(path) {
+		return "", nil, errors.New("没有找到 ssh，请先安装 OpenSSH 客户端")
+	}
+	line := "exec"
+	for _, a := range append([]string{path}, args...) {
+		line += " '" + strings.ReplaceAll(a, "'", `'\''`) + "'"
+	}
+	return loginShell(), []string{"-l", "-c", line}, nil
+}
+
 // localized gives shells a language where the desktop did not pass one;
 // without it Chinese is shown as question marks.
 func localized(env []string) []string {

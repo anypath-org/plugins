@@ -527,3 +527,11 @@ dialog::backdrop {
 .toast.error {
   border-left: 4px solid #fbbf24;
 }
+@media (max-width: 560px) {
+  #bar {
+    flex-wrap: wrap;
+  }
+  #tabs {
+    flex: 1 1 calc(100% - 90px);
+  }
+}

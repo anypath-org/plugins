@@ -47,6 +47,7 @@ type session struct {
 	acked   int64         // how far the view has read
 	polled  time.Time
 	watched time.Time // until then the user is looking at it
+	ending  bool      // closed by the user
 	over    bool
 	code    int
 	input   []byte
@@ -110,7 +111,11 @@ func (s *session) run() {
 	s.mu.Lock()
 	s.over, s.code = true, code
 	s.wake()
+	lost := s.shell.host != nil && code == disconnected && !s.ending && time.Now().After(s.watched)
 	s.mu.Unlock()
+	if lost {
+		s.tell(s, "连接已断开")
+	}
 	close(s.done)
 }
 
@@ -260,6 +265,9 @@ func (s *session) watch() {
 
 // End closes the terminal and what runs in it, also what outlives the shell.
 func (s *session) End() {
+	s.mu.Lock()
+	s.ending = true
+	s.mu.Unlock()
 	s.t.Hangup()
 	for end := time.Now().Add(graceTime); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
 		select {

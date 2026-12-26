@@ -3,10 +3,10 @@
   "view": "native",
   "id": "org.anypath.business.terminal",
   "name": "终端",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "engines": { "anypath": ">=1.0.11" },
-  "description": "在 AnyPath 里使用这台电脑的终端：多标签和分屏，可选 PowerShell、命令提示符、WSL、Git Bash 或 zsh 等；支持常用命令、启动目录和走代理，命令跑完时提醒。切到别的页面后命令继续运行，退出 AnyPath 时结束。",
-  "changelog": "首个版本：多标签、分屏、搜索、常用命令、启动目录、走代理启动和命令跑完提醒。",
+  "description": "在 AnyPath 里使用这台电脑的终端：多标签和分屏，可选 PowerShell、命令提示符、WSL、Git Bash 或 zsh 等；可保存 Linux 服务器一键 SSH 连接，断线重连后回到原来的画面；支持常用命令、启动目录和走代理，命令跑完时提醒。切到别的页面后命令继续运行，退出 AnyPath 时结束。",
+  "changelog": "新增远程连接：保存服务器或使用 ~/.ssh/config 里的主机，一点即连；断线可一键重连，选「保持会话」后任务不中断。",
   "icon": "terminal",
   "permissions": ["notifications"]
 }

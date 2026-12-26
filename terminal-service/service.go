@@ -49,12 +49,15 @@ type sessionView struct {
 	Name  string `json:"name"`
 	Dir   string `json:"dir"`
 	Proxy bool   `json:"proxy"`
+	// Remote: a server; Keep: what runs there outlives the connection.
+	Remote bool `json:"remote"`
+	Keep   bool `json:"keep"`
 }
 
 func (s *session) view() sessionView {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return sessionView{s.id, s.shell.ID, s.shell.Name, s.name, s.dir, s.proxy}
+	return sessionView{s.id, s.shell.ID, s.shell.Name, s.name, s.dir, s.proxy, s.shell.host != nil, s.shell.host != nil && s.shell.host.Keep}
 }
 
 func (s *Service) state() any {
@@ -65,7 +68,7 @@ func (s *Service) state() any {
 		list = append(list, x.view())
 	}
 	home, _ := os.UserHomeDir()
-	return map[string]any{"shells": s.shells, "sessions": list, "settings": s.settings, "layout": s.layout, "build": systemBuild(), "home": home, "hostProxy": s.proxy}
+	return map[string]any{"shells": s.shells, "sessions": list, "settings": s.settings, "layout": s.layout, "build": systemBuild(), "home": home, "hostProxy": s.proxy, "known": knownHosts()}
 }
 
 func (s *Service) find(id string) (*session, error) {
@@ -89,7 +92,7 @@ func (s *Service) told(x *session, text string) {
 	name := v.Name
 	if name == "" {
 		name = v.Kind
-		if v.Dir != "" {
+		if v.Dir != "" && !v.Remote {
 			name += " · " + filepath.Base(v.Dir)
 		}
 	}
@@ -103,13 +106,14 @@ func (s *Service) after() time.Duration {
 }
 
 type request struct {
-	ID, Shell, Dir, Command, Name, Data, From, URL string
-	Proxy                                          bool
-	Cols, Rows                                     int
-	At                                             int64
-	IDs                                            []string
-	Layout                                         json.RawMessage
-	Settings                                       *Settings
+	ID, Shell, Dir, Command, Name, Data, URL string
+	From, Again                              string // sessions
+	Proxy                                    bool
+	Cols, Rows                               int
+	At                                       int64
+	IDs                                      []string
+	Layout                                   json.RawMessage
+	Settings                                 *Settings
 }
 
 func size(r request) (int, int) { return min(max(r.Cols, 2), 1000), min(max(r.Rows, 1), 1000) }
@@ -121,12 +125,21 @@ func (s *Service) start(r request) (*session, error) {
 	if n >= sessionLimit {
 		return nil, errors.New("打开的终端太多，请先关掉一些")
 	}
+	// Connected again: to the same session on the server.
+	if r.Again != "" {
+		if o, err := s.find(r.Again); err == nil && o.shell.host != nil {
+			return s.connect(*o.shell.host, o.shell.slot, r)
+		}
+	}
 	dir := r.Dir
 	// Split: beside another session, with its shell and folder.
 	if r.From != "" {
 		o, err := s.find(r.From)
 		if err != nil {
 			return nil, err
+		}
+		if h := o.shell.host; h != nil {
+			return s.connect(*h, s.slot(h.ID), r)
 		}
 		v := o.view()
 		r.Shell, r.Proxy = v.Shell, v.Proxy
@@ -135,6 +148,13 @@ func (s *Service) start(r request) (*session, error) {
 		} else if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
 			dir = v.Dir
 		}
+	}
+	if strings.HasPrefix(r.Shell, hostPrefix) || strings.HasPrefix(r.Shell, knownPrefix) {
+		h, err := s.server(r.Shell)
+		if err != nil {
+			return nil, err
+		}
+		return s.connect(*h, s.slot(h.ID), r)
 	}
 	if r.Shell == "" {
 		r.Shell = set.Shell
@@ -175,19 +195,33 @@ func (s *Service) start(r request) (*session, error) {
 			return nil, errors.New("还没有代理地址：请在终端的设置里填写，或在 AnyPath 里开启应用内代理")
 		}
 	}
+	x, err := s.launch(sh, dir, proxy, r)
+	if err == nil && r.Command != "" {
+		go x.Run(r.Command)
+	}
+	return x, err
+}
+
+func (s *Service) connect(h Host, slot int, r request) (*session, error) {
+	sh, err := h.shell(slot)
+	if err != nil {
+		return nil, err
+	}
+	home, _ := os.UserHomeDir()
+	return s.launch(sh, home, "", r)
+}
+
+func (s *Service) launch(sh shell, dir, proxy string, r request) (*session, error) {
 	cols, rows := size(r)
 	t, err := startTerminal(sh, dir, environment(s.env, sh, proxy), cols, rows)
 	if err != nil {
 		return nil, errors.New("无法启动 " + sh.Name + "：" + err.Error())
 	}
-	x := newSession(sh, dir, r.Proxy, t, s.told, s.after)
+	x := newSession(sh, dir, proxy != "", t, s.told, s.after)
 	x.name = clip(strings.TrimSpace(r.Name), 64)
 	s.mu.Lock()
 	s.sessions = append(s.sessions, x)
 	s.mu.Unlock()
-	if r.Command != "" {
-		go x.Run(r.Command)
-	}
 	return x, nil
 }
 
@@ -250,6 +284,8 @@ func (s *Service) operation(ctx context.Context, name string, r request) (any, e
 			}
 		}
 		return ok, nil
+	case "known":
+		return map[string][]string{"known": knownHosts()}, nil
 	case "clipboard":
 		text, err := clipboard()
 		if len(text) > 1<<20 {
@@ -282,6 +318,10 @@ func (s *Service) operation(ctx context.Context, name string, r request) (any, e
 		x.mu.Lock()
 		over := x.over
 		x.mu.Unlock()
+		// What runs on a server cannot be seen; what is kept there goes on.
+		if h := x.shell.host; h != nil {
+			return map[string]bool{"busy": !over && !h.Keep}, nil
+		}
 		return map[string]bool{"busy": !over && x.t.Busy()}, nil
 	case "rename":
 		x.mu.Lock()

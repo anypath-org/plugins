@@ -63,12 +63,12 @@
 
 ## 终端（AnyPath 1.0.11 起）
 
-官方原生插件「终端」（`org.anypath.business.terminal`），需求与取舍见主仓库 `openspec/changes/terminal-plugin`。在 Windows、macOS（和 Linux）电脑上使用本机的 shell：标签、分屏、搜索、常用命令、启动目录、走代理、命令跑完提醒。会话在程序里，切到别的页面后继续运行，退出 AnyPath 时结束。只申请 `notifications` 权限，需要 1.0.11-beta.7 及以上的客户端。
+官方原生插件「终端」（`org.anypath.business.terminal`），需求与取舍见主仓库 `openspec/changes/terminal-plugin`。在 Windows、macOS（和 Linux）电脑上使用本机的 shell：标签、分屏、搜索、常用命令、启动目录、走代理、命令跑完提醒，1.1.0 起可保存服务器并用系统的 `ssh` 连接（需求见 `openspec/changes/terminal-remote`）。会话在程序里，切到别的页面后继续运行，退出 AnyPath 时结束。只申请 `notifications` 权限，需要 1.0.11-beta.7 及以上的客户端。
 
 - [terminal](terminal/)：界面。`main.js` 是标签、分屏、输入输出、菜单和搜索，`settings.js` 是设置和常用命令。`vendor.js`、`vendor.css` 是 xterm.js 和附加组件，由 `vendor.mjs` 按 `package-lock.json` 的版本打包：先 `npm --prefix terminal ci`，再在主仓库根目录运行 `node ../plugins/terminal/vendor.mjs`（`--check` 只核对）。
-- [terminal-service](terminal-service/)：程序，Go。`pty_unix.go` 和 `pty_windows.go`（ConPTY）是两种系统的伪终端，`output.go` 保留最近的输出供界面回来时重放，`session.go` 是会话，`shells.go` 是环境和代理。
+- [terminal-service](terminal-service/)：程序，Go。`pty_unix.go` 和 `pty_windows.go`（ConPTY）是两种系统的伪终端，`output.go` 保留最近的输出供界面回来时重放，`session.go` 是会话，`shells.go` 是环境和代理，`remote.go` 是远程连接：校验地址、读取 `~/.ssh/config`、拼 ssh 参数和分配 tmux 会话名。
 
-测试：`cd terminal-service && go test ./...`，Windows、macOS、Linux 由 Native programs 工作流运行；在主仓库根目录运行 `node ../plugins/terminal/local.test.mjs`（真实的程序和 bash）。打字手感、中文输入法、系统快捷键和 WSL 只能在真机上验证。
+测试：`cd terminal-service && go test ./...`，Windows、macOS、Linux 由 Native programs 工作流运行；在主仓库根目录运行 `node ../plugins/terminal/local.test.mjs`（真实的程序和 bash，ssh 是假的）。远程连接的程序测试在 Linux 上启动真实的 sshd 和 tmux，没有安装时跳过；可把两者的软件包解到一个目录，用 `ANYPATH_TEST_ROOT=<目录>` 指定。打字手感、中文输入法、系统快捷键和 WSL 只能在真机上验证。
 
 改动依赖后运行 `node terminal-service/licenses.mjs` 更新许可清单，它会拒绝 GPL/LGPL 依赖。构建步骤与「文件」相同，命令换成 `../plugins/terminal/build.mjs`。
 

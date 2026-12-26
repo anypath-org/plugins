@@ -290,16 +290,21 @@ class Term {
     this.over = true;
     this.x.options.cursorBlink = false;
     if (code === 0) return removePane(this.info.id);
+    const cut = this.info.remote && code === 255; // ssh 自己出错
+    const again = button(cut ? "重新连接" : "重新打开", () => reopen(this));
     this.ended.replaceChildren(
-      el("span", { textContent: `已退出，代码 ${code}` }),
-      button("重新打开", () => reopen(this)),
+      el("span", { textContent: cut ? "没有连上，或连接已断开" : `已退出，代码 ${code}` }),
+      again,
       button("关闭", () => removePane(this.info.id)),
     );
     this.ended.hidden = false;
+    // 正在用它：按回车就重新连接。
+    if (cut && this.screen.contains(document.activeElement)) again.focus();
   }
 
   label() {
     if (this.info.name) return this.info.name;
+    if (this.info.remote) return this.info.kind;
     // Windows 的标题常是程序的完整路径。
     const t = this.title.replace(/^.*\\([^\\]+?)(\.exe)?$/i, "$1").trim();
     return t || this.info.kind;
@@ -464,7 +469,9 @@ function select(tab) {
     tab.bell = false;
     activate(tab.active);
     for (const id of leaves(tab.root)) terms.get(id).fit();
-    active().x.focus();
+    const t = active();
+    if (t.over && !t.ended.hidden) t.ended.querySelector("button").focus();
+    else t.x.focus();
   } else closeFind(true);
   drawTabs();
   watching();
@@ -565,7 +572,7 @@ const splitItems = () => [
 ];
 
 async function reopen(old) {
-  const term = await start({ shell: old.info.shell, dir: old.info.dir, proxy: old.info.proxy, name: old.info.name });
+  const term = await start({ again: old.info.id, shell: old.info.shell, dir: old.info.dir, proxy: old.info.proxy, name: old.info.name });
   if (!term) return;
   const tab = tabs.find((t) => leaves(t.root).includes(old.info.id));
   if (!tab) return addTab(term);
@@ -613,6 +620,8 @@ function lost(term) {
 async function mayClose(ids) {
   const busy = await Promise.all(ids.map((id) => (terms.get(id)?.over ? { busy: false } : call("busy", { id }).catch(() => ({ busy: false })))));
   const n = busy.filter((b) => b.busy).length;
+  if (n === 1 && terms.get(ids[busy.findIndex((b) => b.busy)])?.info.remote)
+    return (await ask("断开与服务器的连接？", "里面正在运行的命令可能会结束。", "断开", { danger: true })) !== null;
   return !n || (await ask(n > 1 ? `关闭 ${n} 个正在运行命令的终端？` : "关闭正在运行命令的终端？", "里面的命令会结束。", "关闭", { danger: true })) !== null;
 }
 async function closePane(id) {
@@ -689,15 +698,28 @@ $("new-menu").onclick = () =>
       },
     },
   ]);
+$("remote").onclick = async () => {
+  // 配置文件可能刚改过。
+  const { known } = await call("known").catch(() => state);
+  const hosts = state.settings.hosts;
+  const others = known.filter((k) => !hosts.some((h) => h.address === k));
+  under($("remote"), [
+    ...hosts.map((h) => ({ text: h.name || h.address, key: h.keep ? "保持会话" : "", run: () => openTab({ shell: "host:" + h.id }) })),
+    hosts.length ? "-" : "还没有保存服务器。",
+    ...(others.length ? ["来自 ~/.ssh/config", ...others.map((k) => ({ text: k, run: () => openTab({ shell: "ssh:" + k }) })), "-"] : []),
+    { text: "添加服务器…", run: addHost },
+    { text: "管理服务器", run: () => openSettings("s-hosts") },
+  ]);
+};
 $("commands").onclick = () =>
   under($("commands"), [
     ...state.settings.commands.map((c) => ({ text: c.name || c.command, key: { type: "填入", tab: "新标签" }[c.mode] || "", run: () => useCommand(c) })),
     state.settings.commands.length ? "-" : "还没有常用命令。",
-    { text: "管理常用命令", run: () => openSettings(true) },
+    { text: "管理常用命令", run: () => openSettings("s-commands") },
   ]);
 $("split").onclick = () => under($("split"), splitItems());
 
-const covered = () => !$("settings").hidden || $("ask").open || $("command").open;
+const covered = () => !$("settings").hidden || $("ask").open || $("command").open || $("host").open;
 document.addEventListener(
   "keydown",
   (e) => {

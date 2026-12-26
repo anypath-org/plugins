@@ -232,6 +232,18 @@ func findShells() []shell {
 	return out
 }
 
+// sshCommand prefers the system's ssh, which knows the system's ssh-agent.
+func sshCommand(args []string) (string, []string, error) {
+	path := file(os.Getenv("SystemRoot"), `System32\OpenSSH\ssh.exe`)
+	if path == "" {
+		path, _ = exec.LookPath("ssh.exe")
+	}
+	if !filepath.IsAbs(path) {
+		return "", nil, errors.New("没有找到 ssh。请在 Windows 设置的「可选功能」里添加「OpenSSH 客户端」，再试一次")
+	}
+	return path, args, nil
+}
+
 func readKey(root registry.Key, path, name string) string {
 	k, err := registry.OpenKey(root, path, registry.READ)
 	if err != nil {
