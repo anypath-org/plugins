@@ -1,0 +1,260 @@
+// 「云资源」的界面放进与宿主相同的隔离框架（sandbox="allow-scripts"，同样的内容
+// 策略），在 Chromium 中操作；后端是真实的插件程序，云是本机的模拟服务。两个
+// 程序当作同一账号的两台电脑，空间服务器上的同步数据由本文件模拟。
+// 从主仓库根目录运行：node ../plugins/clouds/local.test.mjs
+import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { createInterface } from "node:readline";
+import { fileURLToPath } from "node:url";
+import { names } from "./build.mjs";
+
+const host = resolve(process.env.ANYPATH || process.cwd());
+const here = dirname(fileURLToPath(import.meta.url));
+const { chromium } = createRequire(join(host, "web/package.json"))("playwright");
+const { prepare } = await import(join(host, "web/src/platform/web/document.ts"));
+
+const work = mkdtempSync(join(tmpdir(), "clouds-"));
+const cwd = join(here, "../clouds-service");
+execFileSync("go", ["build", "-tags", "fake", "-o", join(work, "program"), "."], { cwd });
+execFileSync("go", ["build", "-o", join(work, "server"), "./testdata/server"], { cwd });
+const server = spawn(join(work, "server"), [], { stdio: ["pipe", "pipe", "inherit"] });
+const answers = createInterface({ input: server.stdout })[Symbol.asyncIterator]();
+const answer = async () => JSON.parse((await answers.next()).value);
+const cloud = await answer();
+const change = (c) => (server.stdin.write(JSON.stringify(c) + "\n"), answer());
+
+const children = [server];
+async function program(name) {
+  const data = join(work, name),
+    token = randomBytes(16).toString("hex");
+  mkdirSync(data);
+  const child = spawn(join(work, "program"), [], {
+    env: { ...process.env, HTTPS_PROXY: "", https_proxy: "", ANYPATH_DATA: data, ANYPATH_TOKEN: token, ANYPATH_LISTEN: "127.0.0.1:0", FAKE_CLOUD: cloud.address },
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  children.push(child);
+  const lines = [];
+  const address = await new Promise((done) =>
+    createInterface({ input: child.stdout }).on("line", (l) => {
+      if (lines.push(l) === 1) done(l);
+    }),
+  );
+  return {
+    lines,
+    local: async (path, init = {}) => {
+      const r = await fetch(`http://${address}/local/${path}`, { ...init, headers: { ...init.headers, "X-AnyPath-Token": token } });
+      return { status: r.status, body: await r.text() };
+    },
+  };
+}
+
+// 空间服务器上的一份同步数据。
+const space = { value: "", revision: 0, writes: 0, offline: false, tabs: new Set() };
+function synced(op, value, revision) {
+  const doc = () => ({ value: space.value, revision: space.revision, time: Date.now() });
+  if (op === "get") return { ...doc(), ...(space.offline ? { offline: true } : {}) };
+  if (revision !== space.revision) return { ok: false, ...doc() };
+  space.value = value;
+  space.revision++;
+  space.writes++;
+  for (const t of space.tabs) t.evaluate((d) => document.querySelector("iframe").contentWindow.postMessage({ changed: d }, "*"), doc()).catch(() => {});
+  return { ok: true, revision: space.revision, time: Date.now() };
+}
+
+const read = (name) => readFileSync(join(here, name), "utf8");
+const page = (theme) => {
+  const bridge = `(() => { let n = 0, listen; const waiting = new Map();
+    addEventListener("message", (e) => { if (e.data.changed) listen?.(e.data.changed); else waiting.get(e.data.n)?.(e.data.r); });
+    const send = (m) => new Promise((done) => { waiting.set(++n, done); parent.postMessage({ n, ...m }, "*"); });
+    window.anypath = {
+      ready: Promise.resolve({ local: true, platform: "windows" }),
+      local: (path, init) => send({ path, init }),
+      sync: { get: () => send({ sync: "get" }), set: (value, revision) => send({ sync: "set", value, revision }), onChange: (f) => { listen = f; } },
+    }; })()`;
+  assert.deepEqual(names, ["index.html", "main.js", "settings.js", "style.css"]);
+  let html = read("index.html").replace('<link rel="stylesheet" href="style.css" />', () => `<style>${theme || ""}</style><style>${read("style.css")}</style>`);
+  for (const name of ["main.js", "settings.js"]) html = html.replace(`<script src="${name}"></script>`, () => `<script>${read(name)}</script>`);
+  return prepare(html, bridge);
+};
+const dark =
+  ":root{color-scheme:dark;--anypath-bg:#12171d;--anypath-paper:#1a2129;--anypath-text:#e6ebf0;--anypath-muted:#94a1af;--anypath-line:#2b343e;--anypath-accent:#2fbfa3;--anypath-on-accent:#06231d}";
+
+const browser = await chromium.launch({ executablePath: process.env.CHROME });
+const errors = [];
+async function open(p, theme, width = 1100) {
+  const tab = await browser.newPage({ viewport: { width, height: 820 }, locale: "zh-CN" });
+  tab.setDefaultTimeout(8000);
+  tab.on("pageerror", (e) => errors.push(e));
+  tab.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  await tab.exposeFunction("toProgram", p.local);
+  await tab.exposeFunction("toSpace", synced);
+  await tab.setContent(`<style>body{margin:0;background:${theme ? "#12171d" : "#f7f9fb"}}iframe{border:0;width:100%;height:100vh;display:block}</style><iframe sandbox="allow-scripts"></iframe>`);
+  await tab.evaluate((html) => {
+    const f = document.querySelector("iframe");
+    addEventListener("message", async (e) => {
+      const { n, path, init, sync, value, revision } = e.data;
+      const r = sync ? await window.toSpace(sync, value, revision) : await window.toProgram(path, init);
+      f.contentWindow.postMessage({ n, r }, "*");
+    });
+    f.srcdoc = html;
+  }, await page(theme));
+  space.tabs.add(tab);
+  const view = tab.frameLocator("iframe");
+  const click = (name) => view.getByRole("button", { name, exact: true }).click();
+  const go = (name) => view.getByRole("tab", { name }).click();
+  // 逐键输入，快捷键处理不当时能发现丢字。
+  const type = async (label, text) => {
+    await view.getByLabel(label, { exact: true }).click();
+    await tab.keyboard.press("Control+A");
+    await tab.keyboard.type(text);
+  };
+  return { tab, view, click, go, type, sees: (t) => view.getByText(t).first().waitFor() };
+}
+const shot = (w, name) => (process.env.SHOTS ? w.tab.screenshot({ path: join(process.env.SHOTS, name + ".png") }) : null);
+
+try {
+  const p1 = await program("one");
+  const a = await open(p1);
+  await a.sees("先添加一个云账号");
+  await shot(a, "empty");
+
+  // 阿里云：错的密钥不保存，对的保存后读出服务器和费用
+  await a.click("添加阿里云");
+  await shot(a, "add-aliyun");
+  await a.type("名称", "Company 1");
+  await a.type("AccessKey ID", "LTAIwrongwrong");
+  await a.type("AccessKey Secret", cloud.secret);
+  await a.click("添加");
+  await a.sees("找不到这个 AccessKey ID");
+  await a.type("AccessKey ID", cloud.id);
+  await a.type("余额低于多少时提醒（留空则不提醒）", "2000");
+  await a.tab.keyboard.press("Enter");
+  await a.sees("低于提醒值 ¥2,000.00");
+  await a.sees("¥220.05");
+  await a.sees("30 天内到期");
+
+  // 谷歌云
+  await a.go("设置");
+  await a.click("添加谷歌云");
+  await a.view.locator("input[type=file]").setInputFiles({ name: "k.json", mimeType: "application/json", buffer: Buffer.from("{}") });
+  await a.click("添加");
+  await a.sees("请使用谷歌云「服务账号」的 JSON 密钥");
+  await a.view.locator("input[type=file]").setInputFiles({ name: "k.json", mimeType: "application/json", buffer: Buffer.from(cloud.key) });
+  await a.sees("viewer@demo-project.iam.gserviceaccount.com");
+  await a.click("添加");
+  await a.view.getByRole("button", { name: "移除 谷歌云" }).waitFor();
+  await a.go("总览");
+  await a.sees("本月花费（USD）");
+  await a.sees("5 台");
+  await a.view.locator(".chart").first().hover();
+  await a.view.locator(".tip:visible").waitFor();
+  await shot(a, "overview");
+
+  // 服务器：搜索、详情、备注
+  await a.go("服务器");
+  await a.view.locator("tr[data-id]").nth(4).waitFor();
+  await shot(a, "servers");
+  await a.view.getByLabel("搜索服务器").click();
+  await a.tab.keyboard.type("8.210 xianggang");
+  await a.sees("没有符合的服务器");
+  await a.view.getByLabel("搜索服务器").fill("");
+  await a.tab.keyboard.type("47.96");
+  assert.equal(await a.view.locator("tr[data-id]").count(), 1);
+  await a.click("web-1");
+  await a.type("备注", "website main");
+  await shot(a, "server");
+  await a.tab.keyboard.press("Enter");
+  await a.view.getByLabel("搜索服务器").fill("website");
+  await a.view.locator("tr[data-id]", { hasText: "website main" }).waitFor();
+
+  // 费用：两种货币分开；按账号筛选
+  await a.go("费用");
+  await a.sees("本月 按产品（CNY），共 ¥220.05");
+  await a.sees("本月 按产品（USD）");
+  await shot(a, "costs");
+  await a.view.getByLabel("账号", { exact: true }).selectOption({ label: "谷歌云" });
+  assert.equal(await a.view.getByText("按产品（CNY）").count(), 0);
+
+  // 程序发出余额和到期提醒
+  const told = p1.lines.slice(1).map((l) => JSON.parse(l).notify.title);
+  assert.ok(told.includes("余额不足") && told.includes("服务器即将到期"), told.join());
+
+  // 没有开启同步时不写空间服务器；开启后只有密文
+  assert.equal(space.writes, 0);
+  await a.go("设置");
+  await shot(a, "settings");
+  await a.click("开启同步");
+  await a.click("开启");
+  const key = await a.view.locator("#sync-key").textContent();
+  assert.match(key, /^([0-9A-Z]{4}-){6}[0-9A-Z]{4}$/);
+  await shot(a, "sync-key");
+  await a.click("我记好了");
+  await a.sees("已同步");
+  assert.equal(space.writes, 1);
+  for (const t of [cloud.id, cloud.secret, "Company", "website", key]) assert.ok(!space.value.includes(t), t);
+
+  // 第二台电脑：错字被发现，输对后得到账号和备注
+  const b = await open(await program("two"), dark, 390);
+  await b.click("已在另一台电脑上开启同步？输入同步密钥");
+  const field = "在已开启同步的电脑上，从「设置 → 配置同步」查看";
+  await b.type(field, key.slice(0, -1) + (key.endsWith("0") ? "1" : "0"));
+  await b.click("开启同步");
+  await b.sees("同步密钥有错字");
+  await b.type(field, key.toLowerCase());
+  await b.tab.keyboard.press("Enter");
+  await b.sees("¥220.05");
+  await b.sees("本月花费（USD）");
+  await shot(b, "narrow-overview");
+  await b.go("服务器");
+  await b.view.locator("tr[data-id]", { hasText: "website main" }).waitFor();
+  await shot(b, "narrow-servers");
+  const wide = await b.view.locator("body").evaluate((e) => e.ownerDocument.documentElement.scrollWidth);
+  assert.ok(wide <= 390, "横向溢出 " + wide);
+
+  // 第二台移除账号，第一台自动跟上
+  await b.go("设置");
+  await b.view.getByRole("button", { name: "移除 谷歌云" }).click();
+  await b.click("移除");
+  await a.view.getByRole("button", { name: "移除 谷歌云" }).waitFor({ state: "detached" });
+  await shot(b, "narrow-settings");
+
+  // 服务器数据被清空：不影响本机，可以重新上传
+  synced("set", "", space.revision);
+  await a.sees("已被清空");
+  await a.view.getByRole("button", { name: "移除 Company 1" }).waitFor();
+  await a.click("用本机的配置重新上传");
+  await a.click("上传");
+  await a.sees("已同步");
+  await b.sees("已同步");
+  assert.ok(space.value);
+
+  // 关闭并删除密文
+  await a.click("关闭同步");
+  await a.view.getByLabel("同时删除空间服务器上的密文（其他电脑也会停止同步）").check();
+  await a.view.getByRole("dialog").getByRole("button", { name: "关闭同步" }).click();
+  await a.view.getByRole("button", { name: "开启同步" }).waitFor();
+  assert.equal(space.value, "");
+  assert.equal((await b.view.getByRole("button", { name: "移除 Company 1" }).count()) > 0, true);
+
+  // 读取失败：说明原因，旧结果还在；没有账单导出时给出步骤
+  await change({ fail: { DescribeInstances: "Forbidden.RAM" } });
+  await a.click("刷新");
+  await a.sees("请给这个 RAM 用户授予 AliyunECSReadOnlyAccess");
+  await a.go("服务器");
+  await a.view.getByLabel("搜索服务器").fill("");
+  assert.equal(await a.view.locator("tr[data-id]").count(), 3);
+  await shot(a, "problem");
+  assert.deepEqual(errors, []);
+  console.log("Clouds view passed");
+} catch (e) {
+  console.log(errors);
+  throw e;
+} finally {
+  await browser.close();
+  for (const c of children) c.kill();
+}

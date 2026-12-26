@@ -87,3 +87,14 @@ PikPak、本地文件、下载任务、数据看板、文件同步、设备概�
 运行 `node --experimental-strip-types check.mjs` 检查 API 1 清单格式和权限。签名打包参见 plugin-template，签名包和目录保存在 registry。运行视图由主应用提供。
 
 发布单个包时递增清单版本，在 plugin-template 仓库用 sdk/sign.mjs pack 和业务发布者密钥签名，更新 registry 仓库的 history/<id>-<version>.json，运行两侧 check.mjs。网站构建会合并新旧目录。客户端离线快照仅在需要调整默认版本时更新，已安装空间保留用户选择。
+
+## 云资源（AnyPath 1.0.11 起）
+
+官方原生插件「云资源」（`org.anypath.business.clouds`），需求与取舍见主仓库 `openspec/changes/clouds-plugin`。在电脑上查看阿里云和谷歌云的服务器、费用和余额，只调用查询接口；密钥加密保存在本机，加密密钥在 Windows、macOS 的系统凭据库，Linux 为数据目录中的 `key` 文件。配置同步默认关闭，开启后端到端加密。申请 `notifications` 和 `sync` 权限，需要 1.0.11-beta.14 及以上的客户端。
+
+- [clouds](clouds/)：界面。`main.js` 是总览、服务器和费用，`settings.js` 是账号、提醒和同步。同步的密文由页面经 `anypath.sync` 搬运，加密解密都在程序里。
+- [clouds-service](clouds-service/)：程序，Go 只用标准库、go-keyring 和代理解析。`aliyun.go`、`google.go` 列出了会调用的全部接口，新增接口必须是只读的；`data.go` 定时读取并缓存结果，`alert.go` 判断提醒，`sync.go` 是同步的格式、密钥与合并。
+
+测试：`cd clouds-service && go test ./...`（含阿里云签名的官方示例），另用 `GOOS=windows go vet ./...`、`GOOS=darwin go vet ./...` 检查两个平台的代码；在主仓库根目录运行 `node ../plugins/clouds/local.test.mjs`（以 `-tags fake` 构建程序，两家云是本机的模拟服务 `fakecloud`）。真实账号的权限、账单口径、系统通知和钥匙串只能在真机上验证。
+
+改动依赖后运行 `node clouds-service/licenses.mjs` 更新许可清单，它会拒绝 GPL/LGPL 依赖。构建步骤与「文件」相同，命令换成 `../plugins/clouds/build.mjs`。

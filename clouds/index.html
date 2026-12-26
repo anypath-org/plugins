@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>云资源</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <p id="unsupported" class="notice" hidden></p>
+    <main id="app" hidden>
+      <header id="top">
+        <div id="tabs" role="tablist" aria-label="云资源">
+          <button type="button" role="tab" id="tab-overview">总览</button>
+          <button type="button" role="tab" id="tab-servers">服务器</button>
+          <button type="button" role="tab" id="tab-costs">费用</button>
+          <button type="button" role="tab" id="tab-settings">设置</button>
+        </div>
+        <span id="updated" class="hint" role="status"></span>
+        <button type="button" id="refresh" class="btn">刷新</button>
+      </header>
+      <div id="problems"></div>
+      <section id="overview" role="tabpanel" aria-labelledby="tab-overview"></section>
+      <section id="servers" role="tabpanel" aria-labelledby="tab-servers" hidden>
+        <div class="row">
+          <input id="search" type="search" placeholder="搜索名称、IP、地域、账号或备注" aria-label="搜索服务器" autocomplete="off" spellcheck="false" />
+          <span id="count" class="hint"></span>
+        </div>
+        <div id="list"></div>
+      </section>
+      <section id="costs" role="tabpanel" aria-labelledby="tab-costs" hidden>
+        <div class="row">
+          <select id="cost-account" aria-label="账号"></select>
+          <select id="cost-month" aria-label="月份"></select>
+        </div>
+        <div id="cost-body"></div>
+      </section>
+      <section id="settings" role="tabpanel" aria-labelledby="tab-settings" hidden></section>
+    </main>
+    <dialog id="box" aria-labelledby="box-title"></dialog>
+    <div id="toasts" class="toasts"></div>
+    <script src="main.js"></script>
+    <script src="settings.js"></script>
+  </body>
+</html>

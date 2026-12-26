@@ -1,0 +1,63 @@
+// Command clouds-service is the program of the official native plugin 云资源
+// (org.anypath.business.clouds). The AnyPath device program starts it with
+// ANYPATH_DATA, ANYPATH_LISTEN and ANYPATH_TOKEN; it serves /local/ to the
+// plugin's view on this computer and publishes nothing to others. Keys go
+// from here to the clouds only, and are sealed on the disk.
+//
+// Needs and trade-offs: openspec/changes/clouds-plugin in the main repository.
+// `clouds licenses` prints the licenses of the software it contains.
+package main
+
+import (
+	_ "embed"
+	"encoding/json"
+	"fmt"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+)
+
+//go:embed licenses.txt
+var licenses string
+
+var output sync.Mutex
+
+// notify asks the host for a system notification: a line on standard output.
+func notify(id, title, body string) {
+	b, _ := json.Marshal(map[string]any{"notify": map[string]string{"id": id, "title": clip(title, 64), "body": clip(body, 256)}})
+	output.Lock()
+	defer output.Unlock()
+	fmt.Println(string(b))
+}
+
+// clip shortens s to n characters.
+func clip(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n-1]) + "…"
+	}
+	return s
+}
+
+func main() {
+	if len(os.Args) == 2 && os.Args[1] == "licenses" {
+		fmt.Print(licenses)
+		return
+	}
+	data, token := os.Getenv("ANYPATH_DATA"), os.Getenv("ANYPATH_TOKEN")
+	if !filepath.IsAbs(data) || token == "" {
+		fmt.Fprintln(os.Stderr, "请通过 AnyPath 运行")
+		os.Exit(2)
+	}
+	s := NewService(data, token, takeProxy(), notify)
+	ln, err := net.Listen("tcp", os.Getenv("ANYPATH_LISTEN"))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	fmt.Println(ln.Addr().String())
+	s.Start()
+	(&http.Server{Handler: s, ReadHeaderTimeout: 30 * time.Second}).Serve(ln)
+}

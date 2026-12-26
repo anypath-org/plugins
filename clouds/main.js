@@ -1,0 +1,509 @@
+// 云资源：总览、服务器、费用。账号、提醒和同步在 settings.js。
+// 全部经宿主的本机通道 anypath.local 到达本机程序 ../clouds-service。
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...children) => {
+  const { dataset, ...rest } = props;
+  const node = Object.assign(document.createElement(tag), rest);
+  Object.assign(node.dataset, dataset);
+  node.append(...children.flat().filter((c) => c != null && c !== false));
+  return node;
+};
+const button = (text, run, style = "", label) => {
+  const b = el("button", { type: "button", className: "btn " + style, textContent: text, onclick: run });
+  if (label) b.setAttribute("aria-label", label);
+  return b;
+};
+const hint = (...c) => el("p", { className: "hint" }, ...c);
+
+let state = { accounts: [], notes: {}, settings: {}, sync: {}, proxied: false };
+let tab = "overview";
+const pick = { account: "", month: "" };
+
+function toast(text, type = "ok") {
+  const node = el("div", { className: "toast " + type }, text);
+  node.setAttribute("role", type === "error" ? "alert" : "status");
+  $("toasts").append(node);
+  while ($("toasts").children.length > 3) $("toasts").firstChild.remove();
+  setTimeout(() => node.remove(), type === "error" ? 9000 : 4000);
+}
+const failed = (e) => toast(e.message || "操作失败", "error");
+
+async function call(name, value = {}) {
+  const r = await anypath.local(name, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(value) });
+  let body;
+  try {
+    body = JSON.parse(r.body);
+  } catch {
+    throw Error("操作失败");
+  }
+  if (r.status !== 200) throw Error(body.error || "操作失败");
+  return body;
+}
+
+function copy(text) {
+  const area = el("textarea", { value: text });
+  ($("box").open ? $("box") : document.body).append(area);
+  area.select();
+  const done = document.execCommand("copy");
+  area.remove();
+  toast(done ? "已复制" : "没能复制，请手动选中", done ? "ok" : "error");
+}
+
+// 对话框。draw(close) 返回内容；关闭后以 close 的参数完成。
+function dialog(title, draw) {
+  return new Promise((done) => {
+    const box = $("box");
+    const close = (value) => {
+      box.close();
+      box.replaceChildren();
+      done(value);
+    };
+    box.replaceChildren(el("h3", { id: "box-title", textContent: title }), draw(close));
+    box.oncancel = () => done();
+    if (!box.open) box.showModal();
+  });
+}
+const ask = (title, text, yes, style = "primary") =>
+  dialog(title, (close) =>
+    el("div", { className: "body" }, el("p", {}, text), el("div", { className: "row end" }, button("取消", () => close(false)), button(yes, () => close(true), style))),
+  );
+
+// ---- 数字和时间 ----
+
+const money = (n, currency) => {
+  try {
+    return new Intl.NumberFormat("zh-CN", { style: "currency", currency }).format(n / 1e6);
+  } catch {
+    return currency + " " + (n / 1e6).toFixed(2);
+  }
+};
+const pad = (n) => String(n).padStart(2, "0");
+const clock = (ms) => {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+function ago(ms) {
+  const m = Math.floor((Date.now() - ms) / 60000);
+  return m < 1 ? "刚刚" : m < 60 ? m + " 分钟前" : m < 1440 ? Math.floor(m / 60) + " 小时前" : Math.floor(m / 1440) + " 天前";
+}
+// 账单按云厂商所在时区分日：阿里云为北京时间，谷歌云为太平洋时间。
+const today = (a) => new Date().toLocaleDateString("sv-SE", { timeZone: a.kind === "google" ? "America/Los_Angeles" : "Asia/Shanghai" });
+const shift = (day, n) => {
+  const d = new Date(day + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+const shiftMonth = (month, n) => {
+  const d = new Date(month + "-01T00:00:00Z");
+  d.setUTCMonth(d.getUTCMonth() + n);
+  return d.toISOString().slice(0, 7);
+};
+const sum = (products) => Object.values(products || {}).reduce((x, y) => x + y, 0);
+const costs = (a, period) => (period.length > 7 ? a.result.days : a.result.months)[period]?.costs || {};
+const currencies = (list) => [...new Set(list.flatMap((a) => [...Object.values(a.result.months), ...Object.values(a.result.days)].flatMap((p) => Object.keys(p.costs || {}))))].sort();
+const total = (list, period, currency) => list.reduce((n, a) => n + sum(costs(a, typeof period === "function" ? period(a) : period)[currency]), 0);
+
+// 本月到最近一个完整的、已出账的日子，与上月同样天数相比。
+function compare(list, currency) {
+  let now = 0,
+    before = 0,
+    known = false;
+  for (const a of list) {
+    const t = today(a),
+      month = t.slice(0, 7);
+    // 账单导出从上月中途才开始时，少的那几天会让对比失真。
+    const first = Object.keys(a.result.days).sort()[0];
+    if (currencies([a]).includes(currency) && !(first <= shiftMonth(month, -1) + "-03")) return null;
+    const end = Object.keys(a.result.days)
+      .filter((d) => d < t && d.startsWith(month) && sum(costs(a, d)[currency]))
+      .sort()
+      .at(-1);
+    if (!end) continue;
+    for (let n = 1; n <= Number(end.slice(8)); n++) {
+      now += sum(costs(a, month + "-" + pad(n))[currency]);
+      const old = costs(a, shiftMonth(month, -1) + "-" + pad(n))[currency];
+      if (old) known = true;
+      before += sum(old);
+    }
+  }
+  return known && before > 0 ? { now, before } : null;
+}
+
+// ---- 图 ----
+
+function columns(items, currency, label) {
+  const top = Math.max(...items.map((i) => i.value), 0);
+  if (!top) return hint("没有花费");
+  const unit = 10 ** Math.floor(Math.log10(top));
+  const max = [1, 2, 2.5, 5, 10].map((n) => n * unit).find((n) => n >= top);
+  const step = Math.ceil(items.length / 6);
+  const grid = [1, 0.5].map((f) => el("div", { className: "grid" }, el("span", { textContent: money(max * f, currency) })));
+  grid.forEach((g, i) => (g.style.bottom = [100, 50][i] + "%"));
+  const cols = items.map((item, i) => {
+    const bar = el("i");
+    bar.style.height = Math.max((item.value / max) * 100, item.value > 0 ? 0.7 : 0) + "%";
+    return el("div", { className: "col" }, bar, (items.length - 1 - i) % step === 0 && el("em", { textContent: item.label }));
+  });
+  const tip = el("div", { className: "tip", hidden: true });
+  const chart = el("div", { className: "chart", tabIndex: 0 }, ...grid, ...cols, tip);
+  chart.setAttribute("role", "img");
+  chart.setAttribute("aria-label", label + "，左右键逐项查看，下方有表格");
+  let at = -1;
+  const show = (i) => {
+    cols[at]?.classList.remove("on");
+    at = i;
+    tip.hidden = i < 0;
+    if (i < 0) return;
+    cols[i].classList.add("on");
+    tip.textContent = items[i].full + "  " + money(items[i].value, currency);
+    const x = cols[i].offsetLeft + cols[i].offsetWidth / 2 - tip.offsetWidth / 2;
+    tip.style.left = Math.max(0, Math.min(x, chart.clientWidth - tip.offsetWidth)) + "px";
+  };
+  chart.onpointermove = (e) => show(Math.max(0, Math.min(items.length - 1, Math.floor(((e.clientX - chart.getBoundingClientRect().left) / chart.clientWidth) * items.length))));
+  chart.onpointerleave = chart.onblur = () => show(-1);
+  chart.onkeydown = (e) => {
+    const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    show(Math.max(0, Math.min(items.length - 1, at < 0 ? items.length - 1 : at + step)));
+  };
+  const table = el("details", {}, el("summary", { textContent: "表格" }), el("table", {}, el("tbody", {}, ...items.toReversed().map((i) => el("tr", {}, el("td", { textContent: i.full }), el("td", { className: "num", textContent: money(i.value, currency) }))))));
+  return el("div", {}, chart, table);
+}
+function dailyChart(list, currency) {
+  const last = list.map(today).sort().at(-1);
+  const items = Array.from({ length: 30 }, (_, i) => shift(last, i - 29)).map((d) => ({ label: `${Number(d.slice(5, 7))}/${Number(d.slice(8))}`, full: d, value: total(list, d, currency) }));
+  return el("div", { className: "card" }, el("h3", { textContent: `最近 30 天每日花费（${currency}）` }), columns(items, currency, "每日花费"));
+}
+
+// ---- 总览 ----
+
+const billed = () => state.accounts.filter((a) => Object.keys(a.result.months).length);
+const left = (s) => (s.expires - Date.now()) / 86400000;
+const due = (s) => (left(s) <= 0 ? "已到期" : left(s) < 1 ? "不到 1 天" : `还有 ${Math.floor(left(s))} 天`);
+const servers = () => state.accounts.flatMap((a) => a.result.servers.map((s) => ({ ...s, account: a, note: state.notes[a.id + "/" + s.id] || "" })));
+
+function drawOverview() {
+  const box = $("overview");
+  if (!state.accounts.length) {
+    box.replaceChildren(
+      el(
+        "div",
+        { className: "card stack" },
+        el("h3", { textContent: "先添加一个云账号" }),
+        hint("支持阿里云（国内站、国际站）和谷歌云。只读取信息，不会改动任何资源；密钥加密保存在本机，只发往云厂商。"),
+        el("div", { className: "row" }, button("添加阿里云", () => editAccount("aliyun"), "primary"), button("添加谷歌云", () => editAccount("google"), "primary")),
+        button("已在另一台电脑上开启同步？输入同步密钥", startSync, "link"),
+      ),
+    );
+    return;
+  }
+  const list = billed(),
+    all = servers();
+  const tiles = currencies(list).map((c) => {
+    const p = compare(list, c);
+    const change = p && Math.round((p.now / p.before - 1) * 100);
+    return el(
+      "div",
+      { className: "card tile" },
+      el("span", { className: "hint", textContent: `本月花费（${c}）` }),
+      el("strong", { textContent: money(total(list, (a) => today(a).slice(0, 7), c), c) }),
+      el("small", { textContent: p ? (change === 0 ? "与上月同期持平" : `比上月同期${change > 0 ? "多" : "少"} ${Math.abs(change)}%（同期 ${money(p.before, c)}）`) : "没有完整的上月同期数据" }),
+    );
+  });
+  for (const a of state.accounts)
+    if (a.result.balance) {
+      const b = a.result.balance,
+        low = a.low && b.amount < a.low;
+      tiles.push(
+        el(
+          "div",
+          { className: "card tile" },
+          el("span", { className: "hint", textContent: "余额 · " + a.name }),
+          el("strong", { textContent: money(b.amount, b.currency) }),
+          el("small", { className: low ? "warn" : "", textContent: low ? `低于提醒值 ${money(a.low, b.currency)}` : a.low ? `低于 ${money(a.low, b.currency)} 时提醒` : "没有设置余额提醒" }),
+        ),
+      );
+    }
+  tiles.push(
+    el(
+      "div",
+      { className: "card tile" },
+      el("span", { className: "hint", textContent: "服务器" }),
+      el("strong", { textContent: all.length + " 台" }),
+      el("small", { textContent: `${all.filter((s) => s.status === "running").length} 台运行中` }),
+    ),
+  );
+  const soon = all.filter((s) => s.expires && left(s) <= 30).sort((a, b) => a.expires - b.expires);
+  box.replaceChildren(
+    el("div", { className: "tiles" }, ...tiles),
+    ...(soon.length
+      ? [
+          el(
+            "div",
+            { className: "card" },
+            el("h3", { textContent: "30 天内到期" }),
+            el("ul", { className: "lines" }, ...soon.map((s) => el("li", {}, el("div", {}, s.name, el("small", { textContent: s.account.name + (s.note ? " · " + s.note : "") })), el("span", { className: left(s) <= 7 ? "warn" : "", textContent: due(s) }), el("span", { className: "hint", textContent: clock(s.expires) })))),
+          ),
+        ]
+      : []),
+    ...currencies(list).map((c) => dailyChart(list, c)),
+    ...noExport(state.accounts),
+    list.length ? note(list) : "",
+  );
+}
+const note = (list) => {
+  const last = list.flatMap((a) => Object.keys(a.result.days).filter((d) => Object.keys(costs(a, d)).length)).sort().at(-1);
+  return hint(`费用数据${last ? "截至 " + last + "，" : ""}最近两天可能不全，最终金额以云厂商账单为准。`);
+};
+const noExport = (list) =>
+  list
+    .filter((a) => a.result.noExport)
+    .map((a) =>
+      el(
+        "div",
+        { className: "card" },
+        el("h3", { textContent: `「${a.name}」还看不到费用` }),
+        hint("谷歌云要先把账单导出到 BigQuery，才能读取费用："),
+        el(
+          "ol",
+          {},
+          el("li", { textContent: "在谷歌云控制台打开「结算 → 结算导出 → BigQuery Export」，启用「标准使用费」，数据集位置选 US 或 EU 多区域（这样会补上上月的数据）。" }),
+          el("li", { textContent: "给服务账号授予数据集所在项目的「BigQuery Data Viewer」，以及密钥所在项目的「BigQuery Job User」。" }),
+          el("li", { textContent: "数据集不在上面列出的项目里时，在账号设置里填写账单数据表。" }),
+        ),
+        hint("首次导出要等几小时到几天。查询通常在每月 1 TiB 的免费额度内，每次最多扫描 2 GiB。"),
+      ),
+    );
+
+// ---- 服务器 ----
+
+const kinds = { ecs: "ECS", swas: "轻量", gce: "谷歌云" };
+const statuses = { running: "运行中", stopped: "已停止", changing: "变更中" };
+const size = (s) => [s.cpu && s.cpu + " 核", s.memory && +(s.memory / 1024).toFixed(1) + " GB"].filter(Boolean).join(" ");
+const place = (s) => s.regionName || s.region;
+
+function drawServers() {
+  const words = $("search").value.toLowerCase().split(/\s+/).filter(Boolean);
+  const all = servers();
+  const list = all
+    .filter((s) => {
+      const text = [s.name, s.id, ...s.public, ...s.private, s.region, s.regionName, s.type, s.os, s.account.name, s.note, kinds[s.kind], statuses[s.status]].join("\n").toLowerCase();
+      return words.every((w) => text.includes(w));
+    })
+    .sort((a, b) => a.account.name.localeCompare(b.account.name, "zh") || a.name.localeCompare(b.name, "zh") || (a.id < b.id ? -1 : 1));
+  $("count").textContent = words.length ? `${list.length} / ${all.length} 台` : `${all.length} 台`;
+  if (!list.length) return $("list").replaceChildren(hint(all.length ? "没有符合的服务器" : state.accounts.some((a) => a.result.busy) ? "正在读取…" : "没有服务器"));
+  $("list").replaceChildren(
+    el(
+      "div",
+      { className: "card" },
+      el(
+        "table",
+        {},
+        el("thead", {}, el("tr", {}, ...["名称", "状态", "IP", "配置", "地域", "到期"].map((t) => el("th", { textContent: t })))),
+        el(
+          "tbody",
+          {},
+          ...list.map((s) =>
+            el(
+              "tr",
+              { dataset: { id: s.id }, onclick: () => openServer(s) },
+              el("td", {}, el("button", { type: "button", className: "name", textContent: s.name || s.id }), el("small", { textContent: s.account.name + " · " + kinds[s.kind] + (s.note ? " · " + s.note : "") })),
+              el("td", {}, el("span", { className: "status " + s.status, textContent: statuses[s.status] })),
+              el("td", {}, s.public[0] || s.private[0] || "—", s.public[0] && s.private[0] ? el("small", { textContent: s.private[0] }) : null),
+              el("td", {}, size(s) || s.type, el("small", { textContent: s.os || "" })),
+              el("td", { textContent: place(s) }),
+              el("td", {}, s.expires ? el("span", { className: left(s) <= 7 ? "warn" : "", textContent: due(s) }) : el("span", { className: "hint", textContent: "按量" })),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+function openServer(s) {
+  dialog(s.name || s.id, (close) => {
+    const text = el("input", { type: "text", value: s.note, maxLength: 100, placeholder: "只保存在 AnyPath 里", autocomplete: "off" });
+    const save = async () => {
+      try {
+        await call("note", { id: s.account.id, server: s.id, text: text.value });
+        close();
+        await load();
+        syncNow();
+      } catch (e) {
+        failed(e);
+      }
+    };
+    text.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.isComposing) save();
+    });
+    const ips = (list) => (list.length ? list.map((ip) => el("div", {}, ip + " ", button("复制", () => copy(ip), "link", "复制 " + ip))) : ["无"]);
+    const rows = [
+      ["状态", [statuses[s.status]]],
+      ["公网 IP", ips(s.public)],
+      ["内网 IP", ips(s.private)],
+      ["配置", [[size(s), s.type].filter(Boolean).join(" · ")]],
+      ["系统", [s.os || "未知"]],
+      ["位置", [[place(s), s.zone || s.region].join(" · ")]],
+      ["到期", [s.expires ? `${clock(s.expires)}（${due(s)}）` : "按量付费，没有到期时间"]],
+      ["账号", [s.account.name + " · " + kinds[s.kind]]],
+      ["实例 ID", [s.id]],
+    ];
+    return el(
+      "div",
+      { className: "body" },
+      el("dl", {}, ...rows.flatMap(([k, v]) => [el("dt", { textContent: k }), el("dd", {}, ...v)])),
+      el("label", { className: "field" }, "备注", text),
+      el("div", { className: "row end" }, button("关闭", () => close()), button("保存备注", save, "primary")),
+    );
+  });
+}
+
+// ---- 费用 ----
+
+function drawCosts() {
+  const list = billed();
+  if (!list.length) return $("cost-body").replaceChildren(...noExport(state.accounts), hint(state.accounts.some((a) => a.result.busy) ? "正在读取账单…" : "还没有费用数据")), $("costs").firstElementChild.setAttribute("hidden", "");
+  $("costs").firstElementChild.removeAttribute("hidden");
+  if (!list.some((a) => a.id === pick.account)) pick.account = "";
+  const chosen = pick.account ? list.filter((a) => a.id === pick.account) : list;
+  const fill = (id, options, value) => {
+    const key = JSON.stringify(options);
+    if ($(id).dataset.key !== key) {
+      $(id).dataset.key = key;
+      $(id).replaceChildren(...options.map(([v, t]) => el("option", { value: v, textContent: t })));
+    }
+    $(id).value = value;
+  };
+  const now = chosen.map(today).sort().at(-1).slice(0, 7);
+  const months = Array.from({ length: 12 }, (_, i) => shiftMonth(now, -i));
+  if (!months.includes(pick.month)) pick.month = now;
+  fill("cost-account", [["", "全部账号"], ...list.map((a) => [a.id, a.name])], pick.account);
+  fill("cost-month", months.map((m) => [m, m === now ? "本月" : m]), pick.month);
+  $("cost-body").replaceChildren(
+    el(
+      "div",
+      { className: "stack-wide" },
+      ...currencies(chosen).flatMap((c) => {
+        const products = {};
+        for (const a of chosen) for (const [name, n] of Object.entries(costs(a, pick.month)[c] || {})) products[name] = (products[name] || 0) + n;
+        const ranked = Object.entries(products).sort((a, b) => b[1] - a[1]);
+        const top = Math.max(...ranked.map((r) => r[1]), 1);
+        return [
+          el(
+            "div",
+            { className: "card" },
+            el("h3", { textContent: `${pick.month === now ? "本月" : pick.month} 按产品（${c}），共 ${money(sum(products), c)}` }),
+            ranked.length
+              ? el(
+                  "table",
+                  {},
+                  el(
+                    "tbody",
+                    {},
+                    ...ranked.map(([name, n]) => {
+                      const bar = el("div", { className: "bar" });
+                      bar.style.width = Math.max(0, (n / top) * 100) + "%";
+                      return el("tr", {}, el("td", {}, name, bar), el("td", { className: "num", textContent: money(n, c) }));
+                    }),
+                  ),
+                )
+              : hint("这个月没有花费"),
+          ),
+          dailyChart(chosen, c),
+          el("div", { className: "card" }, el("h3", { textContent: `最近 12 个月（${c}）` }), columns(months.toReversed().map((m) => ({ label: Number(m.slice(5)) + "月", full: m, value: total(chosen, m, c) })), c, "每月花费")),
+        ];
+      }),
+      ...noExport(chosen.length === list.length ? state.accounts : []),
+      note(chosen),
+    ),
+  );
+}
+
+// ---- 整体 ----
+
+function drawProblems() {
+  $("problems").replaceChildren(
+    ...state.accounts.flatMap((a) => {
+      // 同一原因合并成一条，地域多时不刷屏。
+      const groups = new Map();
+      for (const p of a.result.problems) groups.set(p.text, [...(groups.get(p.text) || []), p]);
+      return [...groups].map(([text, list]) => {
+        const since = Math.min(...list.map((p) => p.since || 0));
+        const names = list.slice(0, 3).map((p) => p.label).join("、") + (list.length > 3 ? ` 等 ${list.length} 项` : "");
+        return el("p", { className: "problem" }, `「${a.name}」${names}：${text}`, since ? el("small", { textContent: `显示的是 ${clock(since)} 的结果` }) : null);
+      });
+    }),
+  );
+}
+
+function draw() {
+  for (const name of ["overview", "servers", "costs", "settings"]) {
+    $(name).hidden = name !== tab;
+    $("tab-" + name).setAttribute("aria-selected", name === tab);
+  }
+  const busy = state.accounts.some((a) => a.result.busy);
+  const checked = Math.min(...state.accounts.map((a) => a.result.checked || 0));
+  $("updated").textContent = !state.accounts.length ? "" : busy ? "正在读取…" : checked ? ago(checked) + "更新" : "";
+  $("refresh").hidden = !state.accounts.length;
+  $("refresh").disabled = busy;
+  drawProblems();
+  ({ overview: drawOverview, servers: drawServers, costs: drawCosts, settings: drawSettings })[tab]();
+}
+for (const name of ["overview", "servers", "costs", "settings"])
+  $("tab-" + name).onclick = () => {
+    tab = name;
+    draw();
+  };
+$("search").oninput = drawServers;
+$("cost-account").onchange = (e) => ((pick.account = e.target.value), drawCosts());
+$("cost-month").onchange = (e) => ((pick.month = e.target.value), drawCosts());
+$("refresh").onclick = () => call("refresh").then(load).catch(failed);
+
+let shown = "";
+async function load(quiet) {
+  const r = await anypath.local("state");
+  const next = JSON.parse(r.body);
+  if (r.status !== 200 || next.error) throw Error(next.error || "读取失败");
+  state = next;
+  later();
+  // 没有变化时不重画，免得打断正在进行的操作。
+  if (quiet && r.body === shown) return;
+  if (quiet && tab === "settings" && $("settings").contains(document.activeElement) && document.activeElement.matches("input")) return;
+  shown = r.body;
+  draw();
+}
+
+let timer;
+function later() {
+  clearTimeout(timer);
+  timer = setTimeout(
+    async () => {
+      if (document.visibilityState === "visible") await load(true).catch(() => {});
+      later();
+    },
+    state.accounts.some((a) => a.result.busy) ? 1500 : 15000,
+  );
+}
+
+async function begin() {
+  const ready = await anypath.ready;
+  let problem = "";
+  if (!ready.local)
+    problem = /windows|macos|linux/.test(ready.platform || "")
+      ? "插件程序还没有就绪，请稍后重新打开；一直不行时在插件详情里重新启用。"
+      : "「云资源」只能在 Windows、macOS 或 Linux 电脑上使用。";
+  else
+    try {
+      await load();
+    } catch (e) {
+      problem = e.message;
+    }
+  $("unsupported").textContent = problem;
+  $("unsupported").hidden = !problem;
+  $("app").hidden = !!problem;
+  if (problem) return;
+  syncNow();
+}
