@@ -31,7 +31,10 @@ func TestHosts(t *testing.T) {
 	set.Hosts = []Host{{Address: "a", Port: 70000}}
 	r.bad("settings", obj{"settings": set}, "端口")
 	r.bad("open", obj{"shell": "host:gone"}, "找不到这台服务器")
-	r.bad("open", obj{"shell": "ssh:-oProxyCommand=x"}, "找不到这台服务器")
+	r.bad("open", obj{"shell": "ssh:-oProxyCommand=x"}, "服务器地址无效")
+	if h, err := r.server("ssh:me@x:2222"); err != nil || h.Address != "me@x" || h.Port != 2222 || h.ID != "ssh:me@x:2222" {
+		t.Error(h, err)
+	}
 
 	args := strings.Join(Host{Address: "me@x", Port: 22, Key: "k y", Keep: true}.arguments(3), "|")
 	if !strings.Contains(args, "|-p|22|-i|k y|--|me@x|exec sh -c '") || !strings.Contains(args, "-A -s main-3;") || strings.Contains(args, `"`) {
@@ -304,7 +307,9 @@ func TestKept(t *testing.T) {
 	var st struct{ Sessions []sessionView }
 	_, raw := r.call("state", nil)
 	json.Unmarshal(raw, &st)
-	if len(st.Sessions) != 2 || !slices.ContainsFunc(st.Sessions, func(v sessionView) bool { return v.Remote && v.Keep && v.Kind == "盒子" }) {
+	if len(st.Sessions) != 2 || !slices.ContainsFunc(st.Sessions, func(v sessionView) bool {
+		return v.Remote && v.Keep && v.Kind == "盒子" && v.Address == "box" && v.Kept == "main-2"
+	}) {
 		t.Fatal(string(raw))
 	}
 }

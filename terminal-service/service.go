@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -52,12 +53,25 @@ type sessionView struct {
 	// Remote: a server; Keep: what runs there outlives the connection.
 	Remote bool `json:"remote"`
 	Keep   bool `json:"keep"`
+	// Address of the server and name of the session kept there.
+	Address string `json:"address,omitempty"`
+	Kept    string `json:"kept,omitempty"`
 }
 
 func (s *session) view() sessionView {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return sessionView{s.id, s.shell.ID, s.shell.Name, s.name, s.dir, s.proxy, s.shell.host != nil, s.shell.host != nil && s.shell.host.Keep}
+	v := sessionView{ID: s.id, Shell: s.shell.ID, Kind: s.shell.Name, Name: s.name, Dir: s.dir, Proxy: s.proxy}
+	if h := s.shell.host; h != nil {
+		v.Remote, v.Keep, v.Address = true, h.Keep, h.Address
+		if h.Port != 0 {
+			v.Address += fmt.Sprintf(":%d", h.Port)
+		}
+		if h.Keep {
+			v.Kept = keepName(s.shell.slot)
+		}
+	}
+	return v
 }
 
 func (s *Service) state() any {

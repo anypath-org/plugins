@@ -11,6 +11,30 @@ const button = (text, run, style = "", label) => {
   if (label) b.setAttribute("aria-label", label);
   return b;
 };
+const icons = {
+  home: "M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z",
+  plus: "M12 5v14M5 12h14",
+  bolt: "M13 3L5 14h6l-1 7 8-11h-6z",
+  split: "M6 5h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM12 5v14",
+  search: "M17 11a6 6 0 1 1-12 0 6 6 0 0 1 12 0zM16 16l4 4",
+  sliders: "M4 8h9M17 8h3M4 16h3M11 16h9M17 8a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM11 16a2 2 0 1 1-4 0 2 2 0 0 1 4 0z",
+  more: "M6 12h.01M12 12h.01M18 12h.01",
+  server: "M6 4h12a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM6 13h12a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2zM8 7.5h.01M8 16.5h.01",
+  prompt: "M5 7l5 5-5 5M12 17h7",
+  folder: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
+  globe: "M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0zM4 12h16M12 4c3 3 3 13 0 16M12 4c-3 3-3 13 0 16",
+};
+function icon(name) {
+  const make = (tag, props) => {
+    const n = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const [k, v] of Object.entries(props)) n.setAttribute(k, v);
+    return n;
+  };
+  const svg = make("svg", { viewBox: "0 0 24 24", class: "icon", "aria-hidden": "true" });
+  svg.append(make("path", { d: icons[name] }));
+  return svg;
+}
+for (const n of document.querySelectorAll("[data-icon]")) n.prepend(icon(n.dataset.icon));
 const show = (id, on) => ($(id).hidden = !on);
 
 let platform = "";
@@ -119,7 +143,7 @@ function menu(x, y, items, right) {
 }
 const under = (b, items) => {
   const r = b.getBoundingClientRect();
-  menu(b === $("new-menu") ? r.left : r.right, r.bottom + 4, items, b !== $("new-menu"));
+  menu(b === $("new") ? r.left : r.right, r.bottom + 4, items, b !== $("new"));
 };
 
 // ---- 外观 ----
@@ -225,7 +249,7 @@ class Term {
     if (!this.reading) {
       this.reading = true;
       this.resize();
-      this.x.onResize(() => this.resize());
+      this.x.onResize(() => (this.resize(), drawStatus()));
       this.read();
     }
   }
@@ -301,6 +325,7 @@ class Term {
   end(code) {
     this.over = true;
     this.x.options.cursorBlink = false;
+    drawTabs();
     const cut = this.info.remote && code === 255; // ssh 自己出错
     // 服务器上的退出代码是最后一条命令的，Ubuntu 默认还总是 1：用过就算正常退出。
     if (code === 0 || (this.info.remote && !cut && this.used)) return removePane(this.info.id);
@@ -459,7 +484,7 @@ function drawTabs() {
     ...tabs.map((t) => {
       const term = terms.get(t.active);
       const text = term.label();
-      const pick = el("button", { type: "button", className: "label", title: text, onclick: () => select(t) }, term.info.proxy ? el("small", { textContent: "代理" }) : null, text);
+      const pick = el("button", { type: "button", className: "label", title: text, onclick: () => select(t) }, term.info.remote ? el("i", { className: term.over ? "dot off" : "dot" }) : icon("prompt"), term.info.proxy ? el("small", { textContent: "代理" }) : null, text);
       pick.setAttribute("role", "tab");
       pick.setAttribute("aria-selected", t === current);
       pick.ondblclick = () => rename(term);
@@ -471,7 +496,24 @@ function drawTabs() {
       return box;
     }),
   );
+  drawStatus();
+  if (!current && !$("home").hidden) drawHome();
   $("tabs").querySelector("[data-current]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
+// 底部一行：当前终端是什么。远程的只知道 ssh 还在不在，不知道有没有登录。
+function drawStatus() {
+  const t = active();
+  show("status", !!t);
+  show("tools", !!t);
+  if (!t) return;
+  const { remote, address, kept, kind, proxy } = t.info;
+  const parts = remote ? [el("i", { className: t.over ? "dot off" : "dot" }), t.over ? "已断开" : "已打开", address] : [kind];
+  $("status").replaceChildren(
+    ...parts.map((p) => (typeof p === "string" ? el("span", { textContent: p }) : p)),
+    ...[kept && "保持会话 · " + kept, proxy && "走代理"].filter(Boolean).map((p) => el("span", { className: "wide", textContent: p })),
+    el("span", { className: "size", textContent: `${t.x.cols} × ${t.x.rows}` }),
+  );
 }
 
 function select(tab) {
@@ -701,40 +743,138 @@ function useCommand(c) {
 // ---- 首页 ----
 
 const hostItems = () => [
-  ...state.settings.hosts.map((h) => ({ name: h.name || h.address, more: [h.name && h.address, h.keep && "保持会话"].filter(Boolean).join(" · "), shell: "host:" + h.id })),
+  ...state.settings.hosts.map((h) => ({ name: h.name || h.address, more: [h.name && h.address, h.port && "端口 " + h.port].filter(Boolean).join(" · "), shell: "host:" + h.id, saved: h })),
   // 配置里的主机，已经另外保存的不重复列。
   ...(state.known || []).filter((k) => !state.settings.hosts.some((h) => h.address === k)).map((k) => ({ name: k, more: "来自 ~/.ssh/config", shell: "ssh:" + k })),
 ];
+function shellItems() {
+  const first = state.shells.find((s) => s.id === state.settings.shell) || state.shells[0];
+  return [...state.shells].sort((a, b) => (b === first) - (a === first)).map((s) => ({ ...s, first: s === first }));
+}
+const sessionOf = (shell) => {
+  const all = [...terms.values()].filter((t) => t.info.shell === shell);
+  return all.find((t) => !t.over) || all[0];
+};
+// 已经打开的就过去，不再连一次。
+function goHost(shell) {
+  const t = sessionOf(shell);
+  const tab = t && tabs.find((x) => leaves(x.root).includes(t.info.id));
+  if (!tab) return openTab({ shell });
+  tab.active = t.info.id;
+  select(tab);
+}
+async function saveHosts(hosts) {
+  state.settings = await call("settings", { settings: { ...state.settings, hosts } });
+  if (!current) drawHome();
+}
+function hostMenu(b, h) {
+  const rest = () => state.settings.hosts.filter((x) => x.id !== h.saved.id);
+  under(b, [
+    { text: sessionOf(h.shell) ? "再开一个" : "连接", run: () => openTab({ shell: h.shell }) },
+    ...(h.saved
+      ? [
+          { text: "修改…", run: () => editHost("保存", (n) => saveHosts(state.settings.hosts.map((x) => (x.id === h.saved.id ? n : x))), h.saved) },
+          {
+            text: "删除",
+            run: async () => {
+              if ((await ask(`删除「${h.name}」？`, "只从列表里删除，已打开的连接不受影响。", "删除", { danger: true })) !== null) saveHosts(rest()).catch(failed);
+            },
+          },
+        ]
+      : [{ text: "保存到列表…", run: () => editHost("保存", (n) => saveHosts([...state.settings.hosts, n]), { address: h.name }) }]),
+  ]);
+}
+
+let homeShown = "";
 function drawHome() {
-  const start = (name, more, run, style = "") => {
-    const b = el("button", { type: "button", className: style, onclick: run, title: name }, el("span", { textContent: name }), more ? el("small", { textContent: more }) : null);
+  const hosts = hostItems().map((h) => ({ ...h, live: sessionOf(h.shell) ? (sessionOf(h.shell).over ? "已断开" : "已打开") : "" }));
+  const shells = shellItems();
+  // 没有变化就不重画，免得换掉正要点的按钮。
+  const now = JSON.stringify([hosts, shells]);
+  if (now === homeShown) return;
+  homeShown = now;
+  const had = $("home").contains(document.activeElement) && document.activeElement !== $("go-text");
+  const local = (name, pic, run, style, tag) => {
+    const b = el("button", { type: "button", className: style, onclick: run }, icon(pic), el("span", { textContent: name }), tag ? el("span", { className: "tag", textContent: tag }) : null);
     b.setAttribute("aria-label", name);
     return b;
   };
-  const first = state.shells.some((s) => s.id === state.settings.shell) ? state.settings.shell : state.shells[0]?.id;
-  const shells = [...state.shells].sort((a, b) => (b.id === first) - (a.id === first));
   $("home-shells").replaceChildren(
-    ...shells.map((s) => start(s.name, s.id === first ? "默认" : "", () => openTab({ shell: s.id }))),
-    start("在指定目录打开…", "", openIn),
-    start("走代理的终端", "", () => openTab({ proxy: true })),
+    ...shells.map((s) => local(s.name, "prompt", () => openTab({ shell: s.id }), "", s.first && "默认")),
+    local("指定目录…", "folder", openIn, "minor"),
+    local("走代理", "globe", () => openTab({ proxy: true }), "minor"),
   );
-  $("home-hosts").replaceChildren(...hostItems().map((h) => start(h.name, h.more, () => openTab({ shell: h.shell }))), start("添加服务器…", "", addHost, "add"));
-}
-async function openHome() {
-  drawHome();
-  show("home", true);
-  focusHome();
-  // 配置文件可能刚改过；没变就不重画，免得换掉正要点的按钮。
-  const { known } = await call("known").catch(() => state);
-  if (JSON.stringify(known) === JSON.stringify(state.known)) return;
-  state.known = known;
-  if ($("home").hidden) return;
-  const had = $("home").contains(document.activeElement);
-  drawHome();
+  $("home-hosts").replaceChildren(
+    ...hosts.map((h) => {
+      const tags = [h.live && el("span", { className: h.live === "已打开" ? "tag live" : "tag", textContent: h.live }), h.saved?.keep && el("span", { className: "tag plan", textContent: "保持会话" })].filter(Boolean);
+      const open = hostButton(h.name, h.more, () => goHost(h.shell), ...tags);
+      const more = el("button", { type: "button", className: "tool", onclick: () => hostMenu(more, h) }, icon("more"));
+      more.setAttribute("aria-label", "更多 · " + h.name);
+      return el("div", { className: "host" }, open, more);
+    }),
+    ...(hosts.length ? [] : [el("p", { className: "hint", textContent: "还没有服务器。添加后点一下就能连接。" })]),
+  );
+  filterHome();
   if (had) focusHome();
 }
-// 按回车就打开默认终端。
-const focusHome = () => covered() || $("home-shells").querySelector("button")?.focus();
+function hostButton(name, more, run, ...tags) {
+  const mark = el("span", { className: "mark" }, icon("server"));
+  const b = el("button", { type: "button", className: "open", onclick: run }, mark, el("span", { className: "about" }, el("strong", { textContent: name }), more ? el("small", { textContent: more }) : null), ...tags);
+  b.setAttribute("aria-label", name);
+  return b;
+}
+
+// 从别处复制来的整条命令也认得开头的 ssh。
+const typedAddress = () => $("go-text").value.trim().replace(/^ssh\s+/, "");
+function filterHome() {
+  const text = typedAddress().toLowerCase();
+  const list = $("home-hosts");
+  list.querySelector(".direct")?.remove();
+  for (const n of [...list.children, ...$("home-shells").children]) n.hidden = !!text && !n.textContent.toLowerCase().includes(text);
+  // 没有保存过的地址：直接连接，不保存。
+  if (text && !/\s/.test(text) && !hostItems().some((h) => h.name.toLowerCase() === text || h.saved?.address.toLowerCase() === text)) {
+    const address = typedAddress();
+    const row = el("div", { className: "host direct" }, hostButton("连接 " + address, "不保存到列表", () => openTab({ shell: "ssh:" + address })));
+    if (text.includes("@")) list.prepend(row);
+    else list.append(row);
+  }
+  const locals = [...$("home-shells").children].some((n) => !n.hidden);
+  show("home-shells-box", locals);
+  show("go-none", !locals && ![...list.children].some((n) => !n.hidden));
+  show("go-key", text);
+}
+const homeButtons = () => [...$("home").querySelectorAll(".open, #home-shells button")].filter((b) => b.offsetParent);
+$("go-text").oninput = filterHome;
+$("home").onkeydown = (e) => {
+  const list = [$("go-text"), ...homeButtons()];
+  const at = list.indexOf(document.activeElement);
+  if (e.isComposing || at < 0) return;
+  if (e.key === "ArrowDown") list[Math.min(at + 1, list.length - 1)].focus();
+  else if (e.key === "ArrowUp") list[Math.max(at - 1, 0)].focus();
+  else if (e.key === "Escape" && $("go-text").value) {
+    $("go-text").value = "";
+    filterHome();
+    $("go-text").focus();
+  } else if (e.key === "Enter" && at === 0) {
+    // 什么都没输入时打开默认终端。
+    // 有匹配的先用匹配的，写了 @ 才当作新地址。
+    if (typedAddress()) (list.find((b, i) => i && (typedAddress().includes("@") || !b.closest(".direct"))) || list[1])?.click();
+    else openTab();
+  } else return;
+  e.preventDefault();
+};
+async function openHome() {
+  $("go-text").value = "";
+  drawHome();
+  filterHome();
+  show("home", true);
+  focusHome();
+  // 配置文件可能刚改过。
+  const { known } = await call("known").catch(() => state);
+  state.known = known;
+  if (!$("home").hidden) drawHome();
+}
+const focusHome = () => covered() || $("go-text").focus();
 async function openIn() {
   const dir = await anypath.pickDirectory().catch(failed);
   if (dir) openTab({ dir });
@@ -743,24 +883,21 @@ async function openIn() {
 // ---- 按钮和快捷键 ----
 
 $("home-open").onclick = () => select(null);
-$("home-manage").onclick = () => openSettings("s-hosts");
-$("new").onclick = () => openTab();
-$("new-menu").onclick = () =>
-  under($("new-menu"), [
-    ...state.shells.map((s) => ({ text: s.name, run: () => openTab({ shell: s.id }) })),
-    "-",
+$("home-add").onclick = () => addHost();
+$("find-open").onclick = () => openFind();
+$("new").onclick = async () => {
+  const { known } = await call("known").catch(() => state);
+  state.known = known;
+  const hosts = hostItems();
+  const open = (h) => ({ text: h.name, key: h.saved?.keep ? "保持会话" : "", run: () => openTab({ shell: h.shell }) });
+  const [saved, others] = [hosts.filter((h) => h.saved), hosts.filter((h) => !h.saved)];
+  under($("new"), [
+    ...shellItems().map((s) => ({ text: s.name, key: s.first ? (mac() ? "⌘T" : "Ctrl+Shift+T") : "", run: () => openTab({ shell: s.id }) })),
     { text: "走代理的终端", run: () => openTab({ proxy: true }) },
     { text: "在指定目录打开…", run: openIn },
-  ]);
-$("remote").onclick = async () => {
-  // 配置文件可能刚改过。
-  const { known } = await call("known").catch(() => state);
-  const hosts = state.settings.hosts;
-  const others = known.filter((k) => !hosts.some((h) => h.address === k));
-  under($("remote"), [
-    ...hosts.map((h) => ({ text: h.name || h.address, key: h.keep ? "保持会话" : "", run: () => openTab({ shell: "host:" + h.id }) })),
-    hosts.length ? "-" : "还没有保存服务器。",
-    ...(others.length ? ["来自 ~/.ssh/config", ...others.map((k) => ({ text: k, run: () => openTab({ shell: "ssh:" + k }) })), "-"] : []),
+    "-",
+    ...(saved.length ? ["远程服务器", ...saved.map(open)] : []),
+    ...(others.length ? ["来自 ~/.ssh/config", ...others.map(open)] : []),
     { text: "添加服务器…", run: addHost },
     { text: "管理服务器", run: () => openSettings("s-hosts") },
   ]);

@@ -11,29 +11,35 @@
     <p id="unsupported" class="notice" hidden></p>
     <div id="app" hidden>
       <header id="bar">
-        <button type="button" id="home-open" class="btn quiet" aria-label="首页" title="首页">⌂</button>
+        <button type="button" id="home-open" class="tool" data-icon="home" aria-label="首页" title="首页"></button>
         <div id="tabs" role="tablist" aria-label="终端"></div>
-        <button type="button" id="new" class="btn quiet" aria-label="新终端" title="新终端">＋</button>
-        <button type="button" id="new-menu" class="btn quiet" aria-label="选择终端类型" aria-haspopup="menu" title="选择终端类型">▾</button>
+        <button type="button" id="new" class="tool" data-icon="plus" aria-label="新终端" aria-haspopup="menu" title="新终端"></button>
         <span class="space"></span>
-        <button type="button" id="remote" class="btn quiet" aria-haspopup="menu">远程连接</button>
-        <button type="button" id="commands" class="btn quiet" aria-haspopup="menu">常用命令</button>
-        <button type="button" id="split" class="btn quiet" aria-haspopup="menu">分屏</button>
-        <button type="button" id="settings-open" class="btn quiet">设置</button>
+        <div id="tools">
+          <button type="button" id="commands" class="tool" data-icon="bolt" aria-label="常用命令" aria-haspopup="menu" title="常用命令"></button>
+          <button type="button" id="split" class="tool" data-icon="split" aria-label="分屏" aria-haspopup="menu" title="分屏"></button>
+          <button type="button" id="find-open" class="tool" data-icon="search" aria-label="搜索" title="搜索"></button>
+        </div>
+        <button type="button" id="settings-open" class="tool" data-icon="sliders" aria-label="设置" title="设置"></button>
       </header>
       <main id="stage">
         <div id="home" hidden>
-          <section aria-labelledby="home-local">
-            <h2 id="home-local">本机终端</h2>
-            <div id="home-shells" class="starts"></div>
-          </section>
+          <label id="go" data-icon="search">
+            <input id="go-text" type="text" aria-label="搜索或连接" placeholder="搜索，或输入 用户名@地址 直接连接" autocomplete="off" autocapitalize="off" spellcheck="false" />
+            <kbd id="go-key" hidden>Enter</kbd>
+          </label>
           <section aria-labelledby="home-remote">
             <header>
               <h2 id="home-remote">远程服务器</h2>
-              <button type="button" id="home-manage" class="btn quiet">管理</button>
+              <button type="button" id="home-add" class="btn link" aria-label="添加服务器…">＋ 添加</button>
             </header>
-            <div id="home-hosts" class="starts"></div>
+            <div id="home-hosts"></div>
           </section>
+          <section id="home-shells-box" aria-labelledby="home-local">
+            <h2 id="home-local">本机终端</h2>
+            <div id="home-shells"></div>
+          </section>
+          <p id="go-none" class="hint" hidden>没有找到。</p>
         </div>
         <div id="find" role="search" hidden>
           <input id="find-text" type="search" aria-label="在终端里搜索" placeholder="搜索" autocomplete="off" spellcheck="false" />
@@ -43,6 +49,7 @@
           <button type="button" id="find-close" class="btn quiet" aria-label="关闭搜索">✕</button>
         </div>
       </main>
+      <footer id="status" hidden></footer>
     </div>
 
     <section id="settings" class="sheet" aria-label="终端设置" hidden>

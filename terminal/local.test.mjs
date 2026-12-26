@@ -144,17 +144,20 @@ try {
   await v.getByText("只能在 Windows、macOS 或 Linux 电脑上使用").waitFor();
   assert.equal((await state()).sessions.length, 0);
 
-  // 先是首页，不启动任何终端；焦点在默认终端上，按回车打开后直接打字。
+  // 先是首页，不启动任何终端；焦点在搜索框里，直接按回车打开默认终端。
   await open(ready);
   await button("bash").waitFor();
   await v.getByText("远程服务器").waitFor();
   await button("jump").waitFor();
   await shot(tab, "home-first");
+  assert(!(await button("分屏").isVisible()) && !(await v.locator("#status").isVisible()));
   assert.equal((await state()).sessions.length, 0);
-  await until("焦点", () => button("bash").evaluate((b) => b === document.activeElement));
+  await until("焦点", () => v.locator("#go-text").evaluate((b) => b === document.activeElement));
   await tab.keyboard.press("Enter");
   await sees("$ ");
   assert(!(await v.locator("#home").isVisible()));
+  assert(await button("分屏").isVisible());
+  await v.locator("#status").getByText(/^\d+ × \d+$/).waitFor();
   await type("echo 中文-$((40+2)) && tty | wc -l");
   await sees("中文-42");
   // 尺寸跟着窗口。
@@ -216,6 +219,7 @@ try {
 
   // 新标签；没在看的标签响铃有标记。
   await button("新终端").click();
+  await item("bash").click();
   await until("两个标签", async () => (await tabsShown.count()) === 2);
   await sees("$ ");
   await type("sleep 0.7; printf '\\a'");
@@ -380,12 +384,12 @@ try {
   await type("clear; echo still''-here");
   await sees("still-here");
   await button("首页").click();
-  await button("在指定目录打开…").waitFor();
+  await button("指定目录…").waitFor();
   assert.equal(await pane.count(), 0);
   await until("记下首页", async () => (await state()).layout.current === -1);
   await open(ready);
-  await button("在指定目录打开…").waitFor();
-  await button("在指定目录打开…").click();
+  await button("指定目录…").waitFor();
+  await button("指定目录…").click();
   await sees("$ ");
   await type("pwd");
   await sees("项目");
@@ -396,7 +400,7 @@ try {
   await sees("still-here");
 
   // 远程连接：添加即连接；断线后按回车在原处重连；关闭要确认。
-  const remote = async (name) => (await button("远程连接").click(), await item(name).click());
+  const remote = async (name) => (await button("新终端").click(), await item(name).click());
   const calls = () => readFileSync(join(work, "ssh"), "utf8").trim().split("\n");
   await remote("添加服务器…");
   await write(v.getByLabel("服务器", { exact: true }), "-oProxyCommand=x");
@@ -448,7 +452,7 @@ try {
   await button("关闭 · 开发机").click();
   await until("一个标签", async () => (await tabsShown.count()) === 1);
   // 配置里的主机；连不上时说明，菜单里不列通配符。
-  await button("远程连接").click();
+  await button("新终端").click();
   await v.locator(".menu").getByText("来自 ~/.ssh/config").waitFor();
   assert.equal(await v.getByRole("menuitem", { name: /\*/ }).count(), 0);
   await shot(tab, "remote-menu");
@@ -485,7 +489,61 @@ try {
   await button("测试机").click();
   await v.getByRole("tab", { name: "测试机" }).waitFor();
   await sees("remote$ ");
-  assert.match(calls().at(-1), /root@10\.0\.0\.1 exec/);
+  assert.match(await v.locator("#status").innerText(), /已打开\s+root@10\.0\.0\.1:2222\s+保持会话 · main/);
+  await shot(tab, "session");
+  // 已打开的点了只是过去；要再开一个在「更多」里。
+  const connected = calls().length;
+  await button("首页").click();
+  await v.locator("#home-hosts").getByText("已打开").waitFor();
+  await shot(tab, "home-live");
+  await button("测试机").click();
+  await sees("remote$ ");
+  assert.equal(calls().length, connected);
+  // 搜索；没保存过的地址直接连接，不进列表。
+  await button("首页").click();
+  const go = v.locator("#go-text");
+  await write(go, "web");
+  assert.equal(await button("测试机").isVisible(), false);
+  assert(await button("me@web").isVisible());
+  await write(go, "no such thing");
+  await v.getByText("没有找到。").waitFor();
+  assert.equal(await v.getByText("本机终端").isVisible(), false);
+  await shot(tab, "home-none");
+  // 能对上本机终端时，回车打开它，而不是去连同名的服务器。
+  await write(go, "bash");
+  await tab.keyboard.press("Enter");
+  await until("三个标签", async () => (await tabsShown.count()) === 3);
+  assert.equal(calls().length, connected);
+  await button("关闭 · bash").last().click();
+  await until("两个标签", async () => (await tabsShown.count()) === 2);
+  await button("首页").click();
+  await write(go, "you@new.example:2022");
+  await shot(tab, "home-search");
+  await tab.keyboard.press("Enter");
+  await v.getByRole("tab", { name: "you@new.example" }).waitFor();
+  await sees("remote$ ");
+  assert.match(calls().at(-1), /-p 2022 -- you@new\.example$/);
+  assert.equal((await state()).settings.hosts.length, 2);
+  await button("关闭 · you@new.example").click();
+  await v.locator("#ask-yes").click();
+  await until("两个标签", async () => (await tabsShown.count()) === 2);
+  // 在首页修改和删除。
+  await button("首页").click();
+  await button("更多 · me@web").click();
+  await item("修改…").click();
+  await write(v.locator("#h-name"), "web 2");
+  await button("保存").click();
+  await button("更多 · web 2").click();
+  await item("删除").click();
+  await v.locator("#ask-yes").click();
+  await until("删掉", async () => (await state()).settings.hosts.length === 1);
+  await button("web 2").waitFor({ state: "detached" });
+  await button("更多 · jump").click();
+  await item("保存到列表…").click();
+  assert.equal(await v.getByLabel("服务器", { exact: true }).inputValue(), "jump");
+  await button("取消").click();
+  await button("测试机").click();
+  assert.match(calls()[connected - 1], /root@10\.0\.0\.1 exec/);
   await button("关闭 · 测试机").click();
   await until("一个标签", async () => (await tabsShown.count()) === 1);
 

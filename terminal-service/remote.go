@@ -108,8 +108,14 @@ func (h Host) shell(slot int) (shell, error) {
 
 // server finds what a shell ID of a server stands for.
 func (s *Service) server(id string) (*Host, error) {
-	if name, ok := strings.CutPrefix(id, knownPrefix); ok && plainAddress(name) {
-		return &Host{ID: id, Address: name}, nil
+	// Also an address just typed, with or without a port.
+	if name, ok := strings.CutPrefix(id, knownPrefix); ok {
+		h := Host{Address: name}
+		if err := h.check(); err != nil {
+			return nil, err
+		}
+		h.ID = id
+		return &h, nil
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()

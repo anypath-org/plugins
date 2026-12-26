@@ -173,7 +173,7 @@ async function chooseKey(path) {
 
 // done 可以抛出错误，显示在对话框里。
 function editHost(yes, done, h = {}) {
-  $("host-title").textContent = h.address ? "修改服务器" : "添加服务器";
+  $("host-title").textContent = h.id ? "修改服务器" : "添加服务器";
   for (const k of ["address", "name", "port"]) $("h-" + k).value = h[k] || "";
   chooseKey(h.key || "");
   $("h-keep").checked = !!h.keep;
@@ -206,8 +206,7 @@ $("host-add").onclick = () => editHost("确定", (h) => (hosts.push(h), drawHost
 // 从菜单添加：立即保存并连接。
 const addHost = () =>
   editHost("保存并连接", async (h) => {
-    state.settings = await call("settings", { settings: { ...state.settings, hosts: [...state.settings.hosts, h] } });
-    if (!current) drawHome();
+    await saveHosts([...state.settings.hosts, h]);
     openTab({ shell: "host:" + state.settings.hosts.at(-1).id });
   });
 
