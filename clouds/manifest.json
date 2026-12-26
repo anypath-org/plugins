@@ -3,10 +3,10 @@
   "view": "native",
   "id": "org.anypath.business.clouds",
   "name": "云资源",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "engines": { "anypath": ">=1.0.11" },
   "description": "一处查看阿里云和谷歌云的服务器、费用和余额，快到期或花费异常时提醒。只读取、不修改；密钥只发往云厂商。可选端到端加密，把配置同步到自己的其他电脑。",
-  "changelog": "服务器详情新增负载：CPU、内存、网络和磁盘的曲线。谷歌云需给服务账号加「Monitoring Viewer」；阿里云请重新复制策略。",
+  "changelog": "服务器的磁盘空间显示已用和总容量。",
   "icon": "server",
   "network": true,
   "permissions": ["notifications", "sync"]

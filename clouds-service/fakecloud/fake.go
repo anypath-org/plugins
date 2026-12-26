@@ -193,6 +193,10 @@ func (c *Cloud) aliyun(r *http.Request, reply func(int, any)) {
 			case action == "DescribeMetricList" && q.Get("Dimensions") != `[{"instanceId":"i-web1"}]`:
 			case name == "diskusage_utilization":
 				points = append(points, m{"timestamp": at, "instanceId": "i-web1", "device": "/dev/vda1", "Average": 41.2}, m{"timestamp": at, "instanceId": "i-web1", "device": "/dev/vdb1", "Average": 92.5})
+			case name == "diskusage_used":
+				points = append(points, m{"timestamp": at, "device": "/dev/vda1", "Average": 16.5 * (1 << 30)}, m{"timestamp": at, "device": "/dev/vdb1", "Average": 1.85 * (1 << 40)})
+			case name == "diskusage_total":
+				points = append(points, m{"timestamp": at, "device": "/dev/vda1", "Average": 40 << 30}, m{"timestamp": at, "device": "/dev/vdb1", "Average": 2 << 40})
 			default:
 				points = append(points, m{"timestamp": at, "Average": values[name]})
 			}
@@ -265,6 +269,14 @@ func (c *Cloud) series(q url.Values, reply func(int, any)) {
 	case has("disk/percent_used"):
 		add(m{"device": "/dev/sda1"}, flat(55))
 		add(m{"device": "/dev/loop0"}, flat(100))
+	case has("disk/bytes_used"):
+		size := 40.0
+		if has(`"used"`) {
+			size = 55
+		} else if has(`"reserved"`) {
+			size = 5
+		}
+		add(m{"device": "/dev/sda1"}, flat(size*(1<<30)))
 	case has("received_bytes_count"), has("write_bytes_count"):
 		add(m{}, func(t time.Time) float64 { return float64(100000 + 20000*wave(t, 40)) })
 	default:

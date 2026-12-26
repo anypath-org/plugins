@@ -18,6 +18,8 @@ type Series struct {
 	ID     string       `json:"id"`             // cpu, memory, disk, in, out, read, write, readops or writeops
 	Name   string       `json:"name,omitempty"` // of a disk
 	Points [][2]float64 `json:"points"`         // milliseconds and value, in order
+	Used   float64      `json:"used,omitempty"` // of a disk, now, in bytes
+	Total  float64      `json:"total,omitempty"`
 }
 
 // Load is what the monitoring of a cloud knows of a server.
@@ -48,9 +50,44 @@ type keptLoad struct {
 // loader collects the answers of several requests.
 type loader struct {
 	Load
-	mu sync.Mutex
-	wg sync.WaitGroup
+	mu    sync.Mutex
+	wg    sync.WaitGroup
+	sizes map[string]*[2]float64 // by disk, used and total bytes
 }
+
+// size reads the space of the disks. A failure only leaves it out: the
+// shares, read with the same permission, tell the reason.
+func (l *loader) size(used, total bool, f func() ([]Series, error)) {
+	l.wg.Go(func() {
+		list, err := f()
+		if err != nil {
+			return
+		}
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		if l.sizes == nil {
+			l.sizes = map[string]*[2]float64{}
+		}
+		for _, s := range list {
+			if len(s.Points) == 0 {
+				continue
+			}
+			value := slices.MaxFunc(s.Points, func(a, b [2]float64) int { return int(a[0] - b[0]) })[1]
+			if l.sizes[s.Name] == nil {
+				l.sizes[s.Name] = &[2]float64{}
+			}
+			if used {
+				l.sizes[s.Name][0] += value
+			}
+			if total {
+				l.sizes[s.Name][1] += value
+			}
+		}
+	})
+}
+
+// sizeSpan is how far back the newest size is looked for.
+const sizeSpan = 15 * time.Minute
 
 func (l *loader) start(source string, f func() ([]Series, error)) {
 	l.wg.Go(func() {
@@ -157,6 +194,12 @@ func (s *Service) load(ctx context.Context, id, server, span string) (Load, erro
 		(&aliyun{http: client, id: a.Key, secret: secret, intl: a.Site == "intl"}).load(ctx, l, list[i], from, to, want.step)
 	}
 	l.wg.Wait()
+	for i := range l.Series {
+		d := &l.Series[i]
+		if z := l.sizes[d.Name]; d.ID == "disk" && z != nil && z[0] > 0 && z[1] >= z[0] {
+			d.Used, d.Total = z[0], z[1]
+		}
+	}
 	slices.SortFunc(l.Series, func(a, b Series) int {
 		if a.ID != b.ID {
 			return strings.Compare(a.ID, b.ID)
@@ -186,13 +229,17 @@ func (a *aliyun) load(ctx context.Context, l *loader, s Server, from, to time.Ti
 		return
 	}
 	l.start("load/ecs", func() ([]Series, error) { return a.ecsLoad(ctx, s, from, to, step) })
-	for id, metric := range map[string]string{"memory": "memory_usedutilization", "disk": "diskusage_utilization"} {
-		l.agent("load/cms", id, func() ([]Series, error) {
+	read := func(id, metric string, from time.Time, step time.Duration) func() ([]Series, error) {
+		return func() ([]Series, error) {
 			dimensions, _ := json.Marshal([]map[string]string{{"instanceId": s.ID}})
 			return a.points(ctx, "metrics."+s.Region+".aliyuncs.com", cmsVersion, "DescribeMetricList", id, 1, map[string]string{
 				"Namespace": "acs_ecs_dashboard", "MetricName": metric, "Dimensions": string(dimensions)}, from, to, step)
-		})
+		}
 	}
+	l.agent("load/cms", "memory", read("memory", "memory_usedutilization", from, step))
+	l.agent("load/cms", "disk", read("disk", "diskusage_utilization", from, step))
+	l.size(true, false, read("disk", "diskusage_used", to.Add(-sizeSpan), time.Minute))
+	l.size(false, true, read("disk", "diskusage_total", to.Add(-sizeSpan), time.Minute))
 }
 
 // ecsLoad needs no agent; it covers at most 400 steps.
@@ -249,8 +296,26 @@ func (a *aliyun) swasLoad(ctx context.Context, l *loader, s Server, from, to tim
 		l.agent("load/swas", "memory", read("MEMORY_ACTUALUSEDSPACE", "memory", 100/float64(s.Memory<<20)))
 	}
 	if s.Disk > 0 {
-		l.agent("load/swas", "disk", read("DISKUSAGE_USED", "disk", 100/(s.Disk*(1<<30))))
+		whole := s.Disk * (1 << 30)
+		l.agent("load/swas", "disk", func() ([]Series, error) {
+			list, err := read("DISKUSAGE_USED", "disk", 100/whole)()
+			l.size(true, false, func() ([]Series, error) { return scaled(list, whole/100), err })
+			l.size(false, true, func() ([]Series, error) { return []Series{{Points: [][2]float64{{0, whole}}}}, err })
+			return list, err
+		})
 	}
+}
+
+func scaled(list []Series, by float64) []Series {
+	out := []Series{}
+	for _, s := range list {
+		points := slices.Clone(s.Points)
+		for i := range points {
+			points[i][1] *= by
+		}
+		out = append(out, Series{Name: s.Name, Points: points})
+	}
+	return out
 }
 
 // points reads one metric of either monitoring service, a line per device.
@@ -325,6 +390,14 @@ func (g *google) load(ctx context.Context, l *loader, s Server, from, to time.Ti
 	l.start("load/google", read("write", compute+"disk/write_bytes_count", "", "ALIGN_RATE", 1))
 	used := ` AND metric.labels.state = "used"`
 	l.agent("load/google", "disk", read("disk", agent+"disk/percent_used", used, "ALIGN_MEAN", 1))
+	for _, state := range []string{"used", "free", "reserved"} {
+		l.size(state == "used", true, func() ([]Series, error) {
+			q := url.Values{"filter": {`metric.type = "` + agent + `disk/bytes_used" AND resource.type = "gce_instance" AND resource.labels.instance_id = "` + s.ID + `" AND metric.labels.state = "` + state + `"`},
+				"interval.startTime": {to.Add(-sizeSpan).UTC().Format(time.RFC3339)}, "interval.endTime": {to.UTC().Format(time.RFC3339)},
+				"aggregation.alignmentPeriod": {strconv.Itoa(int(sizeSpan.Seconds())) + "s"}, "aggregation.perSeriesAligner": {"ALIGN_MEAN"}, "view": {"FULL"}}
+			return g.series(ctx, project, "disk", q, 1)
+		})
+	}
 	l.agent("load/google", "memory", func() ([]Series, error) {
 		list, err := read("memory", agent+"memory/percent_used", used, "ALIGN_MEAN", 1)()
 		if err == nil && len(list) == 0 && s.Memory > 0 && strings.HasPrefix(s.Type, "e2-") {

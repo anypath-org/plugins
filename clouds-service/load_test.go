@@ -27,6 +27,16 @@ func newest(l Load, id, name string) float64 {
 	return -1
 }
 
+// diskSpace is the used and total GiB of a disk.
+func diskSpace(l Load, name string) [2]float64 {
+	for _, s := range l.Series {
+		if s.ID == "disk" && s.Name == name {
+			return [2]float64{math.Round(s.Used/(1<<30)*10) / 10, math.Round(s.Total/(1<<30)*10) / 10}
+		}
+	}
+	return [2]float64{}
+}
+
 func inOrder(t *testing.T, l Load) {
 	t.Helper()
 	for _, s := range l.Series {
@@ -53,14 +63,20 @@ func TestAliyunLoad(t *testing.T) {
 		if newest(l, "in", "") != 1000 || newest(l, "out", "") != 10000 || newest(l, "read", "") != 4096 || newest(l, "memory", "") != 61.5 || newest(l, "disk", "/dev/vdb1") != 92.5 {
 			t.Fatalf("%+v", l)
 		}
+		if diskSpace(l, "/dev/vda1") != [2]float64{16.5, 40} || diskSpace(l, "/dev/vdb1")[1] != 2048 {
+			t.Fatal(diskSpace(l, "/dev/vda1"), diskSpace(l, "/dev/vdb1"))
+		}
 	}
 	l := r.load(id, "swas-1", "7d")
+	if diskSpace(l, "") != [2]float64{5, 20} {
+		t.Fatal(diskSpace(l, ""))
+	}
 	inOrder(t, l)
 	// 128 MiB of 512, 5 GiB of 20; bits become bytes.
 	if newest(l, "cpu", "") != 7.5 || newest(l, "memory", "") != 25 || newest(l, "disk", "") != 25 || newest(l, "in", "") != 1000 || newest(l, "readops", "") != 3 || len(l.Series[0].Points) > 170 {
 		t.Fatalf("%+v", l)
 	}
-	if c.Seen(`^ecs\.cn-hangzhou\.aliyuncs\.com DescribeInstanceMonitorData`) != 3 || c.Seen(`^metrics\.cn-hangzhou\.aliyuncs\.com DescribeMetricList`) != 6 || c.Seen(`^swas\.cn-hongkong\.aliyuncs\.com DescribeMonitorData`) != 7 {
+	if c.Seen(`^ecs\.cn-hangzhou\.aliyuncs\.com DescribeInstanceMonitorData`) != 3 || c.Seen(`^metrics\.cn-hangzhou\.aliyuncs\.com DescribeMetricList`) != 12 || c.Seen(`^swas\.cn-hongkong\.aliyuncs\.com DescribeMonitorData`) != 7 {
 		t.Error(c.Calls)
 	}
 	// Asked again at once, it answers from memory.
@@ -103,6 +119,9 @@ func TestGoogleLoad(t *testing.T) {
 	l = r.load(id, "111", "24h")
 	if newest(l, "memory", "") != 37.5 || newest(l, "disk", "/dev/sda1") != 55 || newest(l, "disk", "/dev/loop0") != -1 || len(l.Missing) != 0 {
 		t.Fatalf("%+v", l)
+	}
+	if diskSpace(l, "/dev/sda1") != [2]float64{55, 100} {
+		t.Fatal(diskSpace(l, "/dev/sda1"))
 	}
 	if l := r.load(id, "222", "24h"); len(l.Series) != 0 {
 		t.Errorf("%+v", l)

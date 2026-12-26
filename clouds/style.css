@@ -865,13 +865,32 @@ dialog.sheet.wide {
   gap: 4px;
   font-size: 13px;
 }
-.disk {
-  display: grid;
-  grid-template-columns: minmax(60px, max-content) 1fr auto;
+.disks {
+  grid-template-columns: fit-content(40%) 1fr auto auto;
   align-items: center;
-  gap: 10px;
+  gap: 5px 12px;
+}
+.disks > :first-child {
+  grid-column: 1 / -1;
+}
+.disk {
+  display: contents;
+}
+.disk > span {
+  color: var(--muted);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 560px) {
+  .disks {
+    grid-template-columns: 1fr auto auto;
+  }
+  .disk .track {
+    display: none;
+  }
 }
 .disk b {
+  text-align: right;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }

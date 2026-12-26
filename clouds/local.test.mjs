@@ -190,6 +190,8 @@ try {
   assert.match(await metric(a, "内存").textContent(), /62%|61%/);
   assert.equal(await a.view.locator(".metric path").count(), 6);
   await a.sees("快满了 93%");
+  await a.sees("已用 16.5 GB / 共 40 GB");
+  await a.sees("已用 1.9 TB / 共 2 TB");
   await shot(a, "server");
   await metric(a, "CPU").locator(".plot").hover({ position: { x: 60, y: 40 } });
   assert.equal(await a.view.locator(".cross:visible").count(), 4);
@@ -321,6 +323,8 @@ try {
   await b.go("服务器");
   await b.click("香港跳板");
   await metric(b, "磁盘读写").waitFor();
+  await b.sees("已用 5 GB / 共 20 GB");
+  await b.view.locator(".disks").scrollIntoViewIfNeeded();
   await shot(b, "narrow-server");
   await b.click("关闭");
   await a.go("设置");

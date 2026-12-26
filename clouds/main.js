@@ -353,6 +353,11 @@ const speed = (n) => {
   while (n >= 999.5 && i < 3) (n /= 1024), i++;
   return (i && n < 10 ? n.toFixed(1) : Math.round(n)) + " " + ["B", "KB", "MB", "GB"][i] + "/s";
 };
+const space = (n) => {
+  let i = 0;
+  while (n >= 1023.5 && i < 3) (n /= 1024), i++;
+  return +n.toFixed(n < 100 && i ? 1 : 0) + " " + ["MB", "GB", "TB", "PB"][i];
+};
 const times = (n) => (n < 10 ? n.toFixed(1) : Math.round(n)) + " 次/s";
 const limits = {
   percent: (n) => [10, 25, 50, 100].find((x) => x >= n) || Math.max(100, Math.ceil(n / 105) * 100),
@@ -444,7 +449,7 @@ function loadCard(s) {
       e.preventDefault();
       move(at == null ? latest : at + step * load.step);
     };
-    const disks = load.series.filter((x) => x.id === "disk").map((x) => ({ name: x.name, value: x.points.at(-1)[1] }));
+    const disks = load.series.filter((x) => x.id === "disk").map((x) => ({ name: x.name, value: x.points.at(-1)[1], size: x.total ? `已用 ${space(x.used / 1048576)} / 共 ${space(x.total / 1048576)}` : "" }));
     disks.sort((a, b) => b.value - a.value);
     body.replaceChildren(
       ...load.problems.map((t) => el("p", { className: "error", textContent: t })),
@@ -458,7 +463,7 @@ function loadCard(s) {
               ...disks.slice(0, 6).map((d) => {
                 const fill = el("i");
                 fill.style.width = Math.min(100, d.value) + "%";
-                return el("div", { className: "disk" }, el("small", { textContent: d.name || "已用" }), el("div", { className: "track" }, fill), el("b", { className: d.value >= 90 ? "warn" : "", textContent: (d.value >= 90 ? "快满了 " : "") + percent(d.value) }));
+                return el("div", { className: "disk" }, el("small", { textContent: d.name || "磁盘" }), el("div", { className: "track" }, fill), el("span", { textContent: d.size }), el("b", { className: d.value >= 90 ? "warn" : "", textContent: (d.value >= 90 ? "快满了 " : "") + percent(d.value) }));
               }),
             ),
           ]
@@ -496,7 +501,7 @@ function openServer(s) {
   dialog(
     "",
     (close) => {
-      const text = el("input", { type: "text", value: s.note, maxLength: 100, placeholder: "只保存在 AnyPath 里", autocomplete: "off" });
+      const text = el("input", { type: "text", value: s.note, maxLength: 100, placeholder: "写上用途，例如「官网」", autocomplete: "off" });
       const save = async () => {
         try {
           await call("note", { id: s.account.id, server: s.id, text: text.value });
