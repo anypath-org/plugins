@@ -26,6 +26,7 @@ type Server struct {
 	Type       string   `json:"type,omitempty"`
 	CPU        float64  `json:"cpu,omitempty"`
 	Memory     int      `json:"memory,omitempty"` // MiB
+	Disk       float64  `json:"disk,omitempty"`   // GiB, of swas
 	OS         string   `json:"os,omitempty"`
 	Public     []string `json:"public"`
 	Private    []string `json:"private"`
@@ -122,6 +123,7 @@ type cloud struct {
 	mu     sync.Mutex
 	result Result
 	asked  bool // by the user
+	loads  map[string]keptLoad
 }
 
 func (s *Service) cacheFile(id string) string {
@@ -463,6 +465,14 @@ func needs(source string) string {
 		return "swas-open:ListInstances（没有现成的只读策略，请用添加账号时给出的自定义策略）"
 	case strings.HasPrefix(source, "gce"):
 		return "Compute Viewer"
+	case source == "load/google":
+		return "Monitoring Viewer"
+	case source == "load/ecs":
+		return "ecs:DescribeInstanceMonitorData"
+	case source == "load/cms":
+		return "cms:QueryMetricList"
+	case source == "load/swas":
+		return "swas-open:DescribeMonitorData"
 	case source == "bills/google":
 		return "BigQuery Job User 和 BigQuery Data Viewer"
 	}
@@ -484,6 +494,8 @@ func explain(source string, err error) string {
 			source = "bills/google"
 		}
 		return "没有权限，请给这个服务账号授予 " + needs(source)
+	case source == "load/google" && errors.As(err, &g) && g.disabled():
+		return "这个项目没有启用 Cloud Monitoring API，请在谷歌云控制台的「API 和服务」里启用"
 	case errors.As(err, &a), errors.As(err, &g):
 		return err.Error()
 	case errors.As(err, &dns):

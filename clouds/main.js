@@ -52,7 +52,7 @@ function copy(text) {
 }
 
 // 对话框。draw(close) 返回内容；关闭后以 close 的参数完成。
-// sheet：内容自带标题栏（含 #box-title）和底部按钮，中间单独滚动。
+// sheet 为样式名：内容自带标题栏（含 #box-title）和底部按钮，中间单独滚动。
 function dialog(title, draw, sheet) {
   return new Promise((done) => {
     const box = $("box");
@@ -61,7 +61,7 @@ function dialog(title, draw, sheet) {
       box.replaceChildren();
       done(value);
     };
-    box.className = sheet ? "sheet" : "";
+    box.className = sheet || "";
     box.replaceChildren(...(sheet ? [] : [el("h3", { id: "box-title", textContent: title })]), draw(close));
     // 在第二页按 Esc 是返回，不丢掉已填的内容。
     box.oncancel = (e) => {
@@ -337,42 +337,212 @@ function drawServers() {
   );
 }
 
-function openServer(s) {
-  dialog(s.name || s.id, (close) => {
-    const text = el("input", { type: "text", value: s.note, maxLength: 100, placeholder: "只保存在 AnyPath 里", autocomplete: "off" });
-    const save = async () => {
-      try {
-        await call("note", { id: s.account.id, server: s.id, text: text.value });
-        close();
-        await load();
-        syncNow();
-      } catch (e) {
-        failed(e);
-      }
-    };
-    text.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && !e.isComposing) save();
+// ---- 负载 ----
+
+const spans = { "1h": "1 小时", "24h": "24 小时", "7d": "7 天" };
+let span = "1h";
+const svg = (tag, attrs, ...children) => {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  node.append(...children);
+  return node;
+};
+const percent = (n) => (n < 10 ? n.toFixed(1) : Math.round(n)) + "%";
+const speed = (n) => {
+  let i = 0;
+  while (n >= 999.5 && i < 3) (n /= 1024), i++;
+  return (i && n < 10 ? n.toFixed(1) : Math.round(n)) + " " + ["B", "KB", "MB", "GB"][i] + "/s";
+};
+const times = (n) => (n < 10 ? n.toFixed(1) : Math.round(n)) + " 次/s";
+const limits = {
+  percent: (n) => [10, 25, 50, 100].find((x) => x >= n) || Math.max(100, Math.ceil(n / 105) * 100),
+  whole: () => 100,
+  speed: (n) => {
+    const unit = 1024 ** Math.max(0, Math.min(3, Math.floor(Math.log(Math.max(n, 1)) / Math.log(1024))));
+    return round(n / unit) * unit;
+  },
+  times: (n) => round(n),
+};
+const round = (n) => {
+  const unit = 10 ** Math.max(0, Math.floor(Math.log10(Math.max(n, 1))));
+  return [1, 2, 3, 4, 5, 6, 8, 10].map((x) => x * unit).find((x) => x >= n);
+};
+
+// 一张折线图：标题行显示指着的那一刻的数值，不指时显示最新的。
+function lines(title, load, list, form, scale) {
+  const max = limits[scale](Math.max(...list.flatMap((s) => s.points.map((p) => p[1]))) * 1.05);
+  const x = (t) => ((t - load.from) / (load.to - load.from)) * 100;
+  const y = (v) => 100 - (v / max) * 100;
+  const path = (points) => points.map((p, i) => (i && p[0] - points[i - 1][0] <= load.step * 2.5 ? "L" : "M") + x(p[0]).toFixed(2) + " " + y(p[1]).toFixed(2)).join("");
+  const cross = el("i", { className: "cross", hidden: true });
+  const plot = el("div", { className: "plot" }, svg("svg", { viewBox: "0 0 100 100", preserveAspectRatio: "none", "aria-hidden": "true" }, ...list.map((s, i) => svg("path", { d: path(s.points), class: "line" + i }))), cross, el("span", { textContent: form(max) }));
+  const values = list.map(() => el("b"));
+  const node = el(
+    "div",
+    { className: "metric" },
+    el("div", { className: "metric-head" }, el("span", { textContent: title }), ...list.map((s, i) => el("span", {}, s.label ? el("i", { className: "key line" + i }) : null, s.label ? s.label + " " : "", values[i]))),
+    plot,
+    el("div", { className: "ends" }, ...[load.from, load.to].map((t) => el("span", { textContent: load.to - load.from > 86400000 ? clock(t).slice(5, 10) : clock(t).slice(11) }))),
+  );
+  // at 为空时显示最新值；某一刻没有数据时显示横线。
+  const show = (at) => {
+    cross.hidden = at == null;
+    if (at != null) cross.style.left = x(at) + "%";
+    list.forEach((s, i) => {
+      const p = at == null ? s.points.at(-1) : s.points.reduce((a, b) => (Math.abs(b[0] - at) < Math.abs(a[0] - at) ? b : a));
+      values[i].textContent = at == null || Math.abs(p[0] - at) <= load.step * 1.5 ? form(p[1]) : "—";
     });
-    const ips = (list) => (list.length ? list.map((ip) => el("div", {}, ip + " ", button("复制", () => copy(ip), "link", "复制 " + ip))) : ["无"]);
-    const rows = [
-      ["状态", [statuses[s.status]]],
-      ["公网 IP", ips(s.public)],
-      ["内网 IP", ips(s.private)],
-      ["配置", [[size(s), s.type].filter(Boolean).join(" · ")]],
-      ["系统", [s.os || "未知"]],
-      ["位置", [[place(s), s.zone || s.region].join(" · ")]],
-      ["到期", [s.expires ? `${clock(s.expires)}（${due(s)}）` : "按量付费，没有到期时间"]],
-      ["账号", [s.account.name + " · " + kinds[s.kind]]],
-      ["实例 ID", [s.id]],
-    ];
-    return el(
-      "div",
-      { className: "body" },
-      el("dl", {}, ...rows.flatMap(([k, v]) => [el("dt", { textContent: k }), el("dd", {}, ...v)])),
-      el("label", { className: "field" }, "备注", text),
-      el("div", { className: "row end" }, button("关闭", () => close()), button("保存备注", save, "primary")),
+  };
+  show(null);
+  return { node, plot, show };
+}
+
+const agentCommand = "curl -sSO https://dl.google.com/cloudagents/add-google-cloud-ops-agent-repo.sh && sudo bash add-google-cloud-ops-agent-repo.sh --also-install";
+function noAgent(s, missing) {
+  const what = missing.map((m) => ({ memory: "内存", disk: "磁盘空间" })[m]).reverse().join("和");
+  return s.kind === "gce"
+    ? el("div", { className: "row" }, hint(`${what}要在服务器上安装谷歌的 Ops Agent 才能看到。`), button("复制安装命令（Linux）", () => copy(agentCommand), "link"))
+    : hint(`${what}要在服务器上安装云监控插件才能看到，可在云监控控制台的「主机监控」里安装。`);
+}
+
+function loadCard(s) {
+  const body = el("div", { className: "load" });
+  const when = el("span", { className: "hint" });
+  let turn = 0;
+  const draw = (load) => {
+    const one = (id, label) => load.series.filter((x) => x.id === id && !x.name).map((x) => ({ ...x, label }));
+    const network = s.kind === "gce" ? "网络" : s.public.length ? "公网流量" : "内网流量";
+    const charts = [
+      ["CPU", one("cpu"), percent, "percent"],
+      ["内存", one("memory"), percent, "whole"],
+      [network, [...one("in", "流入"), ...one("out", "流出")], speed, "speed"],
+      ["磁盘读写", [...one("read", "读"), ...one("write", "写")], speed, "speed"],
+      ["磁盘读写", [...one("readops", "读"), ...one("writeops", "写")], times, "times"],
+    ]
+      .filter(([, list]) => list.length)
+      .map(([title, list, form, scale]) => lines(title, load, list, form, scale));
+    const day = (t) => clock(t).slice(5);
+    const latest = Math.max(...load.series.flatMap((x) => x.points.at(-1)[0]));
+    const show = (at) => {
+      when.textContent = at == null ? (load.series.length ? "最新 " + day(latest) : "") : day(at);
+      for (const c of charts) c.show(at);
+    };
+    let at = null;
+    const move = (t) => show((at = t == null ? null : load.from + Math.round((Math.max(load.from, Math.min(load.to, t)) - load.from) / load.step) * load.step));
+    const grid = el("div", { className: "metrics", tabIndex: charts.length ? 0 : -1 }, ...charts.map((c) => c.node));
+    grid.setAttribute("role", "group");
+    grid.setAttribute("aria-label", "负载曲线，左右键查看各个时刻");
+    for (const c of charts)
+      c.plot.onpointermove = (e) => {
+        const r = c.plot.getBoundingClientRect();
+        move(load.from + ((e.clientX - r.left) / r.width) * (load.to - load.from));
+      };
+    grid.onpointerleave = grid.onblur = () => move(null);
+    grid.onkeydown = (e) => {
+      const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+      if (!step) return;
+      e.preventDefault();
+      move(at == null ? latest : at + step * load.step);
+    };
+    const disks = load.series.filter((x) => x.id === "disk").map((x) => ({ name: x.name, value: x.points.at(-1)[1] }));
+    disks.sort((a, b) => b.value - a.value);
+    body.replaceChildren(
+      ...load.problems.map((t) => el("p", { className: "error", textContent: t })),
+      ...(charts.length ? [grid] : load.problems.length ? [] : [hint(s.status === "running" ? "这段时间没有监控数据" : "服务器没有运行，这段时间没有监控数据")]),
+      ...(disks.length
+        ? [
+            el(
+              "div",
+              { className: "disks" },
+              el("span", { textContent: "磁盘空间" }),
+              ...disks.slice(0, 6).map((d) => {
+                const fill = el("i");
+                fill.style.width = Math.min(100, d.value) + "%";
+                return el("div", { className: "disk" }, el("small", { textContent: d.name || "已用" }), el("div", { className: "track" }, fill), el("b", { className: d.value >= 90 ? "warn" : "", textContent: (d.value >= 90 ? "快满了 " : "") + percent(d.value) }));
+              }),
+            ),
+          ]
+        : []),
+      ...(charts.length && load.missing.length ? [noAgent(s, load.missing)] : []),
     );
-  });
+    show(null);
+  };
+  const read = async () => {
+    const mine = ++turn;
+    body.setAttribute("aria-busy", "true");
+    when.textContent = "正在读取…";
+    try {
+      const load = await call("load", { id: s.account.id, server: s.id, span });
+      if (mine === turn) draw(load);
+    } catch (e) {
+      if (mine !== turn) return;
+      when.textContent = "";
+      body.replaceChildren(el("p", { className: "error", textContent: e.message }));
+    }
+    if (mine === turn) body.removeAttribute("aria-busy");
+  };
+  const choice = el(
+    "div",
+    { className: "seg" },
+    ...Object.entries(spans).map(([k, t]) => el("label", {}, el("input", { type: "radio", name: "span", value: k, checked: k === span, onchange: () => ((span = k), read()) }), el("span", { textContent: t }))),
+  );
+  choice.setAttribute("role", "radiogroup");
+  choice.setAttribute("aria-label", "时间范围");
+  read();
+  return el("section", { className: "stack-load" }, el("div", { className: "load-head" }, el("h3", { textContent: "负载" }), when, choice), body);
+}
+
+function openServer(s) {
+  dialog(
+    "",
+    (close) => {
+      const text = el("input", { type: "text", value: s.note, maxLength: 100, placeholder: "只保存在 AnyPath 里", autocomplete: "off" });
+      const save = async () => {
+        try {
+          await call("note", { id: s.account.id, server: s.id, text: text.value });
+          close();
+          await load();
+          syncNow();
+        } catch (e) {
+          failed(e);
+        }
+      };
+      text.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && !e.isComposing) save();
+      });
+      const ips = (list) => (list.length ? list.map((ip) => el("div", {}, ip + " ", button("复制", () => copy(ip), "link", "复制 " + ip))) : ["无"]);
+      const rows = [
+        ["状态", [el("span", { className: "status " + s.status, textContent: statuses[s.status] })]],
+        ["配置", [[size(s), s.type].filter(Boolean).join(" · ")]],
+        ["公网 IP", ips(s.public)],
+        ["内网 IP", ips(s.private)],
+        ["系统", [s.os || "未知"]],
+        ["位置", [[place(s), s.zone || s.region].join(" · ")]],
+        ["到期", [s.expires ? `${clock(s.expires)}（${due(s)}）` : "按量付费"]],
+        ["账号", [s.account.name + " · " + kinds[s.kind]]],
+        ["实例 ID", [s.id]],
+      ];
+      const title = el("h3", { id: "box-title", textContent: s.name || s.id, tabIndex: -1 });
+      title.dataset.first = "";
+      return el(
+        "div",
+        { className: "pages" },
+        el("div", { className: "head" }, title, button("×", () => close(), "quiet icon", "关闭")),
+        el(
+          "div",
+          { className: "page" },
+          el(
+            "div",
+            { className: "body" },
+            el("div", { className: "facts" }, ...rows.map(([k, v]) => el("div", {}, el("span", { textContent: k }), el("div", {}, ...v)))),
+            loadCard(s),
+          ),
+          el("div", { className: "foot" }, el("label", { className: "note" }, "备注", text), button("保存备注", save, "primary")),
+        ),
+      );
+    },
+    "sheet wide",
+  );
 }
 
 // ---- 费用 ----

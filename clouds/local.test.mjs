@@ -184,7 +184,21 @@ try {
   assert.equal(await a.view.locator("tr[data-id]").count(), 1);
   await a.click("web-1");
   await a.type("备注", "website main");
+  // 负载：曲线、指着某一刻、换时间范围
+  const metric = (w, name) => w.view.locator(".metric", { hasText: name });
+  await metric(a, "公网流量").waitFor();
+  assert.match(await metric(a, "内存").textContent(), /62%|61%/);
+  assert.equal(await a.view.locator(".metric path").count(), 6);
+  await a.sees("快满了 93%");
   await shot(a, "server");
+  await metric(a, "CPU").locator(".plot").hover({ position: { x: 60, y: 40 } });
+  assert.equal(await a.view.locator(".cross:visible").count(), 4);
+  await shot(a, "server-hover");
+  await a.view.getByRole("radio", { name: "7 天" }).click();
+  await a.view.locator(".load:not([aria-busy])").waitFor();
+  await a.view.getByText(/^最新/).waitFor();
+  await shot(a, "server-week");
+  await a.view.getByLabel("备注", { exact: true }).click();
   await a.tab.keyboard.press("Enter");
   await a.view.getByLabel("搜索服务器").fill("website");
   await a.view.locator("tr[data-id]", { hasText: "website main" }).waitFor();
@@ -303,6 +317,30 @@ try {
   await a.view.getByLabel("搜索服务器").fill("");
   assert.equal(await a.view.locator("tr[data-id]").count(), 3);
   await shot(a, "problem");
+  // 负载：没有权限、没有装监控程序、已停止
+  await b.go("服务器");
+  await b.click("香港跳板");
+  await metric(b, "磁盘读写").waitFor();
+  await shot(b, "narrow-server");
+  await b.click("关闭");
+  await a.go("设置");
+  await a.click("添加谷歌云");
+  await a.view.locator("input[type=file]").setInputFiles({ name: "k.json", mimeType: "application/json", buffer: Buffer.from(cloud.key) });
+  await a.sees("viewer@demo-project.iam.gserviceaccount.com");
+  await a.click("添加");
+  await a.go("服务器");
+  await a.click("gce-old");
+  await a.sees("服务器没有运行");
+  await a.click("关闭");
+  await a.click("gce-main");
+  await a.sees("磁盘空间要在服务器上安装谷歌的 Ops Agent 才能看到");
+  await shot(a, "server-google");
+  await a.click("关闭");
+  await change({ fail: { "monitoring.googleapis.com": "forbidden" } });
+  await a.click("gce-main");
+  await a.view.getByRole("radio", { name: "24 小时" }).click();
+  await a.sees("请给这个服务账号授予 Monitoring Viewer");
+  await shot(a, "server-denied");
   assert.deepEqual(errors, []);
   console.log("Clouds view passed");
 } catch (e) {

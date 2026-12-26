@@ -704,3 +704,192 @@ div.field {
   width: 100%;
   min-width: 0;
 }
+
+/* 服务器详情 */
+dialog.sheet.wide {
+  width: min(720px, calc(100vw - 32px));
+}
+#box-title {
+  outline: 0;
+  overflow-wrap: anywhere;
+}
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  gap: 6px 20px;
+}
+.facts > div {
+  display: grid;
+  grid-template-columns: 56px 1fr;
+  gap: 10px;
+}
+.facts > div > span:first-child {
+  color: var(--muted);
+}
+.facts > div > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.foot .note {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.foot .note input {
+  color: var(--text);
+}
+.stack-load,
+.load {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.stack-load {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+.load {
+  min-height: 60px;
+}
+.load[aria-busy] {
+  opacity: 0.5;
+}
+.load-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.load-head .hint {
+  margin-right: auto;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.load-head .seg {
+  grid-template-columns: repeat(3, auto);
+}
+.load-head .seg span {
+  padding: 3px 12px;
+  font-size: 13px;
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  gap: 16px 20px;
+  border-radius: 6px;
+  outline-offset: 6px;
+}
+.metrics:focus:not(:focus-visible) {
+  outline: 0;
+}
+.metric {
+  min-width: 0;
+}
+.metric-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.metric-head > :first-child {
+  margin-right: auto;
+  color: var(--text);
+}
+.metric-head b {
+  color: var(--text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.metric .key {
+  display: inline-block;
+  width: 10px;
+  height: 3px;
+  border-radius: 2px;
+  margin-right: 5px;
+  vertical-align: middle;
+}
+.key.line0 {
+  background: var(--accent);
+}
+.key.line1 {
+  background: #d9730d;
+}
+.plot {
+  position: relative;
+  height: 84px;
+  margin-top: 6px;
+  border: solid var(--line);
+  border-width: 1px 0;
+}
+.plot svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.plot path {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2px;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.plot path.line1 {
+  stroke: #d9730d;
+}
+.plot > span {
+  position: absolute;
+  top: 2px;
+  left: 0;
+  padding-right: 4px;
+  font-size: 11px;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--paper) 75%, transparent);
+  pointer-events: none;
+}
+.plot .cross {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid var(--muted);
+  pointer-events: none;
+}
+.disks {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+}
+.disk {
+  display: grid;
+  grid-template-columns: minmax(60px, max-content) 1fr auto;
+  align-items: center;
+  gap: 10px;
+}
+.disk b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.track {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--hover);
+  overflow: hidden;
+}
+.track i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--accent);
+}
+.ends {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--muted);
+}

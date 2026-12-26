@@ -1,6 +1,6 @@
 // 云资源：账号、提醒、同步。
 const policy = JSON.stringify(
-  { Version: "1", Statement: [{ Effect: "Allow", Action: ["ecs:DescribeRegions", "ecs:DescribeInstances", "swas-open:ListInstances", "bss:DescribeAcccount", "bss:QueryAccountBill"], Resource: "*" }] },
+  { Version: "1", Statement: [{ Effect: "Allow", Action: ["ecs:DescribeRegions", "ecs:DescribeInstances", "ecs:DescribeInstanceMonitorData", "swas-open:ListInstances", "swas-open:DescribeMonitorData", "cms:QueryMetricList", "bss:DescribeAcccount", "bss:QueryAccountBill"], Resource: "*" }] },
   null,
   2,
 );
@@ -17,14 +17,14 @@ const guides = {
       "创建权限策略",
       "RAM 访问控制 → 权限策略 → 创建权限策略 → 脚本编辑，粘贴策略内容。",
       button("复制策略", () => copy(policy)),
-      el("details", {}, el("summary", { textContent: "查看内容（5 项，全部只读）" }), el("pre", { textContent: policy })),
+      el("details", {}, el("summary", { textContent: "查看内容（8 项，全部只读）" }), el("pre", { textContent: policy })),
     ),
     step("创建用户", "用户 → 创建用户，访问方式选「使用永久 AccessKey 访问」，记下 AccessKey ID 和 Secret。"),
     step("给用户授权", "选择第 1 步创建的策略。不要使用主账号的 AccessKey。"),
   ],
   google: () => [
     step("创建服务账号", "谷歌云控制台 → IAM 和管理 → 服务账号 → 创建服务账号。"),
-    step("授予只读角色", "授予「Compute Viewer」。要看费用再加「BigQuery Job User」和「BigQuery Data Viewer」，并开启账单导出。"),
+    step("授予只读角色", "授予「Compute Viewer」和「Monitoring Viewer」。要看费用再加「BigQuery Job User」和「BigQuery Data Viewer」，并开启账单导出。"),
     step("下载密钥", "在服务账号的「密钥」页添加 JSON 密钥并下载。在表单里选好后，可以删掉下载的文件。"),
   ],
 };
@@ -154,7 +154,7 @@ function editAccount(kind, a) {
       turn(false);
       return el("div", { className: "pages" }, el("div", { className: "head" }, back, title, button("×", () => close(false), "quiet icon", "关闭")), form, help);
     },
-    true,
+    "sheet",
   );
 }
 

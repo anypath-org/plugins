@@ -27,8 +27,9 @@ import (
 
 // Only these operations are called, all of them queries, with scopes that
 // allow no others: Compute instances.aggregatedList and machineTypes.get;
-// BigQuery datasets.list, tables.list, jobs.query and jobs.getQueryResults.
-const googleScopes = "https://www.googleapis.com/auth/compute.readonly https://www.googleapis.com/auth/cloud-platform.read-only"
+// BigQuery datasets.list, tables.list, jobs.query and jobs.getQueryResults;
+// Monitoring timeSeries.list.
+const googleScopes = "https://www.googleapis.com/auth/compute.readonly https://www.googleapis.com/auth/cloud-platform.read-only https://www.googleapis.com/auth/monitoring.read"
 
 // The addresses are fixed. Those in a key file are never used.
 const (
@@ -108,7 +109,7 @@ func (e *googleError) Error() string {
 		return "本机时间不准，谷歌云拒绝了请求，请校准系统时间"
 	case e.Reason == "invalid_grant":
 		return "谷歌云不接受这个密钥，它可能已被删除或停用"
-	case e.Reason == "SERVICE_DISABLED" || e.Reason == "accessNotConfigured":
+	case e.disabled():
 		return "这个项目没有启用需要的 API：" + clip(e.Message, 160)
 	case e.Reason == "bytesBilledLimitExceeded":
 		return "账单数据太大，查询会超过设定的扫描上限，没有执行"
@@ -117,7 +118,10 @@ func (e *googleError) Error() string {
 }
 
 func (e *googleError) denied() bool {
-	return e.Status == 403 && e.Reason != "SERVICE_DISABLED" && e.Reason != "accessNotConfigured"
+	return e.Status == 403 && !e.disabled()
+}
+func (e *googleError) disabled() bool {
+	return e.Reason == "SERVICE_DISABLED" || e.Reason == "accessNotConfigured"
 }
 func (e *googleError) badKey() bool {
 	return e.Reason == "invalid_grant" || e.Reason == "invalid_client"

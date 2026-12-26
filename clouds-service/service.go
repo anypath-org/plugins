@@ -136,6 +136,7 @@ type request struct {
 	Direct   bool
 	Server   string
 	Text     string
+	Span     string
 	Days     int
 	Spike    bool
 	Value    string
@@ -303,6 +304,8 @@ func (s *Service) operation(ctx context.Context, name string, body []byte) (any,
 			c.refresh()
 		}
 		return ok, nil
+	case "load":
+		return s.load(ctx, r.ID, r.Server, r.Span)
 	case "note":
 		if _, err := s.store.Get(r.ID); err != nil {
 			return nil, err

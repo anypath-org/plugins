@@ -23,6 +23,7 @@ func main() {
 				Fail     map[string]string
 				Balance  string
 				NoExport *bool
+				Agent    *bool
 			}
 			json.Unmarshal(in.Bytes(), &v)
 			if v.Fail != nil {
@@ -30,6 +31,9 @@ func main() {
 			}
 			if v.Balance != "" {
 				c.Balance = v.Balance
+			}
+			if v.Agent != nil {
+				c.Agent = *v.Agent
 			}
 			if v.NoExport != nil {
 				c.NoExport = *v.NoExport

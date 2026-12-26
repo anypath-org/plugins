@@ -21,7 +21,9 @@ import (
 
 // Only these operations are called, all of them queries:
 // ECS DescribeRegions, DescribeInstances; SWAS ListRegions, ListInstances;
-// BSS QueryAccountBalance, QueryAccountBill.
+// BSS QueryAccountBalance, QueryAccountBill; and for the load of a server
+// ECS DescribeInstanceMonitorData, SWAS DescribeMonitorData and CMS
+// DescribeMetricList.
 type aliyun struct {
 	http       *http.Client
 	id, secret string
@@ -53,7 +55,7 @@ func (e *aliyunError) Error() string {
 
 func (e *aliyunError) denied() bool {
 	c := strings.ToLower(e.Code)
-	return strings.HasPrefix(c, "forbidden") || strings.HasPrefix(c, "nopermission") || strings.HasPrefix(c, "notauthorized") || strings.HasPrefix(c, "accessdenied")
+	return c == "403" || strings.HasPrefix(c, "forbidden") || strings.HasPrefix(c, "nopermission") || strings.HasPrefix(c, "notauthorized") || strings.HasPrefix(c, "accessdenied")
 }
 
 // badKey: no request with this key will succeed.
@@ -342,7 +344,7 @@ func (a *aliyun) swas(ctx context.Context, r region) ([]Server, error) {
 			Instances  []struct {
 				InstanceId, InstanceName, Status, ExpiredTime string
 				PublicIpAddress, InnerIpAddress               string
-				ResourceSpec                                  struct{ Cpu, Memory float64 }
+				ResourceSpec                                  struct{ Cpu, Memory, DiskSize float64 }
 				Image                                         struct{ ImageName string }
 			}
 		}
@@ -352,7 +354,7 @@ func (a *aliyun) swas(ctx context.Context, r region) ([]Server, error) {
 		}
 		for _, i := range v.Instances {
 			list = append(list, Server{ID: i.InstanceId, Name: i.InstanceName, Kind: "swas", Status: aliyunStatus(i.Status), CPU: i.ResourceSpec.Cpu,
-				Memory: int(i.ResourceSpec.Memory * 1024), OS: i.Image.ImageName, Public: some(i.PublicIpAddress), Private: some(i.InnerIpAddress), Expires: moment(i.ExpiredTime)})
+				Memory: int(i.ResourceSpec.Memory * 1024), Disk: i.ResourceSpec.DiskSize, OS: i.Image.ImageName, Public: some(i.PublicIpAddress), Private: some(i.InnerIpAddress), Expires: moment(i.ExpiredTime)})
 		}
 		if len(v.Instances) == 0 || page*100 >= v.TotalCount {
 			return list, nil
