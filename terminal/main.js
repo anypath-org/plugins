@@ -477,7 +477,9 @@ function drawTabs() {
 function select(tab) {
   current = tab;
   for (const t of tabs) t.box.toggleAttribute("data-away", t !== tab);
-  show("empty", !tab);
+  $("home-open").toggleAttribute("data-current", !tab);
+  if (tab) show("home", false);
+  else openHome();
   if (tab) {
     tab.bell = false;
     activate(tab.active);
@@ -527,7 +529,8 @@ function restore() {
   }
   for (const id of left) tabs.push({ root: id, active: id });
   for (const t of tabs) draw(t);
-  select(tabs[state.layout?.current] || tabs[0] || null);
+  // -1：离开时停在首页。
+  select(state.layout?.current === -1 ? null : tabs[state.layout?.current] || tabs[0] || null);
 }
 
 const measure = () => {
@@ -695,21 +698,59 @@ function useCommand(c) {
   if (c.mode === "run") t.type("\r");
 }
 
+// ---- 首页 ----
+
+const hostItems = () => [
+  ...state.settings.hosts.map((h) => ({ name: h.name || h.address, more: [h.name && h.address, h.keep && "保持会话"].filter(Boolean).join(" · "), shell: "host:" + h.id })),
+  // 配置里的主机，已经另外保存的不重复列。
+  ...(state.known || []).filter((k) => !state.settings.hosts.some((h) => h.address === k)).map((k) => ({ name: k, more: "来自 ~/.ssh/config", shell: "ssh:" + k })),
+];
+function drawHome() {
+  const start = (name, more, run, style = "") => {
+    const b = el("button", { type: "button", className: style, onclick: run, title: name }, el("span", { textContent: name }), more ? el("small", { textContent: more }) : null);
+    b.setAttribute("aria-label", name);
+    return b;
+  };
+  const first = state.shells.some((s) => s.id === state.settings.shell) ? state.settings.shell : state.shells[0]?.id;
+  const shells = [...state.shells].sort((a, b) => (b.id === first) - (a.id === first));
+  $("home-shells").replaceChildren(
+    ...shells.map((s) => start(s.name, s.id === first ? "默认" : "", () => openTab({ shell: s.id }))),
+    start("在指定目录打开…", "", openIn),
+    start("走代理的终端", "", () => openTab({ proxy: true })),
+  );
+  $("home-hosts").replaceChildren(...hostItems().map((h) => start(h.name, h.more, () => openTab({ shell: h.shell }))), start("添加服务器…", "", addHost, "add"));
+}
+async function openHome() {
+  drawHome();
+  show("home", true);
+  focusHome();
+  // 配置文件可能刚改过；没变就不重画，免得换掉正要点的按钮。
+  const { known } = await call("known").catch(() => state);
+  if (JSON.stringify(known) === JSON.stringify(state.known)) return;
+  state.known = known;
+  if ($("home").hidden) return;
+  const had = $("home").contains(document.activeElement);
+  drawHome();
+  if (had) focusHome();
+}
+// 按回车就打开默认终端。
+const focusHome = () => covered() || $("home-shells").querySelector("button")?.focus();
+async function openIn() {
+  const dir = await anypath.pickDirectory().catch(failed);
+  if (dir) openTab({ dir });
+}
+
 // ---- 按钮和快捷键 ----
 
-$("new").onclick = $("empty-new").onclick = () => openTab();
+$("home-open").onclick = () => select(null);
+$("home-manage").onclick = () => openSettings("s-hosts");
+$("new").onclick = () => openTab();
 $("new-menu").onclick = () =>
   under($("new-menu"), [
     ...state.shells.map((s) => ({ text: s.name, run: () => openTab({ shell: s.id }) })),
     "-",
     { text: "走代理的终端", run: () => openTab({ proxy: true }) },
-    {
-      text: "在指定目录打开…",
-      run: async () => {
-        const dir = await anypath.pickDirectory().catch(failed);
-        if (dir) openTab({ dir });
-      },
-    },
+    { text: "在指定目录打开…", run: openIn },
   ]);
 $("remote").onclick = async () => {
   // 配置文件可能刚改过。
@@ -765,7 +806,7 @@ function watching() {
 setInterval(watching, 3000);
 addEventListener("focus", () => {
   // 宿主把键盘交给了这个页面。
-  if (document.activeElement === document.body && !covered()) active()?.x.focus();
+  if (document.activeElement === document.body && !covered()) current ? active().x.focus() : focusHome();
   watching();
 });
 
@@ -791,5 +832,4 @@ addEventListener("focus", () => {
   show("app", true);
   paint();
   restore();
-  if (!tabs.length) openTab();
 })();

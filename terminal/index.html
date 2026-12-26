@@ -11,6 +11,7 @@
     <p id="unsupported" class="notice" hidden></p>
     <div id="app" hidden>
       <header id="bar">
+        <button type="button" id="home-open" class="btn quiet" aria-label="首页" title="首页">⌂</button>
         <div id="tabs" role="tablist" aria-label="终端"></div>
         <button type="button" id="new" class="btn quiet" aria-label="新终端" title="新终端">＋</button>
         <button type="button" id="new-menu" class="btn quiet" aria-label="选择终端类型" aria-haspopup="menu" title="选择终端类型">▾</button>
@@ -21,9 +22,18 @@
         <button type="button" id="settings-open" class="btn quiet">设置</button>
       </header>
       <main id="stage">
-        <div id="empty" hidden>
-          <p>没有打开的终端。</p>
-          <button type="button" id="empty-new" class="btn primary">打开终端</button>
+        <div id="home" hidden>
+          <section aria-labelledby="home-local">
+            <h2 id="home-local">本机终端</h2>
+            <div id="home-shells" class="starts"></div>
+          </section>
+          <section aria-labelledby="home-remote">
+            <header>
+              <h2 id="home-remote">远程服务器</h2>
+              <button type="button" id="home-manage" class="btn quiet">管理</button>
+            </header>
+            <div id="home-hosts" class="starts"></div>
+          </section>
         </div>
         <div id="find" role="search" hidden>
           <input id="find-text" type="search" aria-label="在终端里搜索" placeholder="搜索" autocomplete="off" spellcheck="false" />

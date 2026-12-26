@@ -207,6 +207,7 @@ $("host-add").onclick = () => editHost("确定", (h) => (hosts.push(h), drawHost
 const addHost = () =>
   editHost("保存并连接", async (h) => {
     state.settings = await call("settings", { settings: { ...state.settings, hosts: [...state.settings.hosts, h] } });
+    if (!current) drawHome();
     openTab({ shell: "host:" + state.settings.hosts.at(-1).id });
   });
 
@@ -232,7 +233,9 @@ const edited = () => ({
 
 function closeSettings() {
   show("settings", false);
-  active()?.x.focus();
+  if (current) return active().x.focus();
+  drawHome();
+  focusHome();
 }
 
 $("settings-open").onclick = () => openSettings();

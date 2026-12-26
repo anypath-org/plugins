@@ -144,9 +144,17 @@ try {
   await v.getByText("只能在 Windows、macOS 或 Linux 电脑上使用").waitFor();
   assert.equal((await state()).sessions.length, 0);
 
-  // 打开即有一个终端，直接打字。
+  // 先是首页，不启动任何终端；焦点在默认终端上，按回车打开后直接打字。
   await open(ready);
+  await button("bash").waitFor();
+  await v.getByText("远程服务器").waitFor();
+  await button("jump").waitFor();
+  await shot(tab, "home-first");
+  assert.equal((await state()).sessions.length, 0);
+  await until("焦点", () => button("bash").evaluate((b) => b === document.activeElement));
+  await tab.keyboard.press("Enter");
   await sees("$ ");
+  assert(!(await v.locator("#home").isVisible()));
   await type("echo 中文-$((40+2)) && tty | wc -l");
   await sees("中文-42");
   // 尺寸跟着窗口。
@@ -364,10 +372,28 @@ try {
     await until("少一格", async () => (await pane.count()) === n);
     if (n) await sees("$ ");
   }
-  await v.getByText("没有打开的终端。").waitFor();
+  await button("bash").waitFor();
   assert.equal((await state()).sessions.length, 0);
-  await button("打开终端").click();
+  await button("bash").click();
   await sees("$ ");
+  // 回首页不影响运行中的终端；离开再回来仍在首页，选标签就回去。
+  await type("clear; echo still''-here");
+  await sees("still-here");
+  await button("首页").click();
+  await button("在指定目录打开…").waitFor();
+  assert.equal(await pane.count(), 0);
+  await until("记下首页", async () => (await state()).layout.current === -1);
+  await open(ready);
+  await button("在指定目录打开…").waitFor();
+  await button("在指定目录打开…").click();
+  await sees("$ ");
+  await type("pwd");
+  await sees("项目");
+  await type("exit 0");
+  await sees("still-here");
+  await button("首页").click();
+  await tabsShown.first().click();
+  await sees("still-here");
 
   // 远程连接：添加即连接；断线后按回车在原处重连；关闭要确认。
   const remote = async (name) => (await button("远程连接").click(), await item(name).click());
@@ -423,7 +449,7 @@ try {
   await until("一个标签", async () => (await tabsShown.count()) === 1);
   // 配置里的主机；连不上时说明，菜单里不列通配符。
   await button("远程连接").click();
-  await v.getByText("来自 ~/.ssh/config").waitFor();
+  await v.locator(".menu").getByText("来自 ~/.ssh/config").waitFor();
   assert.equal(await v.getByRole("menuitem", { name: /\*/ }).count(), 0);
   await shot(tab, "remote-menu");
   writeFileSync(join(work, "down"), "");
@@ -452,6 +478,16 @@ try {
   await button("保存").click();
   await until("已保存", async () => (await state()).settings.hosts.map((h) => h.name + h.address).join() === "测试机root@10.0.0.1,me@web");
   assert.equal((await state()).settings.commands.length, 3);
+  // 首页上的服务器：保存过的和配置里的，点一下就连。
+  await button("首页").click();
+  await button("me@web").waitFor();
+  await shot(tab, "home");
+  await button("测试机").click();
+  await v.getByRole("tab", { name: "测试机" }).waitFor();
+  await sees("remote$ ");
+  assert.match(calls().at(-1), /root@10\.0\.0\.1 exec/);
+  await button("关闭 · 测试机").click();
+  await until("一个标签", async () => (await tabsShown.count()) === 1);
 
   // 深色、窄窗口。
   await open(ready, dark);
@@ -465,7 +501,11 @@ try {
   await sees("颜色7");
   await until("跟随 AnyPath", async () => (await ground()) === "rgb(18, 23, 29),rgb(18, 23, 29)");
   await shot(tab, "dark");
+  await button("首页").click();
+  await shot(tab, "home-dark");
   await tab.setViewportSize({ width: 380, height: 700 });
+  await shot(tab, "home-narrow");
+  await tabsShown.first().click();
   await until("不横向溢出", () => v.locator("body").evaluate((e) => e.ownerDocument.documentElement.scrollWidth <= 380));
   await button("常用命令").click();
   await shot(tab, "narrow");
