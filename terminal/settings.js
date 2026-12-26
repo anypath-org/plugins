@@ -111,10 +111,55 @@ function drawHosts() {
   );
 }
 
+// 密钥：列出 ~/.ssh 里的，别处的先选文件夹。只取得文件名，不读内容到页面。
+let keyPath = "";
+let keyChoices = 0;
+const joined = (dir, name) => dir + (dir.includes("\\") ? "\\" : "/") + name;
+async function chooseKey(path) {
+  const now = ++keyChoices;
+  const box = $("h-key");
+  keyPath = path;
+  const draw = (groups, hint) => {
+    const paths = groups.flatMap((g) => g.keys.map((name) => joined(g.dir, name)));
+    const same = (p) => p === keyPath || p.replaceAll("\\", "/") === keyPath.replace(/^~(?=[\\/])/, state.home).replaceAll("\\", "/");
+    const found = paths.find(same);
+    box.replaceChildren(
+      new Option("自动（使用默认密钥，没有就输密码）", ""),
+      ...groups.flatMap((g) => g.keys.map((name) => new Option(g.other ? joined(g.dir, name) : name, joined(g.dir, name)))),
+      ...(keyPath && !found ? [new Option(keyPath, keyPath)] : []),
+      new Option("从其他文件夹选择…", "more"),
+    );
+    box.value = found || keyPath;
+    $("h-key-hint").textContent = hint;
+  };
+  const putty = (l) => (l.putty.length ? `${l.putty.join("、")} 是 PuTTY 格式，先用 PuTTYgen 的「Conversions → Export OpenSSH key」导出。` : "");
+  draw([], "");
+  const none = { dir: "", keys: [], putty: [] };
+  const home = await call("keys").catch(() => none);
+  if (now !== keyChoices) return; // 已经打开了另一台服务器
+  draw([home], putty(home));
+  box.onchange = async () => {
+    if (box.value !== "more") return void (keyPath = box.value);
+    box.value = keyPath; // 取消时保持原样
+    draw([home], "");
+    try {
+      const dir = await anypath.pickDirectory();
+      if (!dir || now !== keyChoices) return;
+      const l = await call("keys", { dir });
+      if (now !== keyChoices) return;
+      if (l.keys.length) keyPath = joined(l.dir, l.keys[0]);
+      draw([home, ...(l.dir === home.dir ? [] : [{ ...l, other: true }])], putty(l) || (l.keys.length ? (l.keys.length > 1 ? `找到 ${l.keys.length} 个密钥，可在列表里换。` : "") : "这个文件夹里没有找到私钥。"));
+    } catch (e) {
+      if (now === keyChoices) $("h-key-hint").textContent = e.message || "无法读取这个文件夹";
+    }
+  };
+}
+
 // done 可以抛出错误，显示在对话框里。
 function editHost(yes, done, h = {}) {
   $("host-title").textContent = h.address ? "修改服务器" : "添加服务器";
-  for (const k of ["address", "name", "port", "key"]) $("h-" + k).value = h[k] || "";
+  for (const k of ["address", "name", "port"]) $("h-" + k).value = h[k] || "";
+  chooseKey(h.key || "");
   $("h-keep").checked = !!h.keep;
   $("h-save").textContent = yes;
   $("h-save").disabled = false;
@@ -125,7 +170,7 @@ function editHost(yes, done, h = {}) {
     if (!address) return $("h-address").focus();
     $("h-save").disabled = true;
     try {
-      await done({ id: h.id || "", name: $("h-name").value.trim(), address, port: Number($("h-port").value) || 0, key: $("h-key").value.trim(), keep: $("h-keep").checked });
+      await done({ id: h.id || "", name: $("h-name").value.trim(), address, port: Number($("h-port").value) || 0, key: keyPath, keep: $("h-keep").checked });
       $("host").close();
     } catch (e) {
       $("host-error").textContent = e.message;

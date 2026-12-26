@@ -284,6 +284,8 @@ func (s *Service) operation(ctx context.Context, name string, r request) (any, e
 			}
 		}
 		return ok, nil
+	case "keys":
+		return findKeys(r.Dir)
 	case "known":
 		return map[string][]string{"known": knownHosts()}, nil
 	case "clipboard":

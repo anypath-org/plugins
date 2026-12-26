@@ -38,6 +38,7 @@ exit $code
   { mode: 0o755 },
 );
 mkdirSync(join(work, ".ssh"));
+writeFileSync(join(work, ".ssh/id_test"), "-----BEGIN OPENSSH PRIVATE KEY-----\n");
 writeFileSync(join(work, ".ssh/config"), "Host jump *.lan\n  HostName 10.0.0.9\nHost *\n");
 execFileSync("go", ["build", "-o", join(work, "program"), "."], { cwd: join(here, "../terminal-service") });
 
@@ -350,12 +351,28 @@ try {
   await v.getByLabel("服务器", { exact: true }).fill("ssh root@10.0.0.1:2222");
   await v.locator("#h-name").fill("开发机");
   await v.locator("#h-keep").check();
+  // 密钥：~/.ssh 里的直接列出；别处的先选文件夹。
+  const key = v.getByLabel("密钥");
+  const chosen = () => key.evaluate((s) => s.selectedOptions[0].text);
+  await key.locator("option", { hasText: "id_test" }).waitFor({ state: "attached" });
+  assert.equal(await chosen(), "自动（使用默认密钥，没有就输密码）");
+  await key.selectOption("从其他文件夹选择…");
+  await v.getByText("这个文件夹里没有找到私钥。").waitFor();
+  assert.match(await chosen(), /^自动/);
+  writeFileSync(join(place, "old.ppk"), "PuTTY-User-Key-File-3: x\n");
+  await key.selectOption("从其他文件夹选择…");
+  await v.getByText("old.ppk 是 PuTTY 格式", { exact: false }).waitFor();
+  writeFileSync(join(place, "云.pem"), "-----BEGIN RSA PRIVATE KEY-----\n");
+  await key.selectOption("从其他文件夹选择…");
+  await until("选中", async () => (await chosen()) === join(place, "云.pem"));
+  await shot(tab, "host-key");
+  await key.selectOption("id_test");
   await shot(tab, "host");
   await tab.keyboard.press("Tab");
   await button("保存并连接").click();
   await v.getByRole("tab", { name: "开发机" }).waitFor();
   await sees("remote$ ");
-  assert.match(calls()[0], /-p 2222 -- root@10\.0\.0\.1 exec sh -c .*-A -s main;/);
+  assert.match(calls()[0], /-p 2222 -i \S+\/\.ssh\/id_test -- root@10\.0\.0\.1 exec sh -c .*-A -s main;/);
   await tab.keyboard.press("Control+Shift+D");
   await until("两格", async () => (await pane.count()) === 2);
   await sees("remote$ ");
@@ -397,6 +414,7 @@ try {
   await remote("管理服务器");
   await button("修改 · 开发机").click();
   assert.equal(await v.locator("#h-port").inputValue(), "2222");
+  await until("原来的密钥", async () => (await chosen()) === "id_test");
   await v.locator("#h-name").fill("测试机");
   await button("确定").click();
   await button("添加服务器").click();

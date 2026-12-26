@@ -481,6 +481,9 @@ body {
   white-space: nowrap;
   color: var(--muted);
 }
+#h-key {
+  width: 100%;
+}
 #c-command {
   min-height: 72px;
   resize: vertical;

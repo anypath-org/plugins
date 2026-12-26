@@ -61,6 +61,36 @@ func TestReadHosts(t *testing.T) {
 	}
 }
 
+func TestFindKeys(t *testing.T) {
+	r := newRig(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	none := r.good("keys", obj{})
+	if fmt.Sprint(none["keys"], none["putty"]) != "[] []" {
+		t.Fatal(none)
+	}
+	dir := filepath.Join(home, ".ssh")
+	os.MkdirAll(filepath.Join(dir, "folder"), 0700)
+	for name, text := range map[string]string{
+		"id_ed25519": "-----BEGIN OPENSSH PRIVATE KEY-----\nsecret", "id_ed25519.pub": "ssh-ed25519 AAAA", "aws.pem": "-----BEGIN RSA PRIVATE KEY-----\r\nsecret",
+		"cert.pem": "-----BEGIN CERTIFICATE-----\n", "old.ppk": "PuTTY-User-Key-File-3: ssh-ed25519\n", "config": "Host x\n", "empty": "",
+		"big": "-----BEGIN RSA PRIVATE KEY-----\n" + strings.Repeat("x", 65<<10),
+	} {
+		os.WriteFile(filepath.Join(dir, name), []byte(text), 0600)
+	}
+	for _, in := range []obj{{}, {"dir": dir}} {
+		_, raw := r.call("keys", in)
+		var l keyList
+		json.Unmarshal(raw, &l)
+		if l.Dir != dir || strings.Join(l.Keys, " ") != "aws.pem id_ed25519" || strings.Join(l.Putty, " ") != "old.ppk" || strings.Contains(string(raw), "secret") {
+			t.Fatal(string(raw))
+		}
+	}
+	r.bad("keys", obj{"dir": "relative"}, "目录无效")
+	r.bad("keys", obj{"dir": filepath.Join(home, "gone")}, "无法读取")
+}
+
 // The system's own ssh, on every system: nobody listens.
 func TestRefused(t *testing.T) {
 	if _, _, err := sshCommand(nil); err != nil {

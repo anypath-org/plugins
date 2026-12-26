@@ -98,7 +98,7 @@
         <label><span>服务器</span><input id="h-address" type="text" placeholder="root@192.168.1.10" autocomplete="off" autocapitalize="off" spellcheck="false" /></label>
         <label><span>名称（可不填）</span><input id="h-name" type="text" maxlength="64" autocomplete="off" /></label>
         <label><span>端口（不填为 22）</span><input id="h-port" type="number" min="1" max="65535" /></label>
-        <label><span>密钥文件（可不填）</span><input id="h-key" type="text" placeholder="~/.ssh/id_ed25519" autocomplete="off" autocapitalize="off" spellcheck="false" /></label>
+        <label><span>密钥</span><select id="h-key"></select><small id="h-key-hint" role="status"></small></label>
         <label class="check"
           ><input id="h-keep" type="checkbox" /><span>保持会话：断线后任务继续运行，重连时回到原来的画面<small>需要服务器上装有 tmux，没有时照常连接。</small></span></label
         >

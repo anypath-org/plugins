@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -200,4 +202,56 @@ func configLine(l string) (string, []string) {
 		out, l = append(out, v), strings.TrimSpace(l)
 	}
 	return key, out
+}
+
+// keyList is what a folder holds to log in with.
+type keyList struct {
+	Dir   string   `json:"dir"`
+	Keys  []string `json:"keys"`  // names of private keys ssh can use
+	Putty []string `json:"putty"` // and of those only PuTTY can
+}
+
+// findKeys looks into a folder, ~/.ssh for "". Only names leave here.
+func findKeys(dir string) (keyList, error) {
+	usual := dir == ""
+	if usual {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return keyList{}, err
+		}
+		dir = filepath.Join(home, ".ssh")
+	}
+	l := keyList{Dir: dir, Keys: []string{}, Putty: []string{}}
+	if !filepath.IsAbs(dir) {
+		return l, errors.New("目录无效")
+	}
+	list, err := os.ReadDir(dir)
+	if err != nil && !usual {
+		return l, errors.New("无法读取这个文件夹")
+	}
+	for _, e := range list {
+		// Stat: a key may be a link. Never open what is no plain file.
+		file := filepath.Join(dir, e.Name())
+		if fi, err := os.Stat(file); err != nil || !fi.Mode().IsRegular() || fi.Size() > 64<<10 || len(l.Keys)+len(l.Putty) >= 200 {
+			continue
+		}
+		switch start := firstBytes(file); {
+		case bytes.HasPrefix(start, []byte("PuTTY-User-Key-File-")):
+			l.Putty = append(l.Putty, e.Name())
+		case bytes.HasPrefix(start, []byte("-----BEGIN ")) && bytes.Contains(start, []byte("PRIVATE KEY-----")):
+			l.Keys = append(l.Keys, e.Name())
+		}
+	}
+	return l, nil
+}
+
+func firstBytes(file string) []byte {
+	f, err := os.Open(file)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	b := make([]byte, 64)
+	n, _ := io.ReadFull(f, b)
+	return b[:n]
 }
