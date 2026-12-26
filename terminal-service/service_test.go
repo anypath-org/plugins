@@ -332,7 +332,7 @@ func TestEnvironment(t *testing.T) {
 		}
 		s := r.open(in)
 		s.say(show)
-		s.until("\ndone\r") // cmd sets a title before the line feed
+		s.until("done\r") // cmd may set a title before the word or the line feed
 		return strings.ToUpper(s.text)
 	}
 	plain := env(obj{})

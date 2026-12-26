@@ -29,15 +29,18 @@ jobs:
         working-directory: files-service
         run: go vet ./... && go test -count=1 ./...
       - name: drives-service
-        if: matrix.os == 'ubuntu-latest'
+        if: ${{ !cancelled() && matrix.os == 'ubuntu-latest' }}
         working-directory: drives-service
         run: go test -count=1 ./...
       - name: mail-service
+        if: ${{ !cancelled() }}
         working-directory: mail-service
         run: go vet ./... && go test -count=1 ./...
       - name: terminal-service
+        if: ${{ !cancelled() }}
         working-directory: terminal-service
         run: go vet ./... && go test -count=1 -v ./...
       - name: clouds-service
+        if: ${{ !cancelled() }}
         working-directory: clouds-service
         run: go vet ./... && go test -count=1 ./...
