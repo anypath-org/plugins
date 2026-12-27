@@ -796,23 +796,13 @@ div.field {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.note {
-  display: flex;
-  gap: 10px;
-  margin-top: 10px;
+.facts .link:first-child {
+  padding-left: 0;
 }
-.note label {
-  flex: 1;
-  min-width: 0;
-  max-width: 560px;
-  display: grid;
-  grid-template-columns: 56px 1fr;
-  gap: 10px;
-  align-items: center;
-  color: var(--muted);
-}
-.note input {
-  color: var(--text);
+.facts input {
+  width: 100%;
+  margin: -3px 0; /* 与一行字同高 */
+  padding: 1px 8px;
 }
 .stack-load,
 .load {

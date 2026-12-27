@@ -187,7 +187,17 @@ try {
   await a.tab.keyboard.type("47.96");
   assert.equal(await a.view.locator("tr[data-id]").count(), 1);
   await a.click("web-1");
-  await a.type("备注", "website main");
+  // 备注平时是一行字：点了才能写，Esc 只放弃这次修改
+  const note = (w) => w.view.getByLabel("备注", { exact: true });
+  assert.equal(await note(a).count(), 0);
+  await shot(a, "note-empty");
+  await a.click("添加备注");
+  await a.tab.keyboard.type("nothing");
+  await a.tab.keyboard.press("Escape");
+  await a.view.getByRole("button", { name: "添加备注" }).waitFor();
+  assert.ok(await a.view.locator("#server").isVisible());
+  await a.click("添加备注");
+  await a.tab.keyboard.type("website main");
   // 负载：曲线、指着某一刻、换时间范围
   const metric = (w, name) => w.view.locator(".metric", { hasText: name });
   await metric(a, "公网流量").waitFor();
@@ -230,15 +240,20 @@ try {
   await a.view.locator(".load:not([aria-busy])").waitFor();
   await a.view.getByText(/^最新/).waitFor();
   await shot(a, "server-week");
-  await a.view.getByLabel("备注", { exact: true }).click();
-  await a.tab.keyboard.press("Enter");
-  await a.sees("已保存备注");
+  // 点了别处，写的内容已经存好
+  assert.equal(await note(a).count(), 0);
+  await a.sees("website main");
+  await shot(a, "note");
   // 定时更新不重画图、不清掉正在写的内容；Esc 返回列表并回到那一行
   await a.view.locator(".metric").first().evaluate((e) => (e.dataset.same = "1"));
+  await a.click("修改备注");
+  await shot(a, "note-writing");
   await a.type("备注", "draft");
   await a.view.locator("body").evaluate(() => load());
-  assert.equal(await a.view.getByLabel("备注", { exact: true }).inputValue(), "draft");
+  assert.equal(await note(a).inputValue(), "draft");
   assert.equal(await a.view.locator('.metric[data-same="1"]').count(), 1);
+  await a.tab.keyboard.press("Escape");
+  await a.sees("website main");
   await a.tab.keyboard.press("Escape");
   await a.view.locator("#server").waitFor({ state: "hidden" });
   assert.equal(await a.view.locator(".name:focus").textContent(), "web-1");

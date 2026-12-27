@@ -620,26 +620,74 @@ function facts(s) {
   return rows.map(([k, v]) => el("div", {}, el("span", { textContent: k }), el("div", {}, ...v)));
 }
 
+// 备注平时只是一行字，点了才能写：回车或点别处保存，Esc 放弃。
+function noteRow(s) {
+  const cell = el("div");
+  const row = el("div", {}, el("span", { textContent: "备注" }), cell);
+  let writing = false;
+  const show = () => {
+    writing = false;
+    cell.replaceChildren(s.note, s.note ? " " : "", button(s.note ? "修改" : "添加", write, "link", (s.note ? "修改" : "添加") + "备注"));
+  };
+  const done = () => {
+    const focused = cell.contains(document.activeElement);
+    show();
+    if (focused) cell.querySelector("button").focus();
+  };
+  const write = () => {
+    writing = true;
+    const text = el("input", { type: "text", value: s.note, maxLength: 100, placeholder: "例如「官网」", autocomplete: "off" });
+    text.setAttribute("aria-label", "备注");
+    let busy = false;
+    const save = async () => {
+      if (busy || !text.isConnected) return;
+      busy = true;
+      if (text.value.trim() === s.note) return done();
+      try {
+        await call("note", { id: s.account.id, server: s.id, text: text.value });
+        s = { ...s, note: text.value.trim() };
+        done();
+        await load();
+        syncNow();
+      } catch (e) {
+        busy = false;
+        failed(e);
+      }
+    };
+    text.onkeydown = (e) => {
+      if (e.isComposing) return;
+      if (e.key === "Enter") save();
+      if (e.key === "Escape") {
+        e.preventDefault(); // 不返回列表
+        busy = true; // 输入框消失时也会失去焦点，那时不保存
+        done();
+      }
+    };
+    // 切到别的窗口时输入框仍是当前元素，继续写
+    text.onblur = () => document.activeElement !== text && save();
+    cell.replaceChildren(text);
+    text.focus();
+  };
+  show();
+  row.update = (next) => {
+    s = next;
+    if (!writing) done();
+  };
+  return row;
+}
+
 function drawServer(s) {
   const page = $("server");
   // 定时更新时只换基本信息，不动负载和正在写的备注。
-  if (page.dataset.key === opened) return page.querySelector(".facts").replaceChildren(...facts(s));
+  if (page.dataset.key === opened) {
+    const old = [...page.querySelector(".facts").children];
+    const note = old.pop();
+    for (const n of old) n.remove();
+    note.before(...facts(s));
+    return note.update(s);
+  }
   page.dataset.key = opened;
-  const text = el("input", { type: "text", value: s.note, maxLength: 100, placeholder: "写上用途，例如「官网」", autocomplete: "off" });
-  const save = async () => {
-    try {
-      await call("note", { id: s.account.id, server: s.id, text: text.value });
-      toast("已保存备注");
-      await load();
-      syncNow();
-    } catch (e) {
-      failed(e);
-    }
-  };
-  text.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && !e.isComposing) save();
-  });
-  const about = el("div", { className: "card" }, el("div", { className: "facts" }, ...facts(s)), el("div", { className: "note" }, el("label", {}, "备注", text), button("保存备注", save)));
+  const about = el("div", { className: "card" }, el("div", { className: "facts" }, ...facts(s), noteRow(s)));
   const views = el(
     "div",
     { className: "seg views" },
