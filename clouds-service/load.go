@@ -49,8 +49,8 @@ var spans = map[string]struct{ length, step time.Duration }{
 	"7d":  {7 * 24 * time.Hour, time.Hour},
 }
 
-// Reading costs quota with both clouds, so it happens only when a server is
-// opened, and not again within a minute.
+// Reading costs quota with both clouds, so it happens only while a server is
+// open, and not again within a minute.
 const loadKept = time.Minute
 
 type keptLoad struct {

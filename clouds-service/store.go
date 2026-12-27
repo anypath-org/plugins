@@ -79,6 +79,7 @@ type saved struct {
 	config
 	Device string          `json:"device"`
 	Direct map[string]bool `json:"direct,omitempty"` // accounts without the proxy
+	Auto   bool            `json:"auto,omitempty"`   // keep the curves of an open server current
 	Sync   struct {
 		On    bool   `json:"on"`
 		Key   string `json:"key,omitempty"` // sealed

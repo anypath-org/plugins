@@ -116,7 +116,7 @@ func (s *Service) state() any {
 			notes[k] = n.Text
 		}
 	}
-	out := map[string]any{"accounts": list, "notes": notes, "settings": v.Settings, "sync": map[string]bool{"on": v.Sync.On, "dirty": v.Sync.Dirty}, "proxied": s.proxied()}
+	out := map[string]any{"accounts": list, "notes": notes, "settings": v.Settings, "auto": v.Auto, "sync": map[string]bool{"on": v.Sync.On, "dirty": v.Sync.Dirty}, "proxied": s.proxied()}
 	if s.broken != nil {
 		out["error"] = s.broken.Error()
 	}
@@ -140,6 +140,7 @@ type request struct {
 	Group    string
 	Days     int
 	Spike    bool
+	Auto     bool
 	Value    string
 	Revision int
 	Force    bool
@@ -326,6 +327,11 @@ func (s *Service) operation(ctx context.Context, name string, body []byte) (any,
 		}
 		return ok, s.store.edit(func(v *saved) error {
 			v.Settings = Settings{r.Days, r.Spike, v.next(v.Settings.stamp)}
+			return nil
+		})
+	case "auto": // of this computer, so nothing to sync
+		return ok, s.store.change(func(v *saved) error {
+			v.Auto = r.Auto
 			return nil
 		})
 	case "sync/start":

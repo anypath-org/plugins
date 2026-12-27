@@ -38,7 +38,8 @@ async function program(name) {
     stdio: ["ignore", "pipe", "inherit"],
   });
   children.push(child);
-  const lines = [];
+  const lines = [],
+    calls = [];
   const address = await new Promise((done) =>
     createInterface({ input: child.stdout }).on("line", (l) => {
       if (lines.push(l) === 1) done(l);
@@ -46,7 +47,9 @@ async function program(name) {
   );
   return {
     lines,
+    calls,
     local: async (path, init = {}) => {
+      calls.push(path);
       const r = await fetch(`http://${address}/local/${path}`, { ...init, headers: { ...init.headers, "X-AnyPath-Token": token } });
       return { status: r.status, body: await r.text() };
     },
@@ -309,7 +312,8 @@ try {
   for (const t of [cloud.id, cloud.secret, "Company", "website", key]) assert.ok(!space.value.includes(t), t);
 
   // 第二台电脑：错字被发现，输对后得到账号和备注
-  const b = await open(await program("two"), dark, 390, { height: 56, left: 52, right: 0 });
+  const p2 = await program("two");
+  const b = await open(p2, dark, 390, { height: 56, left: 52, right: 0 });
   await b.click("已在另一台电脑上开启同步？输入同步密钥");
   const field = "在已开启同步的电脑上，从「设置 → 配置同步」查看";
   await b.type(field, key.slice(0, -1) + (key.endsWith("0") ? "1" : "0"));
@@ -414,6 +418,49 @@ try {
   await a.view.getByRole("radio", { name: "1 小时" }).click();
   await a.sees("请给这个服务账号授予 Monitoring Viewer");
   await shot(a, "server-denied");
+  // 自动刷新：默认关闭；打开后每分钟读一次，正指着某一刻时先不换曲线，关掉就停。
+  await change({ fail: {} });
+  await b.go("服务器");
+  await b.click("香港跳板");
+  await metric(b, "磁盘读写").waitFor();
+  await b.tab.mouse.move(5, 5);
+  const reads = () => p2.calls.filter((c) => c === "load").length;
+  const later = () =>
+    b.view.locator("body").evaluate(() => {
+      const now = Date.now;
+      Date.now = () => now() + 61000;
+    });
+  const until = async (n) => {
+    for (let i = 0; reads() < n && i < 40; i++) await b.tab.waitForTimeout(100);
+    assert.equal(reads(), n);
+  };
+  const auto = b.view.getByRole("checkbox", { name: "自动刷新" });
+  assert.equal(await auto.isChecked(), false);
+  const first = reads();
+  await later();
+  await b.tab.waitForTimeout(1500);
+  assert.equal(reads(), first);
+  await auto.check();
+  await until(first + 1);
+  await b.tab.waitForTimeout(1500);
+  assert.equal(reads(), first + 1);
+  await b.view.locator(".plot").first().hover();
+  await later();
+  await b.tab.waitForTimeout(1500);
+  assert.equal(reads(), first + 1);
+  await shot(b, "narrow-auto");
+  await b.tab.mouse.move(5, 5);
+  await until(first + 2);
+  await metric(b, "磁盘读写").waitFor();
+  // 重新打开页面后还是打开的
+  const c = await open(p2);
+  await c.go("服务器");
+  await c.click("香港跳板");
+  await metric(c, "磁盘读写").waitFor();
+  assert.equal(await c.view.getByRole("checkbox", { name: "自动刷新" }).isChecked(), true);
+  await shot(c, "auto");
+  await c.view.getByRole("checkbox", { name: "自动刷新" }).uncheck();
+  await c.tab.close();
   // 一直停在同一页、数据也没有变化时，更新时间照样在走。
   await a.view.locator("body").evaluate(() => {
     const now = Date.now;

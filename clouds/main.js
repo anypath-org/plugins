@@ -340,6 +340,7 @@ function drawServers() {
 // ---- 负载 ----
 
 const spans = { "1h": "1 小时", "24h": "24 小时", "7d": "7 天" };
+const steps = { "1h": 60000, "24h": 600000, "7d": 3600000 }; // 多久多一个点，也是自动刷新的间隔
 let span = "1h";
 const groups = { overview: "概览", cpu: "CPU", memory: "内存", disk: "磁盘", network: "网络" };
 let group = "overview";
@@ -437,6 +438,8 @@ function loadCard(s) {
   const body = el("div", { className: "load" });
   const when = el("span", { className: "hint" });
   let turn = 0;
+  let next = 0; // 自动刷新的时间
+  let pointed = false; // 正在看某一刻的数值
   const draw = (load) => {
     const detailed = group !== "overview";
     // 每条线的颜色按它在图里的位置固定，缺了别的线也不变。
@@ -477,6 +480,7 @@ function loadCard(s) {
     const day = (t) => clock(t).slice(5);
     const latest = Math.max(...load.series.flatMap((x) => x.points.at(-1)[0]));
     const show = (at) => {
+      pointed = at != null;
       when.textContent = at == null ? (load.series.length ? "最新 " + day(latest) : "") : day(at);
       for (const c of charts) c.show(at);
     };
@@ -510,6 +514,7 @@ function loadCard(s) {
               }),
             )
       : null;
+    const focused = body.contains(document.activeElement) && document.activeElement.className === "metrics";
     const beside = spaces && charts.length % 2 === 1;
     if (beside) grid.append(spaces);
     body.replaceChildren(
@@ -518,17 +523,28 @@ function loadCard(s) {
       ...(spaces && !beside ? [spaces] : []),
       ...(charts.length && load.missing.length ? [noAgent(s, load.missing)] : []),
     );
+    if (focused) grid.focus({ preventScroll: true });
     show(null);
   };
-  const read = async () => {
+  // 自动刷新时原来的曲线一直显示着，读不到也留着。
+  const read = async (quiet) => {
     const mine = ++turn;
-    body.setAttribute("aria-busy", "true");
-    when.textContent = "正在读取…";
+    next = Infinity;
+    if (!quiet) {
+      body.setAttribute("aria-busy", "true");
+      when.textContent = "正在读取…";
+    }
+    const every = steps[span];
     try {
       const load = await call("load", { id: s.account.id, server: s.id, span, group });
-      if (mine === turn) draw(load);
+      if (mine !== turn) return;
+      const wait = quiet && pointed; // 读的时候指上去了，移开再换
+      next = Date.now() + (wait ? 0 : every);
+      if (!wait) draw(load);
     } catch (e) {
       if (mine !== turn) return;
+      next = Date.now() + every;
+      if (quiet) return void (when.textContent = "自动刷新失败：" + e.message);
       when.textContent = "";
       body.replaceChildren(el("p", { className: "error", textContent: e.message }));
     }
@@ -541,13 +557,26 @@ function loadCard(s) {
   );
   choice.setAttribute("role", "radiogroup");
   choice.setAttribute("aria-label", "时间范围");
+  const auto = el("input", { type: "checkbox", checked: state.auto });
+  auto.onchange = async () => {
+    state.auto = auto.checked;
+    try {
+      await call("auto", { auto: auto.checked });
+    } catch (e) {
+      state.auto = auto.checked = !auto.checked;
+      failed(e);
+    }
+  };
+  tick = () => {
+    if (state.auto && !pointed && Date.now() >= next) read(true);
+  };
   const title = el("h3");
   reread = () => {
     title.textContent = group === "overview" ? "监控" : groups[group];
     return read();
   };
   reread();
-  return el("section", { className: "card stack-load" }, el("div", { className: "load-head" }, title, when, choice), body);
+  return el("section", { className: "card stack-load" }, el("div", { className: "load-head" }, title, when, el("label", { className: "tick", title: "停在这个页面时，有新数据就更新曲线" }, auto, "自动刷新"), choice), body);
 }
 
 // ---- 服务器详情页 ----
@@ -555,6 +584,8 @@ function loadCard(s) {
 let opened = ""; // 账号/实例 ID，空为列表
 let before = 0; // 列表滚动到的位置
 let reread; // 重新读取负载
+let tick; // 到时间就自动刷新负载
+setInterval(() => opened && tab === "servers" && document.visibilityState === "visible" && tick?.(), 1000);
 const keyOf = (s) => s.account.id + "/" + s.id;
 
 function openServer(s) {

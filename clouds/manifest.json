@@ -3,10 +3,10 @@
   "view": "native",
   "id": "org.anypath.business.clouds",
   "name": "云资源",
-  "version": "1.4.1",
+  "version": "1.5.0",
   "engines": { "anypath": ">=1.0.11" },
   "description": "一处查看阿里云和谷歌云的服务器、费用和余额，快到期或花费异常时提醒。只读取、不修改；密钥只发往云厂商。可选端到端加密，把配置同步到自己的其他电脑。",
-  "changelog": "修正右上角的更新时间一直停在「刚刚更新」。",
+  "changelog": "服务器监控可以打开「自动刷新」：停在页面上时曲线自动更新，看 1 小时的每分钟一次。",
   "icon": "server",
   "network": true,
   "permissions": ["notifications", "sync"]

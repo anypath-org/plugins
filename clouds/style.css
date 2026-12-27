@@ -840,6 +840,15 @@ div.field {
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
+.load-head .tick {
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.load-head .tick input {
+  margin: 0;
+}
 .load-head .seg {
   grid-template-columns: repeat(3, auto);
 }
