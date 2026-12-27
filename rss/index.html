@@ -11,6 +11,7 @@
     <main id="app" data-pane="list" hidden>
       <header id="top">
         <h1>RSS 阅读</h1>
+        <nav id="tabs" aria-label="文章和发现"></nav>
         <span id="space"></span>
         <button type="button" class="btn quiet" id="refresh">刷新</button>
         <button type="button" class="btn quiet" id="more">管理</button>
@@ -30,16 +31,17 @@
           <ul id="items"></ul>
         </section>
         <section id="discover" aria-label="发现">
-          <div class="bar">
-            <button type="button" class="btn quiet back" id="discover-back" aria-label="选择订阅">☰</button>
-            <h2>发现</h2>
+          <div id="picks">
+            <div class="tools">
+              <input type="search" id="words" placeholder="搜索订阅源，或输入网站地址" aria-label="搜索订阅源" autocomplete="off" autocapitalize="off" spellcheck="false" />
+              <div class="chips" id="topics" role="radiogroup" aria-label="分类"></div>
+            </div>
+            <div class="scroll">
+              <div id="offers"></div>
+              <div id="elsewhere"></div>
+            </div>
           </div>
-          <div class="body">
-            <input type="search" id="words" placeholder="搜索名称、主题，或输入网站地址" aria-label="搜索订阅源" autocomplete="off" autocapitalize="off" spellcheck="false" />
-            <div class="chips" id="topics" role="radiogroup" aria-label="分类"></div>
-            <ul class="offers" id="offers"></ul>
-            <div id="elsewhere"></div>
-          </div>
+          <div id="peek" role="region" aria-label="预览" tabindex="-1"></div>
         </section>
         <article id="article" aria-label="正文" tabindex="-1"></article>
       </div>

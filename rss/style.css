@@ -309,11 +309,12 @@ main {
   display: flex;
   align-items: center;
   gap: 4px;
+  --left: var(--pad);
   min-height: 56px;
-  padding: 6px var(--pad);
+  padding: 6px var(--pad) 6px var(--left);
 }
 .titled #top {
-  padding-left: max(var(--pad), var(--anypath-title-left, 0px));
+  --left: max(var(--pad), var(--anypath-title-left, 0px));
   padding-right: max(var(--pad), calc(var(--anypath-title-right, 0px) + 8px));
 }
 #top h1 {
@@ -325,8 +326,33 @@ main {
 .titled #top h1 {
   display: block;
 }
+#tabs {
+  display: flex;
+  gap: 2px;
+}
+.titled #tabs {
+  margin-left: 12px;
+}
+#tabs button {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  padding: 6px 12px;
+  white-space: nowrap;
+}
+#tabs button:hover {
+  background: var(--hover);
+}
+#tabs button[aria-current="true"] {
+  background: var(--wash);
+  font-weight: 600;
+}
 #space {
   flex: 1;
+  min-width: 40px;
   align-self: stretch;
 }
 #top .primary {
@@ -341,6 +367,12 @@ main {
   display: grid;
   grid-template-columns: 210px minmax(280px, 360px) 1fr;
   border-top: 1px solid var(--line);
+}
+.bare #panes {
+  grid-template-columns: minmax(280px, 360px) 1fr;
+}
+.bare #list {
+  border-left: 0;
 }
 #panes > * {
   min-width: 0;
@@ -385,6 +417,7 @@ main {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+#tabs i,
 #feeds i {
   font-style: normal;
   font-size: 12px;
@@ -601,146 +634,214 @@ main {
   color: var(--muted);
   font-size: 13px;
 }
-/* 发现：占住列表和正文的位置 */
-#discover {
-  grid-column: 2 / -1;
-  border-left: 1px solid var(--line);
-}
-main:not([data-pane="discover"]) #discover,
+/* 发现：左边挑，右边预览，占住整个宽度 */
+[data-pane="discover"] #feeds,
+.bare #feeds,
+main:not([data-pane="discover"]) #panes > #discover,
 [data-pane="discover"] #list,
 main[data-pane="discover"] #article {
   display: none;
 }
-#discover .bar {
-  background: var(--bg);
-}
-#discover .body {
+#panes > #discover {
+  grid-column: 1 / -1;
   display: grid;
-  gap: 14px;
-  max-width: 1080px;
-  padding: 14px;
+  grid-template-columns: minmax(300px, 2fr) 3fr;
+  grid-template-rows: minmax(0, 1fr);
+  overflow: hidden;
 }
-.offers {
+#picks,
+#peek {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+#discover .scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+#picks .tools {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
   gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line);
+}
+#picks .chips {
+  gap: 2px;
+}
+#picks .chips span {
+  border-color: transparent;
+  padding: 2px 10px;
+  white-space: nowrap;
+}
+#picks h3 {
+  padding: 12px 14px 4px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+#picks .scroll {
+  padding-bottom: 16px;
 }
 .offers li {
   display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 12px 14px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--paper);
-  overflow-wrap: anywhere;
+  align-items: center;
+  margin: 0 6px;
+  border-radius: 8px;
 }
-.offers span {
-  display: block;
+.offers li:hover {
+  background: var(--hover);
 }
-.offers small {
-  margin-top: 2px;
+.offers li:has([aria-current="true"]) {
+  background: var(--wash);
 }
 .offers .btn {
-  padding: 4px 12px;
+  border: 0;
+  background: none;
+}
+.offers .pick {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 8px;
+  text-align: left;
+}
+.pick b,
+.pick span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pick span {
+  font-size: 13px;
+  color: var(--muted);
+}
+.offers .follow {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  margin-right: 4px;
+  padding: 0;
+  font-size: 20px;
+  line-height: 1;
+  text-align: center;
+  color: var(--accent);
+}
+.offers .follow:hover {
+  background: var(--hover);
+}
+.offers .had {
+  font-size: 15px;
+  color: var(--muted);
 }
 #elsewhere {
   display: grid;
   gap: 10px;
   justify-items: start;
+  padding: 12px 14px;
+}
+#elsewhere:empty {
+  display: none;
+}
+#elsewhere h3 {
+  padding: 0;
 }
 #elsewhere .offers {
-  width: 100%;
+  width: calc(100% + 28px);
+  margin: 0 -14px;
 }
-/* 预览：高度固定，读到文章时不跳动 */
-dialog.peek[open] {
+#peek {
+  border-left: 1px solid var(--line);
+  background: var(--paper);
+  outline: 0;
+}
+#peek header {
   display: flex;
-  flex-direction: column;
-  gap: 0;
-  width: min(600px, calc(100vw - 32px));
-  height: min(640px, calc(100vh - 48px));
-  padding: 0;
-  overflow: hidden;
-}
-.peek > h3 {
-  padding: 18px 22px 0;
-  font-size: 18px;
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-}
-#box.peek .body {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-}
-.peek header {
-  padding: 2px 22px 14px;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 20px;
   border-bottom: 1px solid var(--line);
 }
-.peek header small {
-  min-height: 1.5em;
-  margin-top: 4px;
-}
-.peek .scroll {
+#peek header > div {
   flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 4px 22px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
-.peek .scroll:focus-visible {
+#peek header small {
+  min-height: 1.5em;
+  margin-top: 2px;
+}
+#peek .scroll > :not(ul) {
+  margin: 20px;
+}
+#peek .scroll:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
-.peek .scroll > p {
-  padding: 20px 0;
-  text-align: center;
+#peek li {
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--line);
 }
-#box.peek ul {
-  gap: 0;
-}
-.peek li {
-  padding: 13px 0;
-}
-.peek li + li {
-  border-top: 1px solid var(--line);
-}
-.peek li div {
-  display: flex;
-  align-items: baseline;
-  gap: 16px;
-}
-.peek li b {
-  flex: 1;
-  min-width: 0;
+#peek li b {
+  display: block;
   font-weight: 600;
   overflow-wrap: anywhere;
 }
-.peek li small {
-  flex: none;
+#peek li small {
   font-size: 12px;
 }
-.peek li p {
+#peek li p {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
-  margin-top: 4px;
+  margin-top: 3px;
   color: var(--muted);
   font-size: 13px;
   overflow-wrap: anywhere;
 }
-.peek .row.end {
-  padding: 12px 22px;
-  border-top: 1px solid var(--line);
+/* 标题这一行放不下时，标签另起一行 */
+@media (max-width: 800px) {
+  #top {
+    display: grid;
+    grid-template-columns: auto 1fr auto auto auto;
+  }
+  #top > * {
+    grid-row: 1;
+  }
+  #top h1 {
+    grid-column: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  #space {
+    grid-column: 2;
+    min-width: 0;
+  }
+  #refresh {
+    grid-column: 3;
+  }
+  #more {
+    grid-column: 4;
+  }
+  #add {
+    grid-column: 5;
+  }
+  #top #tabs {
+    grid-area: 2 / 1 / 3 / -1;
+    margin-left: calc(var(--pad) - var(--left));
+  }
 }
 /* 两栏：文章打开时盖住列表 */
 @media (max-width: 980px) {
   #panes {
     grid-template-columns: 200px 1fr;
+  }
+  .bare #panes {
+    grid-template-columns: 1fr;
   }
   #list {
     border-right: 0;
@@ -767,16 +868,38 @@ dialog.peek[open] {
   #top .quiet {
     padding: 6px 8px;
   }
-  #panes {
+  #panes,
+  #panes > #discover {
     grid-template-columns: 1fr;
   }
-  #discover {
-    grid-column: 1;
-  }
   #list,
-  #discover,
+  #peek,
   #article {
     border: 0;
+  }
+  main:not([data-peek]) #peek,
+  [data-peek] #picks,
+  [data-peek] #tabs,
+  [data-pane="article"] #tabs {
+    display: none;
+  }
+  #peek .back {
+    display: block;
+  }
+  #peek header {
+    padding: 12px 14px 12px 4px;
+    gap: 4px;
+  }
+  #peek li {
+    padding: 12px 14px;
+  }
+  #picks .chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .bare .bar .back {
+    display: none !important;
   }
   main:not([data-pane="feeds"]) #feeds,
   [data-pane="feeds"] #list,

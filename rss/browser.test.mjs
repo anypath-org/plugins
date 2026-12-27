@@ -117,7 +117,7 @@ async function open({ theme = "", width = 1200, title = { height: 56, left: 0, r
     view,
     store,
     click: (name, where = view) => where.getByRole("button", { name, exact: true }).click(),
-    feed: (name) => view.locator("#feeds button").filter({ hasText: name }).first(),
+    feed: (name) => view.locator("#tabs button, #feeds button").filter({ hasText: name }).first(),
     item: (name) => view.locator("#items button").filter({ hasText: name }),
     titles: () => view.locator("#items b").allTextContents(),
     unread: () => view.locator("#items li:not(.more) button:not(.read) b").allTextContents(),
@@ -132,7 +132,14 @@ async function open({ theme = "", width = 1200, title = { height: 56, left: 0, r
   };
   return w;
 }
-const shot = async (w, name) => process.env.SHOTS && (await w.tab.screenshot({ path: join(process.env.SHOTS, name + ".png") }));
+const shot = async (w, name) => {
+  // 各栏铺满并排，不会有一栏被挤到下面
+  const rows = await w.view.locator("#panes").evaluate((x) => [...x.children].filter((n) => n.offsetParent).map((n) => [n.offsetTop, n.offsetHeight === x.clientHeight]));
+  assert.ok(rows.length && rows.every(([top, full]) => top === rows[0][0] && full), name + JSON.stringify(rows));
+  const top = await w.view.locator("#top > :not(#tabs, #space)").evaluateAll((x) => x.filter((n) => n.offsetParent).map((n) => n.getBoundingClientRect()).map((r) => r.top + r.height / 2));
+  assert.ok(Math.max(...top) - Math.min(...top) < 4, name + top);
+  if (process.env.SHOTS) await w.tab.screenshot({ path: join(process.env.SHOTS, name + ".png") });
+};
 const until = async (check, why = String(check)) => {
   for (let i = 0; !(await check()); i++) {
     assert(i < 200, why);
@@ -151,14 +158,27 @@ try {
   await a.click("预览 少数派");
   await a.sees("派文一");
   await a.sees(/每周约 \d+ 篇 · 有全文|每天约 \d+ 篇 · 有全文/);
-  // 文章再多，订阅按钮也一直看得到
-  const seen = await a.view.locator("#box").evaluate((box) => {
-    const list = box.querySelector(".scroll"), edge = box.getBoundingClientRect(), foot = box.querySelector(".row.end").getBoundingClientRect();
-    return { scrolls: list.scrollHeight > list.clientHeight, whole: box.scrollHeight <= box.clientHeight, foot: foot.bottom <= edge.bottom && foot.top >= list.getBoundingClientRect().bottom - 1 };
+  // 文章再多，订阅按钮、搜索和分类也一直看得到
+  const seen = await a.view.locator("#discover").evaluate((x) => {
+    const at = (q) => x.querySelector(q).getBoundingClientRect(), list = x.querySelector("#peek .scroll"), picks = x.querySelector("#picks .scroll");
+    picks.scrollTop = list.scrollTop = 1e4;
+    return { scrolls: list.scrollTop > 0 && picks.scrollTop > 0, words: at("#words").top >= at("#picks").top, topics: at("#topics").bottom <= picks.getBoundingClientRect().top, head: at("#peek header .btn.primary").top >= at("#peek").top, whole: x.scrollHeight <= x.clientHeight };
   });
-  assert.deepEqual(seen, { scrolls: true, whole: true, foot: true });
+  assert.deepEqual(seen, { scrolls: true, words: true, topics: true, head: true, whole: true });
+  assert.ok(!(await a.view.locator("#feeds").isVisible()));
   await shot(a, "peek");
+  // 看过的不再读
+  const asks = async () => (await web()).asked.filter((x) => x.includes("sspai")).length;
+  const before = await asks();
+  await a.click("预览 阮一峰的网络日志");
+  await a.view.locator("#peek h2").getByText("阮一峰的网络日志").waitFor();
+  await a.click("再试一次");
+  await a.click("预览 少数派");
+  await a.sees("派文一");
+  assert.ok(before > 0);
+  assert.equal(await asks(), before);
   // 点空白关闭；点框里、从框里拖到外面都不关
+  await a.click("添加订阅");
   const box = a.view.locator("#box"), mouse = a.tab.mouse, edge = await box.boundingBox();
   await mouse.click(edge.x + 6, edge.y + 6);
   await mouse.move(edge.x + 40, edge.y + 30);
@@ -178,11 +198,9 @@ try {
   await a.click("添加订阅");
   await mouse.click(5, 5);
   await box.waitFor({ state: "hidden" });
-  await a.click("预览 少数派");
-  await a.sees("派文一");
-  await a.click("订阅 少数派", box);
+  await a.click("订阅 少数派", a.view.locator("#peek"));
   await a.sees("已订阅，放在「科技」分组");
-  await a.click("查看 少数派");
+  await a.click("查看 少数派", a.view.locator("#picks"));
   await a.item("派文一").waitFor();
   assert.equal(await a.view.locator("#list-title").textContent(), "少数派");
   await a.feed("发现").click();
@@ -198,12 +216,13 @@ try {
   await a.item("红烧肉").waitFor();
   await a.feed("发现").click();
   await a.view.getByLabel("搜索订阅源").fill("编程 rust");
-  assert.deepEqual(await offers.locator("b").allTextContents(), ["Rust Blog"]);
+  assert.deepEqual(await offers.locator(".pick b").allTextContents(), ["Rust Blog"]);
   await a.view.getByLabel("搜索订阅源").fill("nothing.example");
   await a.click("添加 nothing.example");
   assert.equal(await a.view.getByLabel("网站或订阅地址").inputValue(), "nothing.example");
   await a.click("取消");
   // 清空，下面从头开始
+  await a.feed("全部").click();
   for (const name of ["厨房", "少数派"]) {
     await a.feed(name).click();
     await a.click("修改订阅");
@@ -273,8 +292,10 @@ try {
   await b.click("预览 少数派");
   await b.sees("派文一");
   await shot(b, "narrow-peek");
-  await b.click("关闭");
-  await b.click("选择订阅", b.view.locator("#discover"));
+  await b.fits();
+  await b.click("返回");
+  await b.feed("未读").click();
+  await b.click("选择订阅");
   await b.feed("小明的博客").click();
   await b.item("第二篇").click();
   await b.sees("复制原文地址");
@@ -327,6 +348,12 @@ try {
   await shot(c, "two-panes");
   await c.click("‹ 返回");
   await c.fits();
+  for (const width of [820, 760, 660, 600]) {
+    await c.tab.setViewportSize({ width, height: 800 });
+    await c.fits();
+    await shot(c, "width-" + width);
+  }
+  await c.tab.setViewportSize({ width: 860, height: 800 });
 
   // 修改、分组、取消订阅
   await c.click("新闻");
@@ -341,7 +368,7 @@ try {
   await c.click("修改订阅");
   await c.click("取消订阅");
   await c.click("确定取消订阅");
-  await until(async () => (await c.view.locator("#feeds button").count()) === 7);
+  await until(async () => (await c.view.locator("#feeds button").count()) === 3);
 
   // 导出、导入；局域网的订阅在本机可以，其他设备也能看
   await c.click("管理");
