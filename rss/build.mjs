@@ -7,7 +7,7 @@ import { build } from "../native.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const read = (name) => readFileSync(join(here, name), "utf8");
-export const names = ["index.html", "logic.js", "article.js", "main.js", "style.css"];
+export const names = ["index.html", "logic.js", "article.js", "catalog.js", "main.js", "style.css"];
 if (process.argv[1] === fileURLToPath(import.meta.url))
   build({
     program: join(here, "../rss-service"),

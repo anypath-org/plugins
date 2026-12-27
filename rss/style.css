@@ -601,6 +601,72 @@ main {
   color: var(--muted);
   font-size: 13px;
 }
+/* 发现：占住列表和正文的位置 */
+#discover {
+  grid-column: 2 / -1;
+  border-left: 1px solid var(--line);
+}
+main:not([data-pane="discover"]) #discover,
+[data-pane="discover"] #list,
+main[data-pane="discover"] #article {
+  display: none;
+}
+#discover .bar {
+  background: var(--bg);
+}
+#discover .body {
+  display: grid;
+  gap: 14px;
+  max-width: 1080px;
+  padding: 14px;
+}
+.offers {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
+  gap: 10px;
+}
+.offers li {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+  overflow-wrap: anywhere;
+}
+.offers span {
+  display: block;
+}
+.offers small {
+  margin-top: 2px;
+}
+.offers .btn {
+  padding: 4px 12px;
+}
+#elsewhere {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+#elsewhere .offers {
+  width: 100%;
+}
+.peek {
+  display: grid;
+  gap: 8px;
+  min-height: 120px;
+  align-content: start;
+}
+.peek li + li {
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.peek li p {
+  color: var(--muted);
+  font-size: 13px;
+}
 /* 两栏：文章打开时盖住列表 */
 @media (max-width: 980px) {
   #panes {
@@ -634,7 +700,11 @@ main {
   #panes {
     grid-template-columns: 1fr;
   }
+  #discover {
+    grid-column: 1;
+  }
   #list,
+  #discover,
   #article {
     border: 0;
   }

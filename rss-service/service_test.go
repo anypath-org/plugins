@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -390,6 +391,60 @@ func TestLargeReply(t *testing.T) {
 			if f.Items != nil {
 				have[f.URL] = f.Rev
 			}
+		}
+	}
+}
+
+func TestDiscover(t *testing.T) {
+	site, _ := web(t)
+	s := NewService(t.TempDir(), "key")
+	code, r := call(t, s, "/local/peek", request{URL: site.URL + "/feed"})
+	if code != 200 || r["title"] != "Tom & Co" || len(r["items"].([]any)) != 2 || len(s.cache.feeds) != 0 {
+		t.Fatalf("%d %+v", code, r)
+	}
+	if r["items"].([]any)[0].(map[string]any)["html"] != nil {
+		t.Error("the look carries content")
+	}
+	// Another device cannot look into this network.
+	if code, r = call(t, s, "/svc/rss/peek", request{URL: site.URL + "/feed"}); code != 400 {
+		t.Errorf("%d %+v", code, r)
+	}
+	if code, _ = call(t, s, "/local/peek", request{URL: site.URL + "/"}); code != 400 {
+		t.Error(code)
+	}
+
+	day := int64(24 * 60 * 60 * 1000)
+	at := 1000 * day
+	list := func(ages ...int64) (out []Item) {
+		for _, a := range ages {
+			out = append(out, Item{Time: at - a*day})
+		}
+		return
+	}
+	for want, items := range map[float64][]Item{7: list(0, 1, 2, 3, 4, 5, 6, 7)[1:], 0.7: list(1, 20), 0: list(500, 600), 0.07: list(100, 200)} {
+		if got := perWeek(items, at); math.Abs(got-want) > want*0.05 {
+			t.Error(want, got)
+		}
+	}
+
+	old := transport
+	defer func() { transport = old }()
+	asked := ""
+	status := 200
+	transport = func(r *http.Request) (*http.Response, error) {
+		asked = r.URL.Host + " " + r.URL.Query().Get("query")
+		body := fmt.Sprintf(`{"results":[{"feedId":"feed/https://a.example/rss","title":"甲","subscribers":12,"velocity":3.5,"lastUpdated":%d},{"feedId":"feed/https://old.example/","title":"旧","lastUpdated":1000},{"feedId":"feed/javascript:x","title":"坏"}]}`, now())
+		return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+	}
+	s = NewService(t.TempDir(), "key")
+	code, r = call(t, s, "/svc/rss/search", request{Words: " 猫 & 狗 "})
+	if l := r["list"].([]any); code != 200 || len(l) != 1 || l[0].(map[string]any)["url"] != "https://a.example/rss" || asked != "cloud.feedly.com 猫 & 狗" {
+		t.Errorf("%d %+v %q", code, r, asked)
+	}
+	status = 429
+	for _, words := range []string{"x", " "} {
+		if code, _ = call(t, s, "/local/search", request{Words: words}); code != 400 {
+			t.Error(words, code)
 		}
 	}
 }

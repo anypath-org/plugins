@@ -3,10 +3,10 @@
   "view": "native",
   "id": "org.anypath.business.nettools",
   "name": "网络工具箱",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "engines": { "anypath": ">=1.0.11" },
   "description": "查网络问题出在哪里：比较代理和直连的出口 IP 与常用网站的耗时，测延迟、丢包和网速，对照多个 DNS 服务器的结果。只在你打开或点击时联网。",
-  "changelog": "首个版本：代理与直连比较、延迟、DNS 和测速。",
+  "changelog": "测速分国内和国外：国内改用苹果的测速服务，更接近宽带的真实速度；显示延迟、占满时的延迟和测速点位置。",
   "icon": "M12 3v3M3 13a9 9 0 0 1 18 0M12 13l4-4M10.5 13a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0M5 20h14",
   "network": true,
   "permissions": []

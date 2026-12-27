@@ -63,14 +63,19 @@
 
       <section id="speed" role="tabpanel" aria-labelledby="tab-speed" hidden>
         <div class="row">
-          <div class="seg" id="speed-route" role="radiogroup" aria-label="线路">
-            <label><input type="radio" name="route" value="direct" checked /><span>直连</span></label>
-            <label><input type="radio" name="route" value="proxy" /><span>代理</span></label>
+          <div class="seg" id="speed-point" role="radiogroup" aria-label="测速点">
+            <label><input type="radio" name="point" value="cn" checked /><span>国内</span></label>
+            <label><input type="radio" name="point" value="world" /><span>国外</span></label>
+            <label><input type="radio" name="point" value="proxy" /><span>代理</span></label>
+            <label id="point-own"><input type="radio" name="point" value="own" /><span>自己的</span></label>
           </div>
           <button type="button" class="btn primary" id="speed-go">开始测速</button>
         </div>
         <div id="speed-out" class="card meters" role="status"></div>
+        <p id="speed-verdict" class="warn" hidden></p>
         <p class="hint" id="speed-hint"></p>
+        <div id="speed-table" class="card" hidden></div>
+        <label class="tick" id="speed-all-row"><input type="checkbox" id="speed-all" /><span>不限流量，测满时间（千兆宽带一次约 2 GB）</span></label>
         <div class="row"><button type="button" class="btn link" id="speed-own"></button></div>
       </section>
     </main>

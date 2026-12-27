@@ -20,6 +20,7 @@ type Settings struct {
 	Sites []string `json:"sites"` // compared on both routes
 	DNS   string   `json:"dns"`   // the user's own server
 	Speed string   `json:"speed"` // the user's own download
+	All   bool     `json:"all"`   // measure without a limit of traffic
 }
 
 var defaultSites = []string{"https://www.baidu.com", "https://www.aliyun.com", "https://github.com", "https://www.google.com", "https://www.youtube.com", "https://www.cloudflare.com", "https://claude.ai", "https://chatgpt.com"}
@@ -103,6 +104,7 @@ type request struct {
 	Name   string
 	Type   string
 	Server string
+	Point  string
 	Settings
 }
 
@@ -130,7 +132,7 @@ func (s *Service) operation(ctx context.Context, name string, body []byte) (any,
 	case "dns":
 		return lookup(ctx, r.Server, r.Name, r.Type)
 	case "settings":
-		next := Settings{Sites: []string{}}
+		next := Settings{Sites: []string{}, All: r.All}
 		for _, text := range r.Sites {
 			u, err := webAddress(text)
 			if err != nil {
@@ -163,10 +165,17 @@ func (s *Service) operation(ctx context.Context, name string, body []byte) (any,
 	case "speed/start":
 		s.mu.Lock()
 		defer s.mu.Unlock()
+		at, err := speedPoint(r.Point, s.settings.Speed, s.settings.All)
+		if err != nil {
+			return nil, err
+		}
+		if at.proxy && proxyAddress() == "" {
+			return nil, errors.New("没有设置代理")
+		}
 		if s.speed != nil {
 			s.speed.cancel()
 		}
-		s.speed = startSpeed(r.Proxy, s.settings.Speed)
+		s.speed = startSpeed(at)
 		return s.speed.state(), nil
 	case "speed/state", "speed/stop":
 		s.mu.Lock()

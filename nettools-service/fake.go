@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"fmt"
 	"io"
@@ -25,8 +26,19 @@ func (f fakeWeb) RoundTrip(r *http.Request) (*http.Response, error) {
 	answer := func(status int, body io.Reader) (*http.Response, error) {
 		return &http.Response{StatusCode: status, Header: http.Header{}, Body: io.NopCloser(body), Request: r}, nil
 	}
-	if strings.HasPrefix(r.URL.Host, "speed.") {
+	if strings.HasSuffix(r.URL.Path, "/small") || strings.HasPrefix(r.URL.String(), flare+"cdn-cgi/") {
+		// The line is slower to answer while something moves.
+		time.Sleep(time.Duration(12+busy.Load()*30) * time.Millisecond)
+		res, err := answer(200, strings.NewReader("1"))
+		if r.URL.Host == "speed.cloudflare.com" {
+			res.Header.Set("CF-RAY", map[bool]string{false: "a-HKG", true: "a-NRT"}[f.proxy])
+		}
+		return res, err
+	}
+	if strings.HasPrefix(r.URL.Host, "speed.") || r.URL.Host == "mensura.cdn-apple.com" {
 		if r.Method == "POST" {
+			busy.Add(1)
+			defer busy.Add(-1)
 			buf := make([]byte, 1<<20)
 			for {
 				time.Sleep(20 * time.Millisecond)
@@ -38,6 +50,7 @@ func (f fakeWeb) RoundTrip(r *http.Request) (*http.Response, error) {
 				}
 			}
 		}
+		busy.Add(1)
 		return answer(200, &slow{ctx: r.Context(), left: 100})
 	}
 	time.Sleep(map[bool]time.Duration{false: 20, true: 60}[f.proxy] * time.Millisecond)
@@ -60,17 +73,26 @@ func (f fakeWeb) RoundTrip(r *http.Request) (*http.Response, error) {
 	return answer(200, bytes.NewReader(nil))
 }
 
+// busy counts the transfers going on.
+var busy atomic.Int64
+
 type slow struct {
 	ctx  context.Context
 	left int
+	over bool
 }
 
 func (s *slow) Read(b []byte) (int, error) {
 	time.Sleep(10 * time.Millisecond)
-	if s.left--; s.left < 0 {
-		return 0, io.EOF
+	s.left--
+	if err := s.ctx.Err(); err != nil || s.left < 0 {
+		if !s.over {
+			s.over = true
+			busy.Add(-1)
+		}
+		return 0, cmp.Or(err, io.EOF)
 	}
-	return len(b), s.ctx.Err()
+	return len(b), nil
 }
 
 func init() {
@@ -78,6 +100,7 @@ func init() {
 	client = func(proxy bool) *http.Client { return &http.Client{Transport: fakeWeb{proxy}} }
 	speedTime = 1500 * time.Millisecond
 	speedWarm = 200 * time.Millisecond
+	whereIs = func(context.Context, string) string { return "" }
 	var n atomic.Int64
 	resolve = func(_ context.Context, host string) ([]netip.Addr, error) {
 		if host == "nowhere.example" {

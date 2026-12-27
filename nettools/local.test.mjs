@@ -149,20 +149,42 @@ try {
   await a.click("查询");
   await a.has(a.view.locator(".toast"), "域名无效");
 
-  // 测速：过程、结果、停止、两条线路对照
+  // 测速：过程、结果、停止、几个测速点对照
   await a.go("测速");
+  const point = (name) => a.view.getByRole("radio", { name, exact: true });
   await a.click("开始测速");
   await a.view.getByRole("button", { name: "停止" }).waitFor();
   await shot(a, "speed-running");
   await a.view.getByRole("button", { name: "重新测速" }).waitFor();
-  assert.match(await a.view.locator("#speed-out").textContent(), /下载[\d.]+ Mbps上传[\d.]+ Mbps/);
-  await a.has(a.view.locator("#speed-hint"), /用掉流量 \d+ MB/);
-  await a.view.getByRole("radio", { name: "代理" }).check();
+  assert.match(await a.view.locator("#speed-out").textContent(), /延迟[\d.]+ ms下载[\d.]+ Mbps此时延迟 \d+ ms上传[\d.]+ Mbps此时延迟 \d+ ms/);
+  await a.has(a.view.locator("#speed-hint"), /用掉流量 \d+ MB。用苹果/);
+  await a.has(a.view.locator("#speed-verdict"), /占满时延迟从 \d+ ms 升到 \d+ ms/);
+  assert.ok(await a.view.locator("#speed-table").isHidden());
+  await point("代理").check();
+  assert.ok(await a.view.getByLabel("不限流量").isHidden());
+  await a.click("开始测速");
+  await a.view.getByRole("button", { name: "重新测速" }).waitFor();
+  await a.has(a.view.locator("#speed-hint"), "测速点：Cloudflare 东京。");
+  await a.has(a.view.locator("#speed-table"), /国内\d+ ms[\d.]+ Mbps[\d.]+ Mbps代理\d+ ms/);
+  await shot(a, "speed");
+  await point("国外").check();
   await a.click("开始测速");
   await a.click("停止");
   await a.has(a.view.locator(".toast"), "已停止");
-  await a.view.getByRole("radio", { name: "直连" }).check();
-  await shot(a, "speed");
+  assert.ok(await point("自己的").isHidden());
+  await a.click("添加自己的下载地址");
+  await a.view.getByRole("textbox", { name: "自己的下载地址" }).fill("https://speed.example/big");
+  await a.click("保存");
+  await a.has(a.view.locator("#speed-hint"), "直连下载 https://speed.example/big");
+  await a.click("开始测速");
+  await a.view.getByRole("button", { name: "重新测速" }).waitFor();
+  assert.match(await a.view.locator("#speed-out").textContent(), /^下载[\d.]+ Mbps\s*$/);
+  await point("国内").check();
+  await a.view.getByLabel("不限流量").check();
+  await until(async () => JSON.parse((await local("state")).body).settings.all === true);
+  await a.go("DNS");
+  await a.go("测速");
+  assert.ok(await a.view.getByLabel("不限流量").isChecked());
 
   // 手机宽度的窗口
   for (const [name, id] of [["概况", "routes"], ["延迟", "ping"], ["DNS", "dns"], ["测速", "speed"]]) {

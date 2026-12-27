@@ -33,6 +33,7 @@ type request struct {
 	URLs  []string         `json:"urls"`
 	Have  map[string]int64 `json:"have"` // what the view has: address → rev
 	Force bool             `json:"force"`
+	Words string           `json:"words"`
 }
 
 type feedState struct {
@@ -100,6 +101,10 @@ func (s *Service) operation(ctx context.Context, name string, body []byte, lan b
 		return map[string]string{"html": html, "base": base}, err
 	case "find":
 		return s.cache.fetch.Find(ctx, r.URL, lan)
+	case "peek":
+		return s.cache.fetch.Peek(ctx, r.URL, lan)
+	case "search":
+		return s.cache.fetch.Search(ctx, r.Words)
 	case "open":
 		if !lan {
 			break

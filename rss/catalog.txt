@@ -1,0 +1,204 @@
+# 科技
+少数派|https://sspai.com/feed|效率工具、数码和生活方式|*
+Solidot|https://www.solidot.org/index.rss|科技短讯，更新克制|*
+IT之家|https://www.ithome.com/rss/|数码和互联网新闻
+爱范儿|https://www.ifanr.com/feed|消费电子和新产品
+小众软件|https://www.appinn.com/feed/|好用的小软件推荐|*
+异次元软件|https://feed.iplaysoft.com/|软件和数码推荐
+月光博客|https://www.williamlong.info/rss.xml|互联网观察
+cnBeta|https://www.cnbeta.com.tw/backend.php|科技新闻汇总
+TechCrunch|https://techcrunch.com/feed/|创业公司和科技行业
+The Verge|https://www.theverge.com/rss/index.xml|消费科技新闻
+Ars Technica|https://feeds.arstechnica.com/arstechnica/index|有深度的科技报道|*
+WIRED|https://www.wired.com/feed/rss|科技、文化与社会
+MIT Technology Review|https://www.technologyreview.com/feed/|新技术及其影响
+IEEE Spectrum|https://spectrum.ieee.org/feeds/feed.rss|工程与电子
+9to5Mac|https://9to5mac.com/feed/|苹果新闻
+MacRumors|https://feeds.macrumors.com/MacRumors-All|苹果传闻和新闻
+Daring Fireball|https://daringfireball.net/feeds/main|John Gruber 评苹果和科技
+Android Authority|https://www.androidauthority.com/feed/|安卓手机和应用
+Engadget|https://www.engadget.com/rss.xml|数码新闻和评测
+The Register|https://www.theregister.com/headlines.atom|IT 行业新闻，语气辛辣
+Slashdot|https://rss.slashdot.org/Slashdot/slashdotMain|老牌技术新闻社区
+Hackaday|https://hackaday.com/blog/feed/|硬件改造和制作
+LWN.net|https://lwn.net/headlines/rss|Linux 内核和自由软件
+OMG! Ubuntu|https://www.omgubuntu.co.uk/feed|Ubuntu 和 Linux 桌面
+Phoronix|https://www.phoronix.com/rss.php|Linux 硬件和性能
+# 编程
+阮一峰的网络日志|https://www.ruanyifeng.com/blog/atom.xml|每周科技周刊和技术文章|*
+V2EX|https://www.v2ex.com/index.xml|程序员社区新帖，更新很多
+美团技术团队|https://tech.meituan.com/feed/|大规模工程实践
+InfoQ 中文|https://www.infoq.cn/feed|软件开发和架构
+OSCHINA|https://www.oschina.net/news/rss|开源资讯
+掘金|https://juejin.cn/rss|开发者文章
+云风的 BLOG|https://blog.codingnow.com/atom.xml|游戏引擎和编程思考
+唐巧的博客|https://blog.devtang.com/atom.xml|iOS 开发和成长
+张鑫旭|https://www.zhangxinxu.com/wordpress/feed/|前端，CSS 尤其详细
+Hacker News 热帖|https://hnrss.org/newest?points=100|100 分以上的技术讨论|*
+Lobsters|https://lobste.rs/rss|编程讨论社区
+GitHub Blog|https://github.blog/feed/|GitHub 的产品和工程
+Cloudflare Blog|https://blog.cloudflare.com/rss/|网络和基础设施技术
+Stack Overflow Blog|https://stackoverflow.blog/feed/|开发者话题和调查
+Netflix TechBlog|https://netflixtechblog.com/feed|流媒体背后的工程
+Martin Fowler|https://martinfowler.com/feed.atom|软件设计和重构
+Julia Evans|https://jvns.ca/atom.xml|把底层知识讲得很清楚
+Dan Luu|https://danluu.com/atom.xml|系统和工程的长文
+Coding Horror|https://blog.codinghorror.com/rss/|Jeff Atwood 谈编程
+The Pragmatic Engineer|https://newsletter.pragmaticengineer.com/feed|大公司的工程实践
+ByteByteGo|https://blog.bytebytego.com/feed|图解系统设计
+Go Blog|https://go.dev/blog/feed.atom|Go 语言官方博客
+Rust Blog|https://blog.rust-lang.org/feed.xml|Rust 官方博客
+Python Insider|https://blog.python.org/feeds/posts/default|Python 官方消息
+TypeScript|https://devblogs.microsoft.com/typescript/feed/|TypeScript 版本说明
+Node.js|https://nodejs.org/en/feed/blog.xml|Node.js 官方消息
+CSS-Tricks|https://css-tricks.com/feed/|前端和 CSS 技巧
+Smashing Magazine|https://www.smashingmagazine.com/feed/|网页设计与开发
+web.dev|https://web.dev/static/blog/feed.xml|谷歌的网页开发建议
+JetBrains|https://blog.jetbrains.com/feed/|开发工具消息
+Kubernetes|https://kubernetes.io/feed.xml|Kubernetes 官方博客
+Docker|https://www.docker.com/blog/feed/|容器和 Docker
+PostgreSQL|https://www.postgresql.org/news.rss|PostgreSQL 官方消息
+Antirez|http://antirez.com/rss|Redis 作者的博客
+# AI
+量子位|https://www.qbitai.com/feed|国内外人工智能新闻
+宝玉的分享|https://baoyu.io/feed.xml|AI 文章翻译和实践|*
+Simon Willison|https://simonwillison.net/atom/everything/|大模型的使用和观察|*
+OpenAI|https://openai.com/news/rss.xml|OpenAI 官方动态
+Google DeepMind|https://deepmind.google/blog/rss.xml|DeepMind 研究进展
+Google AI|https://blog.google/technology/ai/rss/|谷歌的 AI 产品
+Google Research|https://research.google/blog/rss/|谷歌研究院
+Hugging Face|https://huggingface.co/blog/feed.xml|开源模型和工具
+Lil'Log|https://lilianweng.github.io/index.xml|Lilian Weng 的综述长文
+Interconnects|https://www.interconnects.ai/feed|开放模型和训练方法
+Latent Space|https://www.latent.space/feed|AI 工程和访谈
+Import AI|https://importai.substack.com/feed|每周 AI 研究评述
+The Gradient|https://thegradient.pub/rss/|AI 长文和访谈
+Ahead of AI|https://magazine.sebastianraschka.com/feed|大模型原理和论文解读
+One Useful Thing|https://www.oneusefulthing.org/feed|Ethan Mollick 谈 AI 的用法
+BAIR|https://bair.berkeley.edu/blog/feed.xml|伯克利人工智能研究
+MIT News AI|https://news.mit.edu/rss/topic/artificial-intelligence2|麻省理工的 AI 研究
+NVIDIA Blog|https://blogs.nvidia.com/feed/|英伟达的 AI 和图形
+Microsoft Research|https://www.microsoft.com/en-us/research/feed/|微软研究院
+# 新闻
+BBC 中文|https://feeds.bbci.co.uk/zhongwen/simp/rss.xml|BBC 中文新闻
+纽约时报中文网|https://cn.nytimes.com/rss/|纽约时报的中文版
+德国之声中文|https://rss.dw.com/rdf/rss-chi-all|德国之声中文新闻
+法广中文|https://www.rfi.fr/cn/rss|法国国际广播电台中文
+FT中文网|https://www.ftchinese.com/rss/news|财经和国际新闻
+中国新闻网|https://www.chinanews.com.cn/rss/scroll-news.xml|即时新闻，更新很多
+中新网国际|https://www.chinanews.com.cn/rss/world.xml|国际新闻
+端传媒|https://theinitium.com/rss/|华语深度报道
+BBC World|https://feeds.bbci.co.uk/news/world/rss.xml|国际新闻
+The Guardian|https://www.theguardian.com/world/rss|英国卫报国际新闻
+New York Times|https://rss.nytimes.com/services/xml/rss/nyt/World.xml|纽约时报国际新闻
+NPR|https://feeds.npr.org/1001/rss.xml|美国公共广播新闻
+Al Jazeera|https://www.aljazeera.com/xml/rss/all.xml|半岛电视台英文新闻
+Deutsche Welle|https://rss.dw.com/rdf/rss-en-all|德国之声英文新闻
+The Atlantic|https://www.theatlantic.com/feed/all/|长篇评论和报道
+The New Yorker|https://www.newyorker.com/feed/news|纽约客的报道和评论
+ProPublica|https://www.propublica.org/feeds/propublica/main|调查报道
+# 商业
+36氪|https://36kr.com/feed|创业和商业新闻
+虎嗅|https://www.huxiu.com/rss/0.xml|商业评论
+钛媒体|https://www.tmtpost.com/rss.xml|科技和商业报道
+界面新闻|https://a.jiemian.com/index.php?m=article&a=rss|财经新闻
+经济观察网|https://www.eeo.com.cn/rss.xml|财经报道
+华尔街见闻|https://dedicated.wallstreetcn.com/rss.xml|市场和宏观
+Stratechery|https://stratechery.com/feed/|科技公司战略分析
+The Economist|https://www.economist.com/latest/rss.xml|经济学人最新文章
+Bloomberg Markets|https://feeds.bloomberg.com/markets/news.rss|彭博市场新闻
+CNBC|https://www.cnbc.com/id/100003114/device/rss/rss.html|美国财经头条
+MarketWatch|https://feeds.content.dowjones.io/public/rss/mw_topstories|市场要闻
+Harvard Business Review|http://feeds.hbr.org/harvardbusiness|管理和领导力
+Y Combinator|https://www.ycombinator.com/blog/rss/|创业建议
+Marginal Revolution|https://marginalrevolution.com/feed|两位经济学家的日常短评
+Calculated Risk|https://www.calculatedriskblog.com/feeds/posts/default|美国房产和经济数据
+A Wealth of Common Sense|https://awealthofcommonsense.com/feed/|朴素的投资观念
+Farnam Street|https://fs.blog/feed/|思维方式和决策
+# 科学
+泛科学|https://pansci.asia/feed|台湾科普网站
+Quanta Magazine|https://www.quantamagazine.org/feed/|数学、物理和生物的深度报道|*
+Science|https://www.science.org/rss/news_current.xml|科学杂志新闻
+ScienceDaily|https://www.sciencedaily.com/rss/all.xml|研究成果汇总，更新很多
+Phys.org|https://phys.org/rss-feed/|物理和科学新闻
+NASA|https://www.nasa.gov/feed/|美国航天局消息
+Space.com|https://www.space.com/feeds/all|航天和天文
+SpaceNews|https://spacenews.com/feed/|航天行业新闻
+Universe Today|https://www.universetoday.com/feed|天文和太空探索
+New Scientist|https://www.newscientist.com/feed/home/|科学新闻
+Scientific American|http://rss.sciam.com/ScientificAmerican-Global|科学美国人
+Live Science|https://www.livescience.com/feeds/all|通俗科学新闻
+Nautilus|https://nautil.us/feed/|科学与人文长文
+Our World in Data|https://ourworldindata.org/atom.xml|用数据看世界
+Retraction Watch|https://retractionwatch.com/feed/|追踪论文撤稿
+# 设计
+Design Milk|https://design-milk.com/feed/|家居和工业设计
+Dezeen|https://www.dezeen.com/feed/|建筑和设计
+ArchDaily|https://www.archdaily.com/feed|建筑作品
+Colossal|https://www.thisiscolossal.com/feed/|艺术和手工
+Nielsen Norman Group|https://www.nngroup.com/feed/rss/|可用性研究
+A List Apart|https://alistapart.com/main/feed/|网页设计
+UX Collective|https://uxdesign.cc/feed|用户体验文章
+Yanko Design|https://www.yankodesign.com/feed/|新奇的工业设计
+Core77|https://feeds.feedburner.com/core77/blog|工业设计
+PetaPixel|https://petapixel.com/feed/|摄影新闻
+Fstoppers|https://fstoppers.com/rss.xml|摄影技巧
+500px|https://iso.500px.com/feed/|摄影作品和技巧
+Digital Photography School|https://digital-photography-school.com/feed/|摄影教程
+# 游戏
+机核|https://www.gcores.com/rss|游戏文化和播客|*
+触乐|https://www.chuapp.com/feed|游戏报道
+游研社|https://www.yystv.cn/rss/feed|游戏文化
+Polygon|https://www.polygon.com/feed/|游戏和流行文化
+IGN|https://feeds.feedburner.com/ign/all|游戏和影视
+Eurogamer|https://www.eurogamer.net/feed|游戏新闻和评测
+PC Gamer|https://www.pcgamer.com/rss/|电脑游戏
+Rock Paper Shotgun|https://www.rockpapershotgun.com/feed|电脑游戏
+Nintendo Life|https://www.nintendolife.com/feeds/latest|任天堂游戏
+Steam News|https://store.steampowered.com/feeds/news.xml|Steam 官方公告
+# 文化
+豆瓣最受欢迎的书评|https://www.douban.com/feed/review/book|热门书评
+豆瓣最受欢迎的影评|https://www.douban.com/feed/review/movie|热门影评
+豆瓣最受欢迎的乐评|https://www.douban.com/feed/review/music|热门乐评
+Aeon|https://aeon.co/feed.rss|哲学、心理和文化长文
+The Marginalian|https://www.themarginalian.org/feed/|读书和思考
+Open Culture|https://www.openculture.com/feed|免费的文化和教育资源
+Longreads|https://longreads.com/feed/|每周长文推荐
+Literary Hub|https://lithub.com/feed/|文学
+Paris Review|https://www.theparisreview.org/blog/feed/|巴黎评论
+The Public Domain Review|https://publicdomainreview.org/rss.xml|旧书旧画里的趣事
+Atlas Obscura|https://www.atlasobscura.com/feeds/latest|世界各地的奇特地方
+Pitchfork|https://pitchfork.com/feed/feed-news/rss|音乐新闻
+IndieWire|https://www.indiewire.com/feed/|电影
+kottke.org|https://feeds.kottke.org/main|有趣的链接，老牌博客
+Waxy|https://waxy.org/feed/|互联网文化
+xkcd|https://xkcd.com/atom.xml|理科生漫画|*
+Astral Codex Ten|https://www.astralcodexten.com/feed|理性、医学和社会
+Seth Godin|https://feeds.feedblitz.com/sethsblog|每天一则短文
+Austin Kleon|https://austinkleon.com/feed/|创作和阅读
+# 独立博客
+土木坛子|https://tumutanzi.com/feed|科研和国外见闻
+张洪Heo|https://blog.zhheo.com/rss.xml|设计和产品
+静かな森|https://innei.ren/feed|前端和随笔
+于淼|https://yufree.cn/index.xml|科研和随笔
+DIYgod|https://diygod.cc/feed|RSSHub 作者
+Randy's Blog|https://lutaonan.com/rss.xml|独立开发和生活
+可能吧|https://kenengba.com/feed|互联网和生活
+王登科|https://greatdk.com/feed|AI 产品和随笔
+Tw93|https://tw93.fun/feed.xml|产品、设计和开源周刊
+潮流周刊|https://weekly.tw93.fun/rss.xml|每周新工具和图片|*
+卢昌海个人主页|https://www.changhai.org/feed.xml|物理和数学科普
+卡瓦邦噶|https://www.kawabangga.com/feed|网络和运维
+Phodal|https://www.phodal.com/blog/feeds/rss/|软件工程和 AI
+谢益辉|https://yihui.org/cn/index.xml|统计、R 和随笔
+Paul Graham|http://www.aaronsw.com/2002/feeds/pgessays.rss|创业和写作随笔
+Derek Sivers|https://sive.rs/en.atom|简短的人生观点
+Sam Altman|https://blog.samaltman.com/posts.atom|OpenAI 创始人的博客
+Tom MacWright|https://macwright.com/rss.xml|编程和阅读
+Drew DeVault|https://drewdevault.com/blog/index.xml|自由软件
+fasterthanlime|https://fasterthanli.me/index.xml|Rust 和底层长文
+Troy Hunt|https://www.troyhunt.com/rss/|账号泄露和安全
+Krebs on Security|https://krebsonsecurity.com/feed/|网络犯罪调查
+Schneier on Security|https://www.schneier.com/feed/atom/|安全和隐私
+安全客|https://api.anquanke.com/data/v1/rss|安全技术
+The Hacker News|https://feeds.feedburner.com/TheHackersNews|安全新闻

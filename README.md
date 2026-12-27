@@ -142,7 +142,8 @@
 官方原生插件「RSS 阅读」（`org.anypath.business.rss`），需求与取舍见主仓库 `openspec/changes/rss-plugin`。文章由电脑或服务器上的程序抓取，手机和浏览器经设备服务 `rss` 向在线的电脑读取；订阅、已读和收藏经 `sync` 同步。
 
 - [rss](rss/)：界面。`logic.js` 合并和压缩同步数据、读写 OPML，`article.js` 过滤正文，`main.js` 是页面。
-- [rss-service](rss-service/)：程序，Go。`parse.go` 读 RSS、Atom、JSON Feed 和各种编码，`fetch.go` 抓取并查找订阅源，`cache.go` 缓存，`service.go` 是接口和对其他设备的限制（不替它们访问内网地址）。
+- [rss-service](rss-service/)：程序，Go。`parse.go` 读 RSS、Atom、JSON Feed 和各种编码，`fetch.go` 抓取并查找订阅源，`cache.go` 缓存，`service.go` 是接口和对其他设备的限制（不替它们访问内网地址），`discover.go` 预览订阅源和查 Feedly。
+- 「发现」的目录写在 `rss/catalog.txt`，改动后和每次发版前在 `rss-service` 运行 `CATALOG=1 go test -run TestCatalog -v .`：逐个抓取，去掉抓不到和一年没更新的，生成 `rss/catalog.js`。
 
 测试：`cd rss-service && go test ./...`；`node rss/test.mjs`；在主仓库根目录运行 `node ../plugins/rss/browser.test.mjs`（以 `-tags fake` 构建程序，网站是模拟的）。
 
@@ -166,9 +167,9 @@ anypath-agent plugin exec org.anypath.business.forward close <编号>
 官方原生插件「网络工具箱」（`org.anypath.business.nettools`），需求与取舍见主仓库 `openspec/changes/nettools-plugin`。比较代理和直连的出口 IP 与网站耗时，测延迟、丢包、DNS 和网速。
 
 - [nettools](nettools/)：界面。
-- [nettools-service](nettools-service/)：程序，Go。`web.go` 查出口 IP 和网站，`ping*.go` 用不需要管理员权限的 ICMP，不行时改用 TCP，`dns.go` 直接向各解析服务器查询，`speed.go` 用 Cloudflare 测速点。测速点会限制过大的请求，所以每次只取 1 MB。
+- [nettools-service](nettools-service/)：程序，Go。`web.go` 查出口 IP 和网站，`ping*.go` 用不需要管理员权限的 ICMP，不行时改用 TCP，`dns.go` 直接向各解析服务器查询，`speed.go` 测速：国内用苹果的 `mensura.cdn-apple.com`（macOS 的 networkQuality 用的那个），国外和代理用 Cloudflare，它会限制过大的请求，所以每次只取 1 MB。
 
-测试：`cd nettools-service && go test ./...`；在主仓库根目录运行 `node ../plugins/nettools/local.test.mjs`（以 `-tags fake` 构建程序，网络是模拟的）。
+测试：`cd nettools-service && go test ./...`，`REAL=1 go test -run TestReal -v .` 用真实的测速点；在主仓库根目录运行 `node ../plugins/nettools/local.test.mjs`（以 `-tags fake` 构建程序，网络是模拟的）。
 
 这三个原生插件改动依赖后，运行各自 `<名称>-service/licenses.mjs` 更新许可清单，它会拒绝 GPL/LGPL 依赖。构建步骤与「文件」相同。
 

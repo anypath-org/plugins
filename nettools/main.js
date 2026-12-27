@@ -65,7 +65,7 @@ function dialog(title, draw) {
 
 // ---- 数据 ----
 
-let state = { proxy: "", addresses: [], settings: { sites: [], dns: "", speed: "" }, defaults: [] };
+let state = { proxy: "", addresses: [], settings: { sites: [], dns: "", speed: "", all: false }, defaults: [] };
 async function load() {
   const r = await anypath.local("state");
   const next = JSON.parse(r.body);
@@ -344,21 +344,23 @@ $("dns-own").onclick = () =>
 
 // ---- 测速 ----
 
-let testing = null, // 正在测的线路
+let testing = null, // 正在测的测速点
   stopping = false;
-const speeds = {}; // 线路 → 结果
+const speeds = {}; // 测速点 → 结果
+const points = { cn: "国内", world: "国外", proxy: "代理", own: "自己的" };
+const chosen = () => $("speed-point").querySelector(":checked").value;
 async function speedStart() {
-  const route = $("speed-route").querySelector(":checked").value;
-  testing = route;
+  const point = chosen();
+  testing = point;
   stopping = false;
   try {
-    speeds[route] = await call("speed/start", { proxy: route === "proxy" });
-    while (speeds[route].step !== "done") {
+    speeds[point] = await call("speed/start", { point });
+    while (speeds[point].step !== "done") {
       drawSpeed();
       await new Promise((r) => setTimeout(r, 250));
-      speeds[route] = await call(stopping ? "speed/stop" : "speed/state");
+      speeds[point] = await call(stopping ? "speed/stop" : "speed/state");
     }
-    if (speeds[route].error) toast(speeds[route].error, stopping ? "ok" : "error");
+    if (speeds[point].error) toast(speeds[point].error, stopping ? "ok" : "error");
   } catch (e) {
     failed(e);
   }
@@ -366,33 +368,74 @@ async function speedStart() {
   drawSpeed();
 }
 const mbps = (n) => (n >= 100 ? String(Math.round(n)) : n.toFixed(1));
+const virtual = (ip) => /^198\.1[89]\./.test(ip || "");
 function drawSpeed() {
-  const route = $("speed-route").querySelector(":checked").value;
-  const s = speeds[route];
-  for (const x of $("speed-route").querySelectorAll("input")) x.disabled = !!testing || (x.value === "proxy" && !state.proxy);
+  if (!state.settings.speed && chosen() === "own") $("speed-point").querySelector("[value=cn]").checked = true;
+  $("point-own").hidden = !state.settings.speed;
+  const point = chosen();
+  const s = speeds[point];
+  for (const x of $("speed-point").querySelectorAll("input")) x.disabled = !!testing || (x.value === "proxy" && !state.proxy);
+  $("speed-all").checked = state.settings.all;
+  $("speed-all").disabled = !!testing;
+  $("speed-all-row").hidden = point === "world" || point === "proxy";
   $("speed-go").textContent = testing ? "停止" : s ? "重新测速" : "开始测速";
   $("speed-go").classList.toggle("primary", !testing);
-  const meter = (name, value, active, skip) => {
+  const number = (value, unit) => el("b", {}, value || "—", value ? el("i", { textContent: " " + unit }) : null);
+  const meter = (name, value, active, lag) => {
     const bar = el("div", {});
     bar.style.width = active ? s.part * 100 + "%" : value ? "100%" : "0";
-    return el("div", {}, el("span", { textContent: name }), el("b", {}, value ? mbps(value) : "—", value ? el("i", { textContent: " Mbps" }) : null), skip ? el("small", { textContent: "自己的地址只测下载" }) : el("div", { className: "bar" }, bar));
+    return el("div", {}, el("span", { textContent: name }), number(value && mbps(value), "Mbps"), el("div", { className: "bar" }, bar), el("small", { textContent: lag ? `此时延迟 ${ms(lag)} ms` : "\u00a0" }));
   };
-  $("speed-out").replaceChildren(meter("下载", s?.down, testing && s.step === "down"), meter("上传", s?.up, testing && s.step === "up", s?.noUp));
-  const other = speeds[route === "proxy" ? "direct" : "proxy"];
+  $("speed-out").replaceChildren(
+    ...(point === "own" ? [] : [el("div", {}, el("span", { textContent: "延迟" }), number(s?.ping && ms(s.ping), "ms"))]),
+    meter("下载", s?.down, testing && s.step === "down", s?.downPing),
+    ...(point === "own" ? [] : [meter("上传", s?.up, testing && s.step === "up", s?.upPing)]),
+  );
+  // 被代理软件接管的「直连」、占满时的延迟，都会让人误判。
+  const verdict = [];
+  if (s && !testing) {
+    if (virtual(s.ip)) verdict.push("代理软件接管了这台电脑的网络，这次测到的可能不是直连。");
+    const busy = Math.max(s.downPing, s.upPing);
+    if (s.ping && busy > s.ping + 100) verdict.push(`${s.downPing >= s.upPing ? "下载" : "上传"}占满时延迟从 ${ms(s.ping)} ms 升到 ${ms(busy)} ms，这时开会、玩游戏会卡。`);
+  }
+  $("speed-verdict").hidden = !verdict.length;
+  $("speed-verdict").textContent = verdict.join("");
+  const at = s && !virtual(s.ip) && [s.where, s.ip].filter(Boolean).join("，");
   $("speed-hint").textContent = [
-    s?.used ? `用掉流量 ${Math.round(s.used / 1e6)} MB。` : "下载和上传各测约 8 秒，最多各用 200 MB 流量。",
-    other?.down && s?.down && !testing ? `${routeName[route === "proxy" ? "direct" : "proxy"]}为下载 ${mbps(other.down)}、上传 ${other.up ? mbps(other.up) : "—"} Mbps。` : "",
-    state.settings.speed ? `下载自 ${state.settings.speed}。` : "测速点是离你最近的 Cloudflare，国内直连可能绕路而偏慢。",
+    at ? `测速点：${at}。` : "",
+    s?.used ? `用掉流量 ${Math.round(s.used / 1e6)} MB。` : "",
+    {
+      cn: "用苹果的测速服务，国内各运营商有节点，反映宽带本身的速度。",
+      world: "用 Cloudflare，在国内直连时要出国，反映访问国外网站的速度。",
+      proxy: "经代理连 Cloudflare，反映代理的速度。",
+      own: `直连下载 ${state.settings.speed}，不测延迟和上传。`,
+    }[point],
+    s || point === "own" ? "" : "下载和上传各测约 8 秒" + (state.settings.all && point === "cn" ? "，不限流量。" : "，最多各用 200 MB 流量。"),
   ].join("");
+  // 测过两处以上时列在一起。
+  const all = Object.keys(points).filter((p) => speeds[p]?.down && speeds[p].step === "done");
+  $("speed-table").hidden = all.length < 2;
+  const cell = (text) => el("td", { className: "num", textContent: text });
+  $("speed-table").replaceChildren(
+    el(
+      "table",
+      { className: "table" },
+      el("thead", {}, el("tr", {}, el("th", { textContent: "测速点" }), ...["延迟", "下载", "上传"].map((t) => el("th", { className: "num", textContent: t })))),
+      el("tbody", {}, ...all.map((p) => el("tr", {}, el("td", { textContent: points[p] }), cell(speeds[p].ping ? ms(speeds[p].ping) + " ms" : "—"), cell(mbps(speeds[p].down) + " Mbps"), cell(speeds[p].up ? mbps(speeds[p].up) + " Mbps" : "—")))),
+    ),
+  );
 }
 $("speed-go").onclick = () => (testing ? (stopping = true) : speedStart());
-$("speed-route").onchange = drawSpeed;
+$("speed-point").onchange = drawSpeed;
+$("speed-all").onchange = () => save({ all: $("speed-all").checked }).catch(failed).then(drawSpeed);
 $("speed-own").onclick = () =>
   ask("自己的下载地址", {
     value: state.settings.speed,
-    note: "填一个大文件的网址（最好在 50 MB 以上），只测下载；留空则用 Cloudflare。",
+    note: "填一个大文件的网址（最好在 50 MB 以上），直连，只测下载。留空则去掉。",
     keep: async (text) => {
       await save({ speed: text.trim() });
+      delete speeds.own;
+      if (state.settings.speed) $("speed-point").querySelector("[value=own]").checked = true;
       drawLinks();
       drawSpeed();
     },
@@ -402,7 +445,7 @@ $("speed-own").onclick = () =>
 
 function drawLinks() {
   $("dns-own").textContent = state.settings.dns ? "修改自己的解析服务器" : "添加自己的解析服务器";
-  $("speed-own").textContent = state.settings.speed ? "修改自己的下载地址" : "换成自己的下载地址";
+  $("speed-own").textContent = state.settings.speed ? "修改自己的下载地址" : "添加自己的下载地址";
 }
 const tabs = { routes: null, ping: "ping-host", dns: "dns-name", speed: null };
 function go(name) {

@@ -12,10 +12,12 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"golang.org/x/net/dns/dnsmessage"
+	"golang.org/x/text/encoding/simplifiedchinese"
 )
 
 func TestTarget(t *testing.T) {
@@ -244,10 +246,27 @@ func TestSpeed(t *testing.T) {
 	defer func() { client, speedTime, speedWarm, speedQuiet = oldClient, oldTime, oldWarm, oldQuiet }()
 	speedTime, speedWarm, speedQuiet = 700*time.Millisecond, 100*time.Millisecond, 500*time.Millisecond
 	refuse := false
+	var lag atomic.Int64
+	lag.Store(5)
+	at := func(name string) point {
+		p, err := speedPoint(name, "https://own.example/file", false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
 	client = func(bool) *http.Client {
 		return &http.Client{Transport: web(func(r *http.Request) (*http.Response, error) {
 			if refuse {
 				return &http.Response{StatusCode: 429, Body: http.NoBody, Request: r}, nil
+			}
+			if strings.HasPrefix(r.URL.String(), flare+"cdn-cgi/") || strings.HasSuffix(r.URL.Path, "/small") {
+				time.Sleep(time.Duration(lag.Load()) * time.Millisecond)
+				h := http.Header{}
+				if strings.Contains(r.URL.Host, "cloudflare") {
+					h.Set("CF-RAY", "a707da1d8cd5fdcb-HKG")
+				}
+				return &http.Response{StatusCode: 200, Header: h, Body: http.NoBody, Request: r}, nil
 			}
 			if r.Method == "POST" {
 				b := make([]byte, 100_000)
@@ -280,28 +299,73 @@ func TestSpeed(t *testing.T) {
 		t.Fatal("never ended")
 		return SpeedState{}
 	}
-	r := wait(startSpeed(false, ""))
-	if r.Error != "" || r.Down < 50 || r.Down > 1000 || r.Up < 25 || r.Up > 600 || r.Used < 1_000_000 {
+	s := startSpeed(at("world"))
+	for s.state().Step == "ping" {
+		time.Sleep(time.Millisecond)
+	}
+	lag.Store(60) // the line is busy now
+	r := wait(s)
+	if r.Ping < 5 || r.Ping > 50 || r.DownPing < 60 || r.UpPing < 60 || r.Where != "Cloudflare 香港" {
 		t.Fatalf("%+v", r)
 	}
-	if r = wait(startSpeed(false, "https://own.example/file")); r.Up != 0 || !r.NoUp || r.Error != "" {
+	if r.Error != "" || r.Down < 50 || r.Down > 2000 || r.Up < 25 || r.Up > 1200 || r.Used < 1_000_000 {
 		t.Fatalf("%+v", r)
 	}
-	s := startSpeed(false, "")
+	if r = wait(startSpeed(at("own"))); r.Up != 0 || !r.NoUp || r.Error != "" {
+		t.Fatalf("%+v", r)
+	}
+	s = startSpeed(at("cn"))
 	time.Sleep(50 * time.Millisecond)
 	s.cancel()
 	if r = wait(s); r.Error != "已停止" {
 		t.Fatalf("%+v", r)
 	}
 	speedTime = time.Hour
-	s = startSpeed(false, "") // nobody asks
+	s = startSpeed(at("cn")) // nobody asks
 	time.Sleep(time.Second)
 	if r = s.state(); r.Step != "done" {
 		t.Fatalf("%+v", r)
 	}
 	refuse = true
-	if r = wait(startSpeed(false, "")); !strings.Contains(r.Error, "拒绝") {
+	if r = wait(startSpeed(at("cn"))); !strings.Contains(r.Error, "拒绝") {
 		t.Fatalf("%+v", r)
+	}
+}
+
+func TestSpeedPoints(t *testing.T) {
+	if p, _ := speedPoint("cn", "", true); p.most != mostAll || p.proxy {
+		t.Errorf("%+v", p)
+	}
+	// Cloudflare stays rationed.
+	if p, _ := speedPoint("proxy", "", true); p.most != mostUsed || !p.proxy {
+		t.Errorf("%+v", p)
+	}
+	for _, name := range []string{"", "own", "x"} {
+		if _, err := speedPoint(name, "", false); err == nil {
+			t.Error(name)
+		}
+	}
+	gbk, _ := simplifiedchinese.GBK.NewEncoder().String(`{"ip":"192.0.2.1","addr":"天津市 联通"}`)
+	if at := placeOf(strings.NewReader(gbk)); at != "天津市 联通" {
+		t.Error(at)
+	}
+	if at := placeOf(strings.NewReader("<html>")); at != "" {
+		t.Error(at)
+	}
+}
+
+// REAL=1 measures on the real network.
+func TestReal(t *testing.T) {
+	if os.Getenv("REAL") == "" {
+		t.Skip()
+	}
+	for _, name := range []string{"cn", "world"} {
+		p, _ := speedPoint(name, "", false)
+		s := startSpeed(p)
+		for s.state().Step != "done" {
+			time.Sleep(100 * time.Millisecond)
+		}
+		t.Logf("%s %+v", name, s.state())
 	}
 }
 

@@ -29,6 +29,18 @@
           <div id="feed-error" class="warn" hidden></div>
           <ul id="items"></ul>
         </section>
+        <section id="discover" aria-label="发现">
+          <div class="bar">
+            <button type="button" class="btn quiet back" id="discover-back" aria-label="选择订阅">☰</button>
+            <h2>发现</h2>
+          </div>
+          <div class="body">
+            <input type="search" id="words" placeholder="搜索名称、主题，或输入网站地址" aria-label="搜索订阅源" autocomplete="off" autocapitalize="off" spellcheck="false" />
+            <div class="chips" id="topics" role="radiogroup" aria-label="分类"></div>
+            <ul class="offers" id="offers"></ul>
+            <div id="elsewhere"></div>
+          </div>
+        </section>
         <article id="article" aria-label="正文" tabindex="-1"></article>
       </div>
     </main>
@@ -36,6 +48,7 @@
     <div id="toasts" class="toasts"></div>
     <script src="logic.js"></script>
     <script src="article.js"></script>
+    <script src="catalog.js"></script>
     <script src="main.js"></script>
   </body>
 </html>

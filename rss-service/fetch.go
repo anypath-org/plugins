@@ -18,7 +18,10 @@ import (
 	"golang.org/x/net/html"
 )
 
-const maxFeed = 12 << 20
+const (
+	maxFeed = 12 << 20
+	agent   = "Mozilla/5.0 (compatible; AnyPath RSS; +https://anypath.org)"
+)
 
 var errPrivate = errors.New("其他设备不能让这台电脑访问局域网地址，请先在这台电脑上订阅")
 
@@ -159,7 +162,7 @@ func (f *fetcher) get(ctx context.Context, address, etag, modified string, lan b
 	if err := checkURL(ctx, req.URL); err != nil {
 		return nil, explain(err)
 	}
-	req.Header.Set("User-Agent", "Mozilla/5.0 (compatible; AnyPath RSS; +https://anypath.org)")
+	req.Header.Set("User-Agent", agent)
 	req.Header.Set("Accept", "application/atom+xml, application/rss+xml, application/feed+json, application/xml;q=0.9, text/html;q=0.8, */*;q=0.5")
 	if etag != "" {
 		req.Header.Set("If-None-Match", etag)

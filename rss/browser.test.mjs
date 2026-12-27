@@ -46,6 +46,9 @@ await web({
   "https://news.example/a": feed("新闻要闻", post(11, "新闻一", "x", 0.2), post(12, "新闻二", "x", 5)),
   "https://news.example/b": feed("新闻评论", post(21, "评论一", "x", 6)),
   "https://none.example": "<html>nothing</html>",
+  "https://sspai.com/feed": feed("少数派官方", post(41, "派文一", "<p>" + "全文".repeat(400) + "</p>", 5), post(42, "派文二", "<p>" + "全文".repeat(400) + "</p>", 30)),
+  "https://cloud.feedly.com/v3/search/feeds?count=20&locale=zh&query=%E5%81%9A%E9%A5%AD": JSON.stringify({ results: [{ feedId: "feed/https://cook.example/rss", title: "厨房", description: "每天一道菜", subscribers: 12345, velocity: 21, lastUpdated: now }] }),
+  "https://cook.example/rss": feed("厨房", post(51, "红烧肉", "x", 3)),
   "http://nas.lan/feed": feed("家里的", post(31, "内网文章", "x", 7)),
 });
 
@@ -139,8 +142,47 @@ const until = async (check, why = String(check)) => {
 
 try {
   const a = await open();
+  // 还没有订阅时先看到「发现」：预览、订阅、搜索
+  const offers = a.view.locator("#offers li");
+  await offers.filter({ hasText: "少数派" }).waitFor();
+  const firsts = await offers.count();
+  assert.ok(firsts >= 8 && firsts <= 20, firsts);
+  await shot(a, "discover");
+  await a.click("预览 少数派");
+  await a.sees("派文一");
+  await a.sees(/每周约 \d+ 篇 · 有全文|每天约 \d+ 篇 · 有全文/);
+  await shot(a, "peek");
+  await a.click("订阅 少数派", a.view.locator("#box"));
+  await a.sees("已订阅，放在「科技」分组");
+  await a.click("查看 少数派");
+  await a.item("派文一").waitFor();
+  assert.equal(await a.view.locator("#list-title").textContent(), "少数派");
+  await a.feed("发现").click();
+  await a.view.getByRole("radio", { name: "独立博客" }).check();
+  await a.sees("卢昌海个人主页");
+  await a.view.getByLabel("搜索订阅源").fill("做饭");
+  await a.sees("目录里没有");
+  assert.ok(!(await web()).asked.some((x) => x.includes("feedly")));
+  await a.click("在 Feedly 搜索");
+  await a.sees("12,345 人订阅");
+  await a.click("订阅 厨房");
+  await a.click("查看 厨房");
+  await a.item("红烧肉").waitFor();
+  await a.feed("发现").click();
+  await a.view.getByLabel("搜索订阅源").fill("编程 rust");
+  assert.deepEqual(await offers.locator("b").allTextContents(), ["Rust Blog"]);
+  await a.view.getByLabel("搜索订阅源").fill("nothing.example");
+  await a.click("添加 nothing.example");
+  assert.equal(await a.view.getByLabel("网站或订阅地址").inputValue(), "nothing.example");
+  await a.click("取消");
+  // 清空，下面从头开始
+  for (const name of ["厨房", "少数派"]) {
+    await a.feed(name).click();
+    await a.click("修改订阅");
+    await a.click("取消订阅");
+    await a.click("确定取消订阅");
+  }
   await a.sees("还没有订阅");
-  await shot(a, "empty");
 
   // 输入网站，自动找到订阅源；一周前的不算未读
   await a.add("blog.example");
@@ -196,6 +238,15 @@ try {
   await b.sees("经「书房」读取");
   await b.fits();
   await shot(b, "narrow-feeds");
+  await b.feed("发现").click();
+  await b.view.locator("#offers li").first().waitFor();
+  await b.fits();
+  await shot(b, "narrow-discover");
+  await b.click("预览 少数派");
+  await b.sees("派文一");
+  await shot(b, "narrow-peek");
+  await b.click("关闭");
+  await b.click("选择订阅", b.view.locator("#discover"));
   await b.feed("小明的博客").click();
   await b.item("第二篇").click();
   await b.sees("复制原文地址");
@@ -262,7 +313,7 @@ try {
   await c.click("修改订阅");
   await c.click("取消订阅");
   await c.click("确定取消订阅");
-  await until(async () => (await c.view.locator("#feeds button").count()) === 6);
+  await until(async () => (await c.view.locator("#feeds button").count()) === 7);
 
   // 导出、导入；局域网的订阅在本机可以，其他设备也能看
   await c.click("管理");
