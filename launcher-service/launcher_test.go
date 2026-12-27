@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"reflect"
 	"strings"
 	"testing"
@@ -462,7 +463,7 @@ func TestInstall(t *testing.T) {
 	if err != nil || !bytes.Equal(a, b) {
 		t.Fatal(err)
 	}
-	if fi, _ := os.Stat(r.s.launcher()); fi.Mode().Perm()&0100 == 0 {
+	if fi, _ := os.Stat(r.s.launcher()); runtime.GOOS != "windows" && fi.Mode().Perm()&0100 == 0 {
 		t.Fatal("副本不可执行")
 	}
 	if err := r.s.Install(); err != nil {

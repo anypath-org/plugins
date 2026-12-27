@@ -115,9 +115,8 @@ func TestRefused(t *testing.T) {
 	if s.code != disconnected || !strings.Contains(s.text, "refused") {
 		t.Fatal(s.code, s.text)
 	}
-	if n := r.told(); n != "关着的|连接已断开" {
-		t.Fatal(n)
-	}
+	// The view hears of the end before the notification goes out.
+	eventually(t, "a notice", func() bool { return r.told() == "关着的|连接已断开" })
 }
 
 // server runs a real sshd for this user. ANYPATH_TEST_ROOT may hold unpacked
