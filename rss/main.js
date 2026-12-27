@@ -342,7 +342,7 @@ function drawList() {
   const at = document.activeElement?.closest?.("#items") && document.activeElement.dataset.id;
   const top = $("list").scrollTop;
   const waiting = loading && doc.feeds.some((f) => !content.get(f.url)?.at && !content.get(f.url)?.error);
-  const nothing = !doc.feeds.length ? "还没有订阅。在「发现」里选几个，或点「添加订阅」输入网站地址。" : waiting ? "正在读取…" : trouble && view.kind !== "star" ? "暂时读不到文章" : { unread: "都读完了", star: "还没有收藏" }[view.kind] || "还没有文章";
+  const nothing = !doc.feeds.length ? "还没有订阅。在「发现」里选几个，或输入网站地址。" : waiting ? "正在读取…" : trouble && view.kind !== "star" ? "暂时读不到文章" : { unread: "都读完了", star: "还没有收藏" }[view.kind] || "还没有文章";
   $("items").replaceChildren(
     ...list.slice(0, shown).map((r) => {
       const b = el("button", { type: "button", className: view.kind === "star" || isRead(doc, r.key, r.item) ? "read" : "", dataset: { id: r.key + r.item.id }, onclick: () => show(r) }, el("b", { textContent: r.item.title }), el("small", { textContent: [feed ? "" : r.feed, when(r.item.time)].filter(Boolean).join(" · ") }));
@@ -490,57 +490,6 @@ function subscribe(list, group) {
   draw();
   return { added, had: list.length - fresh.length };
 }
-$("add").onclick = () => addFeed("");
-const addFeed = (text) =>
-  dialog("添加订阅", (close) => {
-    const input = el("input", { type: "text", value: text, placeholder: "网站或订阅地址，如 sspai.com", autocomplete: "off", autocapitalize: "off", spellcheck: false });
-    input.setAttribute("aria-label", "网站或订阅地址");
-    input.dataset.first = "";
-    const [group, groups] = groupInput(view.kind === "group" ? view.name : "");
-    const error = el("p", { className: "error", hidden: true });
-    const found = el("ul", { hidden: true });
-    let offers = null;
-    const go = button("添加", () => run(), "primary");
-    const finish = (list) => {
-      const r = subscribe(list, group.value.trim());
-      close();
-      if (list.length === 1 && doc.feeds.some((f) => f.url === list[0].url)) choose({ kind: "feed", url: list[0].url });
-      toast(r.added ? "已添加" + (r.added > 1 ? ` ${r.added} 个订阅` : "") : "已经订阅过了");
-    };
-    const run = async () => {
-      error.hidden = true;
-      if (offers) {
-        const list = offers.filter((x) => x.box.checked);
-        if (list.length) finish(list.map((x) => ({ url: x.url }))); // 名称用订阅源自己的
-        return;
-      }
-      if (!input.value.trim()) return input.focus();
-      go.disabled = true;
-      go.textContent = "正在查找…";
-      try {
-        const list = await call("find", { url: input.value });
-        if (list.length === 1) return finish([{ url: list[0].url }]);
-        offers = list.map((x, i) => ({ url: x.url, box: el("input", { type: "checkbox", checked: i === 0 }), title: x.title }));
-        found.replaceChildren(...offers.map((x) => el("li", {}, el("label", { className: "tick" }, x.box, el("span", {}, x.title, el("small", { textContent: x.url }))))));
-        found.hidden = false;
-        found.before(hint("这个网站有多个订阅源："));
-      } catch (e) {
-        error.textContent = e.message;
-        error.hidden = false;
-      }
-      go.disabled = false;
-      go.textContent = "添加";
-    };
-    input.oninput = () => {
-      if (!offers) return;
-      offers = null;
-      found.hidden = true;
-      found.previousElementSibling.remove();
-    };
-    for (const x of [input, group]) x.onkeydown = (e) => e.key === "Enter" && !e.isComposing && (e.preventDefault(), run());
-    return el("div", { className: "body" }, input, field("分组", group), groups, found, error, el("div", { className: "row end" }, button("取消", () => close()), go));
-  });
-
 // ---- 发现 ----
 
 const catalog = []; // { name, url, about, perWeek, foreign, full, first, topic }
@@ -550,7 +499,7 @@ for (const x of CATALOG) {
 }
 const topics = ["精选", ...new Set(catalog.map((c) => c.topic))];
 let topic = topics[0],
-  elsewhere = null, // Feedly 的结果：{ words, list } 或 { words, error }，查询中只有 words
+  elsewhere = null, // 网站上或 Feedly 的结果：{ words, site, list } 或 { words, site, error }，查询中没有 list
   drawnOffers = "";
 function pace(n) {
   if (!n) return "";
@@ -664,36 +613,45 @@ function drawPeek() {
   load();
   $("peek").replaceChildren(el("header", {}, button("‹", unpick, "quiet back", "返回"), el("div", {}, el("h2", { textContent: c.name }), c.about && el("p", { textContent: c.about }), facts), ok), list);
 }
+const isSite = (text) => /^([a-z]+:\/\/\S+|[^\s/]+(\.[^\s/]{2,}|:\d+)(\/\S*)?)$/i.test(text);
+// 目录以外：输入的是网址就到那个网站上找，否则可以在 Feedly 搜。
 function drawElsewhere(found) {
   const text = words();
   if (!text) return $("elsewhere").replaceChildren();
-  const site = /^(https?:\/\/)?[^\s/]+\.[^\s/]{2,}(\/\S*)?$/.test(text);
+  const site = isSite(text);
   const mine = elsewhere?.words === text ? elsewhere : null;
   const listed = new Set(matches().map((c) => c.url));
   const more = mine?.list?.filter((c) => !listed.has(c.url));
-  $("elsewhere").replaceChildren(
-    ...(site ? [el("p", {}, button("添加 " + text, () => addFeed(text), "primary"))] : []),
-    ...(!found && !site ? [hint("目录里没有。")] : []),
-    ...(mine
-      ? mine.error
-        ? [el("p", { className: "warn", textContent: mine.error }), button("再试一次", searchElsewhere)]
-        : more
-          ? [el("h3", { textContent: "Feedly 的结果" }), more.length ? offerList(more) : hint("Feedly 也没有找到。")]
-          : [hint("正在 Feedly 查找…")]
-      : [el("div", { className: "row" }, button("在 Feedly 搜索", searchElsewhere), el("small", { textContent: "会把搜索的文字发给 Feedly" }))]),
-  );
+  const feedly = () => el("div", { className: "row" }, button("在 Feedly 搜索", () => lookup(false)), el("small", { textContent: "会把搜索的文字发给 Feedly" }));
+  const parts = [];
+  if (!found && !site) parts.push(hint("目录里没有。"));
+  if (!mine) parts.push(site ? button("查找这个网站的订阅源", () => lookup(true), "primary") : feedly());
+  else if (mine.error) {
+    parts.push(el("p", { className: "warn", textContent: mine.error }), button("再试一次", () => lookup(mine.site)));
+    if (mine.site) parts.push(feedly());
+  } else if (!more) parts.push(hint(mine.site ? "正在查找…" : "正在 Feedly 查找…"));
+  else {
+    parts.push(el("h3", { textContent: mine.site ? "这个网站的订阅源" : "Feedly 的结果" }));
+    parts.push(more.length ? offerList(more) : hint(mine.list.length ? "已经在上面列出。" : "Feedly 也没有找到。"));
+  }
+  $("elsewhere").replaceChildren(...parts);
 }
-async function searchElsewhere() {
+async function lookup(site) {
   const text = words();
   if (!text) return;
-  const mine = (elsewhere = { words: text });
+  const mine = (elsewhere = { words: text, site });
   draw();
   try {
-    mine.list = (await call("search", { words: text })).map((x) => ({ name: x.title, url: x.url, about: x.about, perWeek: x.perWeek, subscribers: x.subscribers }));
+    mine.list = site
+      ? (await call("find", { url: text })).map((x) => ({ name: x.title || x.url, url: x.url, about: x.url }))
+      : (await call("search", { words: text })).map((x) => ({ name: x.title, url: x.url, about: x.about, perWeek: x.perWeek, subscribers: x.subscribers }));
   } catch (e) {
     mine.error = e.message;
   }
-  if (elsewhere === mine) draw();
+  if (elsewhere !== mine) return;
+  // 只有一个就直接预览。
+  if (site && mine.list?.length === 1 && view.kind === "discover" && words() === text) pick(catalog.find((c) => c.url === mine.list[0].url) || mine.list[0]);
+  else draw();
 }
 $("words").oninput = () => draw();
 $("words").onkeydown = (e) => {
@@ -807,7 +765,7 @@ function titleBar() {
   anypath.titleBar(...now).catch(() => {});
 }
 const moved = new ResizeObserver(titleBar);
-for (const n of [document.documentElement, $("space"), $("add")]) moved.observe(n);
+for (const n of [document.documentElement, $("space"), $("more")]) moved.observe(n);
 new MutationObserver(titleBar).observe(document.documentElement, { attributeFilter: ["style"] });
 
 async function begin() {

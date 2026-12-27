@@ -123,11 +123,11 @@ async function open({ theme = "", width = 1200, title = { height: 56, left: 0, r
     unread: () => view.locator("#items li:not(.more) button:not(.read) b").allTextContents(),
     sees: (t) => view.getByText(t).filter({ visible: true }).first().waitFor(),
     fits: async () => assert.ok(await view.locator("body").evaluate(() => document.documentElement.scrollWidth <= innerWidth), "超出宽度"),
-    add: async (text, group) => {
-      await w.click("添加订阅");
-      await view.getByLabel("网站或订阅地址").fill(text);
-      if (group) await view.getByLabel("分组").fill(group);
-      await w.click("添加", view.locator("#box"));
+    // 在「发现」里输入网址查找
+    find: async (text) => {
+      await w.feed("发现").click();
+      await view.getByLabel("搜索订阅源").fill(text);
+      await view.getByLabel("搜索订阅源").press("Enter");
     },
   };
   return w;
@@ -178,7 +178,7 @@ try {
   assert.ok(before > 0);
   assert.equal(await asks(), before);
   // 点空白关闭；点框里、从框里拖到外面都不关
-  await a.click("添加订阅");
+  await a.click("管理");
   const box = a.view.locator("#box"), mouse = a.tab.mouse, edge = await box.boundingBox();
   await mouse.click(edge.x + 6, edge.y + 6);
   await mouse.move(edge.x + 40, edge.y + 30);
@@ -189,15 +189,11 @@ try {
   await mouse.click(5, 5);
   await box.waitFor({ state: "hidden" });
   // 填了内容的不关
-  await a.click("添加订阅");
-  await a.view.getByLabel("网站或订阅地址").fill("half");
+  await a.click("管理");
+  await a.view.getByLabel("OPML").fill("half");
   await mouse.click(5, 5);
-  assert.equal(await a.view.getByLabel("网站或订阅地址").inputValue(), "half");
-  assert.ok(await box.isVisible());
-  await a.click("取消");
-  await a.click("添加订阅");
-  await mouse.click(5, 5);
-  await box.waitFor({ state: "hidden" });
+  assert.equal(await a.view.getByLabel("OPML").inputValue(), "half");
+  await a.click("关闭");
   await a.click("订阅 少数派", a.view.locator("#peek"));
   await a.sees("已订阅，放在「科技」分组");
   await a.click("查看 少数派", a.view.locator("#picks"));
@@ -217,10 +213,6 @@ try {
   await a.feed("发现").click();
   await a.view.getByLabel("搜索订阅源").fill("编程 rust");
   assert.deepEqual(await offers.locator(".pick b").allTextContents(), ["Rust Blog"]);
-  await a.view.getByLabel("搜索订阅源").fill("nothing.example");
-  await a.click("添加 nothing.example");
-  assert.equal(await a.view.getByLabel("网站或订阅地址").inputValue(), "nothing.example");
-  await a.click("取消");
   // 清空，下面从头开始
   await a.feed("全部").click();
   for (const name of ["厨房", "少数派"]) {
@@ -232,23 +224,35 @@ try {
   await a.sees("还没有订阅");
 
   // 输入网站，自动找到订阅源；一周前的不算未读
-  await a.add("blog.example");
+  await a.find("blog.example");
+  await a.sees("这个网站的订阅源");
+  await a.view.locator("#peek").getByText("第二篇").waitFor(); // 只有一个，直接预览
+  await a.click("订阅 小明的博客", a.view.locator("#peek"));
+  await shot(a, "site");
+  await a.click("查看 小明的博客", a.view.locator("#peek"));
   await a.item("第一篇").waitFor();
   assert.equal(await a.view.locator("#list-title").textContent(), "小明的博客");
   assert.deepEqual(await a.titles(), ["第一篇 <b>", "第二篇", "第三篇", "很久以前"]);
   assert.deepEqual(await a.unread(), ["第一篇 <b>", "第二篇", "第三篇"]);
-  // 多个订阅源
-  await a.add("https://news.example", "新闻");
-  await a.sees("这个网站有多个订阅源");
+  // 多个订阅源，挑着订阅；分组在「修改」里
+  await a.find("https://news.example");
+  await a.click("订阅 要闻");
+  await a.click("订阅 评论");
   await shot(a, "choose");
-  await a.view.getByLabel("评论").check();
-  await a.click("添加", a.view.locator("#box"));
-  await a.feed("新闻评论").waitFor();
-  await a.add("none.example");
+  for (const [name, title] of [["要闻", "新闻要闻"], ["评论", "新闻评论"]]) {
+    await a.feed("发现").click();
+    await a.click("查看 " + name, a.view.locator("#picks"));
+    await until(async () => (await a.view.locator("#list-title").textContent()) === title);
+    await a.click("修改订阅");
+    await a.view.getByLabel("分组").fill("新闻");
+    await a.click("保存");
+  }
+  await a.find("none.example");
   await a.sees("这个网站没有提供订阅源");
-  await a.click("取消");
-  await a.add("https://blog.example/feed");
-  await a.sees("已经订阅过了");
+  await a.view.getByRole("button", { name: "在 Feedly 搜索" }).waitFor();
+  // 已经订阅的显示为已订阅
+  await a.find("https://blog.example/feed");
+  await a.view.locator("#picks").getByRole("button", { name: /^查看 / }).waitFor();
 
   // 正文：只留内容
   await a.feed("未读").click();
@@ -409,7 +413,7 @@ try {
   await wide.view.locator(".content").getByText("自定义粗").waitFor();
   await wide.tab.keyboard.press("j");
   await until(async () => (await wide.view.locator("#article h2").textContent()) === "第二篇");
-  const bar = await wide.view.locator("body").evaluate((x) => ({ free: window.free, add: x.querySelector("#add").getBoundingClientRect().right }));
+  const bar = await wide.view.locator("body").evaluate((x) => ({ free: window.free, add: x.querySelector("#more").getBoundingClientRect().right }));
   assert.ok(bar.add <= 1200 - 138 && bar.free[1] - bar.free[0] > 200, JSON.stringify(bar));
   await shot(wide, "dark");
   assert.deepEqual(errors, []);
