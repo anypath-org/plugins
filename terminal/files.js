@@ -15,22 +15,22 @@ const readBase64 = (blob) =>
   new Promise((done, bad) => {
     const r = new FileReader();
     r.onload = () => done(r.result.slice(r.result.indexOf(",") + 1));
-    r.onerror = () => bad(Error("读不了这个文件"));
+    r.onerror = () => bad(Error(tr("读不了这个文件")));
     r.readAsDataURL(blob);
   });
 
 function filesError(e) {
-  $("f-error").textContent = e ? e.message || String(e) : "";
+  $("f-error").textContent = e ? said(e) || String(e) : "";
   show("f-error", e);
 }
 
 // options：drop 是要上传的文件，path 是要下载的文件或要打开的文件夹。
 function openFiles({ drop = [], path = "" } = {}) {
   const t = active();
-  if (!canMove(t)) return toast("请先连接服务器", "error");
+  if (!canMove(t)) return toast(tr("请先连接服务器"), "error");
   files.term = t;
   files.drop = drop;
-  $("files-title").textContent = "文件 · " + t.label();
+  $("files-title").textContent = tr("文件 · {0}", t.label());
   $("f-list").replaceChildren();
   $("files").append($("transfers"));
   $("files").showModal();
@@ -47,7 +47,7 @@ async function connectFiles(path) {
   show("f-retry", false);
   show("f-connect", true);
   show("f-asks", false);
-  $("f-wait").textContent = "正在连接…";
+  $("f-wait").textContent = tr("正在连接…");
   let x;
   try {
     let s = await call("files", { id });
@@ -61,7 +61,7 @@ async function connectFiles(path) {
       $("f-wait").textContent = "";
       show("f-retry", true);
       $("f-retry").onclick = () => connectFiles(path);
-      return filesError(Error(s.error));
+      return filesError(Error(said(s.error)));
     }
     show("f-connect", false);
     show("f-main", true);
@@ -136,15 +136,15 @@ async function list(path, first) {
         const open = el("button", { type: "button", className: "entry", onclick: () => list(join(e.name)) }, icon("folder"), label);
         return el("li", {}, open);
       }
-      const get = el("button", { type: "button", className: "entry", title: "下载", onclick: () => download(join(e.name)) }, icon("file"), label, el("small", { textContent: bytes(e.size) }), icon("down"));
-      get.setAttribute("aria-label", "下载 " + e.name);
+      const get = el("button", { type: "button", className: "entry", title: tr("下载"), onclick: () => download(join(e.name)) }, icon("file"), label, el("small", { textContent: bytes(e.size) }), icon("down"));
+      get.setAttribute("aria-label", tr("下载 {0}", e.name));
       const row = el("li", {}, get);
       if (e.name === r.file) row.dataset.found = "";
       return row;
     }),
   );
-  if (!r.entries.length) $("f-list").append(el("li", { className: "hint", textContent: "空文件夹" }));
-  if (r.more) $("f-list").append(el("li", { className: "hint", textContent: `文件太多，只显示 ${r.entries.length} 个` }));
+  if (!r.entries.length) $("f-list").append(el("li", { className: "hint", textContent: tr("空文件夹") }));
+  if (r.more) $("f-list").append(el("li", { className: "hint", textContent: tr("文件太多，只显示 {0} 个", r.entries.length) }));
   $("f-list").scrollTop = 0;
   $("f-list").querySelector("[data-found]")?.scrollIntoView({ block: "center" });
   if (first && r.file) download(join(r.file));
@@ -163,7 +163,7 @@ async function download(path) {
 function drawDrop() {
   const n = files.drop.length;
   show("f-drop", n);
-  $("f-drop-text").textContent = n === 1 ? `把「${files.drop[0].name}」上传到这个文件夹？` : `把 ${n} 个文件上传到这个文件夹？`;
+  $("f-drop-text").textContent = n === 1 ? tr("把「{0}」上传到这个文件夹？", files.drop[0].name) : tr("把 {0} 个文件上传到这个文件夹？", n);
 }
 
 async function uploadAll(list) {
@@ -174,7 +174,7 @@ async function uploadAll(list) {
       const start = { id, dir, name: file.name, size: file.size };
       let t = await call("upload", start);
       if (t.exists) {
-        if ((await ask(`替换「${file.name}」？`, dir + " 里已有同名文件。", "替换", { danger: true })) === null) continue;
+        if ((await ask(tr("替换「{0}」？", file.name), tr("{0} 里已有同名文件。", dir), tr("替换"), { danger: true })) === null) continue;
         t = await call("upload", { ...start, replace: true });
       }
       refreshTransfers();
@@ -189,7 +189,7 @@ async function uploadAll(list) {
       } while (at < file.size);
     } catch (e) {
       // 取消和中断已经写在进度里。
-      if (e.message !== "传输已结束") toast(`「${file.name}」没有上传：${e.message}`, "error");
+      if (e.message !== tr("传输已结束")) toast(tr("「{0}」没有上传：{1}", file.name, said(e)), "error");
     }
   }
   refreshTransfers();
@@ -217,7 +217,7 @@ async function refreshTransfers() {
   if (transfers.some(moving)) looking = setTimeout(refreshTransfers, 400);
 }
 
-const states = { reading: "正在读取", waiting: "等待中", moving: "", done: "完成" };
+const states = { reading: tr("正在读取"), waiting: tr("等待中"), moving: "", done: tr("完成") };
 function drawTransfers() {
   show("transfers", transfers.length);
   const old = new Map([...$("t-list").children].map((n) => [n.dataset.id, n]));
@@ -228,9 +228,9 @@ function drawTransfers() {
     if (row?.dataset.state !== t.state) {
       const act = over
         ? t.state === "done" && !t.up
-          ? button("打开文件夹", () => call("transfer-show", { transfer: t.id }).catch(failed), "link")
+          ? button(tr("打开文件夹"), () => call("transfer-show", { transfer: t.id }).catch(failed), "link")
           : null
-        : button("取消", () => call("transfer-cancel", { transfer: t.id }).then(refreshTransfers, failed), "link", "取消 " + t.name);
+        : button(tr("取消"), () => call("transfer-cancel", { transfer: t.id }).then(refreshTransfers, failed), "link", tr("取消 {0}", t.name));
       const next = el("li", {}, icon(t.up ? "up" : "down"), el("span", { className: "name", textContent: t.name, title: t.to }), el("small"), act, over ? null : el("progress"));
       next.dataset.id = t.id;
       next.dataset.state = t.state;
@@ -241,10 +241,10 @@ function drawTransfers() {
     const bar = row.querySelector("progress");
     if (bar) Object.assign(bar, { max: Math.max(1, t.size), value: t.moved });
     row.querySelector("small").textContent =
-      t.state === "failed" ? t.error : t.state === "done" ? bytes(t.size) + " · 完成" : [states[t.state], `${bytes(t.moved)} / ${bytes(t.size)}`].filter(Boolean).join(" · ");
+      t.state === "failed" ? said(t.error) : t.state === "done" ? tr("{0} · 完成", bytes(t.size)) : [states[t.state], `${bytes(t.moved)} / ${bytes(t.size)}`].filter(Boolean).join(" · ");
   }
   for (const n of old.values()) n.remove();
-  $("t-title").textContent = transfers.some((t) => t.state !== "done" && t.state !== "failed") ? "正在传文件" : "传输记录";
+  $("t-title").textContent = transfers.some((t) => t.state !== "done" && t.state !== "failed") ? tr("正在传文件") : tr("传输记录");
 }
 
 // ---- 按钮和拖放 ----
@@ -310,7 +310,7 @@ addEventListener("drop", (e) => {
   if (!welcome()) return;
   const items = [...e.dataTransfer.items].filter((i) => i.kind === "file");
   const list = items.filter((i) => !i.webkitGetAsEntry?.()?.isDirectory).map((i) => i.getAsFile());
-  if (list.length < items.length) toast("还不能上传文件夹，可以先打包成一个文件", "error");
+  if (list.length < items.length) toast(tr("还不能上传文件夹，可以先打包成一个文件"), "error");
   if (!list.length) return;
   if (!$("files").open) return openFiles({ drop: list });
   files.drop = list;

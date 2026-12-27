@@ -4,24 +4,28 @@
 
 | 插件 | 功能 | 类型 | AnyPath |
 |---|---|---|---|
-| [文件](manifests/org.anypath.business.files.json) | 文件夹共享、浏览、传输和同步 | 原生 | 1.0.10 起 |
-| [网盘](manifests/org.anypath.business.drives.json) | PikPak、S3、SMB、WebDAV | 原生 | 1.0.10 起 |
-| [代理启动](manifests/org.anypath.business.launcher.json) | 让应用经 HTTP 代理启动 | 原生 | 1.0.10 起 |
-| [汇率计算器](manifests/org.anypath.business.currency.json) | 多币种换算 | 网页 | 1.0.10 起 |
-| [按键重映射](manifests/org.anypath.business.shortcuts.json) | Windows 全局快捷键和按键替换 | 组合页面 | 1.0.7 起 |
-| [终端](manifests/org.anypath.business.terminal.json) | 本机终端与 SSH | 原生 | 1.0.11 起 |
-| [截图](manifests/org.anypath.business.screenshot.json) | 截图、长截图与标注 | 原生 | 1.0.11 起 |
-| [邮箱](manifests/org.anypath.business.mail.json) | IMAP 收发与提醒 | 原生 | 1.0.11 起 |
-| [云资源](manifests/org.anypath.business.clouds.json) | 阿里云和谷歌云，只读 | 原生 | 1.0.11 起 |
-| [域名](manifests/org.anypath.business.domains.json) | 查询与比价 | 原生 | 1.0.11 起 |
-| [模型价格](manifests/org.anypath.business.models.json) | 大模型价格与费用估算 | 网页 | 1.0.11 起 |
-| [RSS 阅读](manifests/org.anypath.business.rss.json) | 订阅网站更新，各设备同步已读 | 原生 | 1.0.11 起 |
-| [端口转发](manifests/org.anypath.business.forward.json) | 使用其他设备开放的端口 | 原生 | 1.0.11 起 |
-| [网络工具箱](manifests/org.anypath.business.nettools.json) | 代理与直连比较、延迟、DNS、测速 | 原生 | 1.0.11 起 |
-| [开发工具箱](manifests/org.anypath.business.devtools.json) | JSON、时间、编码、正则、二维码 | 网页 | 1.0.11 起 |
-| [番茄钟](manifests/org.anypath.business.pomodoro.json) | 多设备共用的专注计时 | 网页 | 1.0.11 起 |
+| [文件](manifests/org.anypath.business.files.json) | 文件夹共享、浏览、传输和同步 | 原生 | 1.0.12 起 |
+| [网盘](manifests/org.anypath.business.drives.json) | PikPak、S3、SMB、WebDAV | 原生 | 1.0.12 起 |
+| [代理启动](manifests/org.anypath.business.launcher.json) | 让应用经 HTTP 代理启动 | 原生 | 1.0.12 起 |
+| [汇率计算器](manifests/org.anypath.business.currency.json) | 多币种换算 | 网页 | 1.0.12 起 |
+| [按键重映射](manifests/org.anypath.business.shortcuts.json) | Windows 全局快捷键和按键替换 | 组合页面 | 1.0.12 起 |
+| [终端](manifests/org.anypath.business.terminal.json) | 本机终端与 SSH | 原生 | 1.0.12 起 |
+| [截图](manifests/org.anypath.business.screenshot.json) | 截图、长截图与标注 | 原生 | 1.0.12 起 |
+| [邮箱](manifests/org.anypath.business.mail.json) | IMAP 收发与提醒 | 原生 | 1.0.12 起 |
+| [云资源](manifests/org.anypath.business.clouds.json) | 阿里云和谷歌云，只读 | 原生 | 1.0.12 起 |
+| [域名](manifests/org.anypath.business.domains.json) | 查询与比价 | 原生 | 1.0.12 起 |
+| [模型价格](manifests/org.anypath.business.models.json) | 大模型价格与费用估算 | 网页 | 1.0.12 起 |
+| [RSS 阅读](manifests/org.anypath.business.rss.json) | 订阅网站更新，各设备同步已读 | 原生 | 1.0.12 起 |
+| [端口转发](manifests/org.anypath.business.forward.json) | 使用其他设备开放的端口 | 原生 | 1.0.12 起 |
+| [网络工具箱](manifests/org.anypath.business.nettools.json) | 代理与直连比较、延迟、DNS、测速 | 原生 | 1.0.12 起 |
+| [开发工具箱](manifests/org.anypath.business.devtools.json) | JSON、时间、编码、正则、二维码 | 网页 | 1.0.12 起 |
+| [番茄钟](manifests/org.anypath.business.pomodoro.json) | 多设备共用的专注计时 | 网页 | 1.0.12 起 |
 
 从市场安装需要 1.0.11 或更高版本的客户端。原生插件的 `<名称>` 目录是界面，`<名称>-service` 是本机程序。按键重映射由主程序实现，这里只有清单。
+
+## 界面语言
+
+插件跟随 AnyPath 的语言（`anypath.language`，1.0.12 起）。代码里的中文原文就是键，英文在每个插件的 `en.js`，共用的 [language.js](language.js) 提供 `tr()`、`said()`（翻译程序和宿主返回的中文）。加了或改了界面文字后运行 `node language.mjs <插件>`，列出缺少和多余的英文，并更新命令行程序用的 `en.json`；`node language.test.mjs` 检查全部插件。各插件的界面测试最后会用 [english.mjs](english.mjs) 在英文界面里逐个点开页面，检查漏译和横向溢出，`TEXTS=1` 列出仍含中文的文字。清单的英文名称、说明和更新日志写在 `locales.en`。
 
 ## 准备
 
@@ -109,11 +113,11 @@
 
 - [pomodoro](pomodoro/)：`logic.js` 是纯函数（状态解析、`derive` 推进、各项操作、提醒和统计），`main.js` 按 `anypath.ready` 的 `background` 分为页面和后台两种运行方式。同步数据格式见设计文档「番茄钟的状态模型」。
 
-测试：`node pomodoro/test.mjs`；在主仓库根目录运行 `node ../plugins/pomodoro/browser.test.mjs`（模拟宿主：几台设备共享一份同步数据、后台实例、时钟偏差、同时操作、离线；`SHOTS=<目录>` 保存浅色、深色和 360 宽截图）。在真实宿主里的后台实例、快捷键和通知接口由主仓库 `web/plugin-background.test.mjs` 覆盖；真机上的快捷键与系统通知需在 Windows、macOS 上验证。打包与汇率计算器相同：`node --experimental-strip-types packages/sdk-js/build.mjs ../plugins/pomodoro <输出>`。
+测试：`node pomodoro/test.mjs`；在主仓库根目录运行 `node ../plugins/pomodoro/browser.test.mjs`（模拟宿主：几台设备共享一份同步数据、后台实例、时钟偏差、同时操作、离线；`SHOTS=<目录>` 保存浅色、深色和 360 宽截图）。在真实宿主里的后台实例、快捷键和通知接口由主仓库 `web/plugin-background.test.mjs` 覆盖；真机上的快捷键与系统通知需在 Windows、macOS 上验证。打包与汇率计算器相同：`node --experimental-strip-types ../plugins/web.mjs pomodoro <输出>`。
 
 ## 汇率计算器（AnyPath 1.0.10 起）
 
-源码在 [currency](currency/)，是网页视图插件。汇率来自 `https://anypath.org/data/rates.json`（由 infrastructure 仓库的 rates 定时任务生成）。在主仓库根目录运行 `node ../plugins/currency/test.mjs` 和 `node ../plugins/currency/browser.test.mjs`（后者需先 `pnpm --dir web run build`），用 `node --experimental-strip-types packages/sdk-js/build.mjs ../plugins/currency <输出>` 打包。
+源码在 [currency](currency/)，是网页视图插件。汇率来自 `https://anypath.org/data/rates.json`（由 infrastructure 仓库的 rates 定时任务生成）。在主仓库根目录运行 `node ../plugins/currency/test.mjs` 和 `node ../plugins/currency/browser.test.mjs`（后者需先 `pnpm --dir web run build`），用 `node --experimental-strip-types ../plugins/web.mjs currency <输出>` 打包。
 
 ## 云资源（AnyPath 1.0.11 起）
 

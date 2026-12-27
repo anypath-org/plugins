@@ -48,8 +48,8 @@
         <div class="row ask">
           <input type="text" id="dns-name" placeholder="域名" aria-label="域名" autocomplete="off" autocapitalize="off" spellcheck="false" />
           <select id="dns-type" aria-label="记录类型">
-            <option value="A">A（IPv4）</option>
-            <option value="AAAA">AAAA（IPv6）</option>
+            <option value="A">A (IPv4)</option>
+            <option value="AAAA">AAAA (IPv6)</option>
             <option value="CNAME">CNAME（别名）</option>
             <option value="MX">MX（邮件）</option>
             <option value="TXT">TXT</option>
@@ -81,6 +81,8 @@
     </main>
     <dialog id="box" aria-labelledby="box-title"></dialog>
     <div id="toasts" class="toasts"></div>
+    <script src="language.js"></script>
+    <script src="en.js"></script>
     <script src="main.js"></script>
   </body>
 </html>

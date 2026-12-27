@@ -2,6 +2,7 @@
 // 策略），在 Chromium 中操作；后端是真实的插件程序和本机的 bash。
 // 从主仓库根目录运行：node ../plugins/terminal/local.test.mjs
 import assert from "node:assert/strict";
+import { english } from "../english.mjs";
 import { execFileSync, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -11,6 +12,7 @@ import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { names } from "./build.mjs";
+import { reader } from "../native.mjs";
 
 const host = resolve(process.env.ANYPATH || process.cwd());
 const here = dirname(fileURLToPath(import.meta.url));
@@ -80,7 +82,7 @@ async function until(what, f, ms = 8000) {
   }
 }
 
-const read = (name) => readFileSync(join(here, name), "utf8");
+const read = reader(here);
 const { prepare } = await import(join(host, "web/src/platform/web/document.ts"));
 const page = (ready, theme) => {
   const bridge = `(() => { let n = 0; const waiting = new Map();
@@ -92,13 +94,13 @@ const page = (ready, theme) => {
       pickDirectory: () => Promise.resolve(${JSON.stringify(place)}),
       local: (path, init) => new Promise((done) => { waiting.set(++n, done); parent.postMessage({ n, path, init }, "*"); }),
     }; })()`;
-  assert.deepEqual(names, ["index.html", "vendor.js", "themes.js", "main.js", "settings.js", "files.js", "vendor.css", "style.css"]);
+  assert.deepEqual(names, ["index.html", "language.js", "en.js", "vendor.js", "themes.js", "main.js", "settings.js", "files.js", "vendor.css", "style.css"]);
   let html = read("index.html");
   for (const name of names.slice(1))
     html = name.endsWith(".js")
       ? html.replace(`<script src="${name}"></script>`, () => `<script>${read(name)}</script>`)
       : html.replace(`<link rel="stylesheet" href="${name}" />`, () => `<style>${name === "style.css" ? theme || "" : ""}</style><style>${read(name)}</style>`);
-  assert(Buffer.byteLength(html) < 500 << 10, "界面太大");
+  assert(Buffer.byteLength(html) < 512 << 10, "界面太大");
   return prepare(html, bridge);
 };
 const dark =
@@ -719,6 +721,7 @@ try {
   await tab.keyboard.press("Escape");
   await button("设置").click();
   await shot(tab, "narrow-settings");
+  await english(tab, "terminal");
   assert.deepEqual(errors, []);
   console.log("终端界面测试通过");
 } catch (e) {

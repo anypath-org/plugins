@@ -2,15 +2,17 @@
 // 策略），在 Chromium 中操作；后端是真实的插件程序，网络是模拟的。
 // 从主仓库根目录运行：node ../plugins/nettools/local.test.mjs
 import assert from "node:assert/strict";
+import { english } from "../english.mjs";
 import { execFileSync, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { names } from "./build.mjs";
+import { reader } from "../native.mjs";
 
 const host = resolve(process.env.ANYPATH || process.cwd());
 const here = dirname(fileURLToPath(import.meta.url));
@@ -31,7 +33,7 @@ const local = async (path, init = {}) => {
   return { status: r.status, body: await r.text() };
 };
 
-const read = (name) => readFileSync(join(here, name), "utf8");
+const read = reader(here);
 const page = (theme, title, ready) => {
   const bridge = `(() => { let n = 0; const waiting = new Map();
     addEventListener("message", (e) => waiting.get(e.data.n)?.(e.data.r));
@@ -40,10 +42,10 @@ const page = (theme, title, ready) => {
       ready: Promise.resolve(${JSON.stringify(ready)}),
       local: (path, init) => new Promise((done) => { waiting.set(++n, done); parent.postMessage({ n, path, init }, "*"); }),
     }; })()`;
-  assert.deepEqual(names, ["index.html", "main.js", "style.css"]);
+  assert.deepEqual(names, ["index.html", "language.js", "en.js", "main.js", "style.css"]);
   const html = read("index.html")
     .replace('<link rel="stylesheet" href="style.css" />', () => `<style>${theme}</style><style>${read("style.css")}</style>`)
-    .replace('<script src="main.js"></script>', () => `<script>${read("main.js")}</script>`);
+    .replace(/<script src="([\w.-]+)"><\/script>/g, (_, name) => `<script>${read(name)}</script>`);
   return prepare(html, bridge);
 };
 const dark = ":root{color-scheme:dark;--anypath-bg:#12171d;--anypath-paper:#1a2129;--anypath-text:#e6ebf0;--anypath-muted:#94a1af;--anypath-line:#2b343e;--anypath-accent:#2fbfa3;--anypath-on-accent:#06231d}";
@@ -195,6 +197,7 @@ try {
   }
   const phone = await open({ ready: { local: false, platform: "android" } });
   await phone.has(phone.view.locator("#unsupported"), "只能在 Windows、macOS 或 Linux 电脑上使用");
+  await english(a.tab, "nettools");
   assert.deepEqual(errors, []);
   console.log("Network tools view passed");
 } catch (e) {

@@ -2,15 +2,15 @@
 // 中操作。Windows 的 WebView2 不允许这种框架提交表单，界面不能依赖提交事件。
 // 从主仓库根目录运行：node ../plugins/files/local.test.mjs
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { reader } from "../native.mjs";
 
 const host = resolve(process.env.ANYPATH || process.cwd());
 const here = dirname(fileURLToPath(import.meta.url));
 const { chromium } = createRequire(join(host, "web/package.json"))("playwright");
-const read = (name) => readFileSync(join(here, name), "utf8");
+const read = reader(here);
 
 // A stand-in for the host bridge: shares live in the frame. `local` says
 // whether this device runs the plugin's program.
@@ -34,13 +34,8 @@ window.anypath = {
 const page = (local) =>
   read("index.html")
     .replace('<link rel="stylesheet" href="style.css" />', `<style>${read("style.css")}</style>`)
-    .replace(
-      '<script src="logic.js"></script>',
-      `<script>${bridge(local)}</script><script>${read("logic.js")}</script>`,
-    )
-    .replace('<script src="product.js"></script>', `<script>${read("product.js")}</script>`)
-    .replace('<script src="main.js"></script>', `<script>${read("main.js")}</script>`)
-    .replace('<script src="local.js"></script>', `<script>${read("local.js")}</script>`);
+    .replace("<script src", () => `<script>${bridge(local)}</script><script src`)
+    .replace(/<script src="([\w.-]+)"><\/script>/g, (_, name) => (name === "sync.js" ? "" : `<script>${read(name)}</script>`));
 
 // SHOTS=<目录> 保存截图。
 const shot = (tab, name) => (process.env.SHOTS ? tab.screenshot({ path: join(process.env.SHOTS, name + ".png") }) : null);

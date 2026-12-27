@@ -3,6 +3,7 @@
 // 把要做的事写进数据目录的 fake.log。
 // 从主仓库根目录运行：node ../plugins/launcher/local.test.mjs
 import assert from "node:assert/strict";
+import { english } from "../english.mjs";
 import { execFileSync, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -12,6 +13,7 @@ import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { names } from "./build.mjs";
+import { reader } from "../native.mjs";
 
 const host = resolve(process.env.ANYPATH || process.cwd());
 const here = dirname(fileURLToPath(import.meta.url));
@@ -54,7 +56,7 @@ const log = () => {
 };
 const asked = [];
 
-const read = (name) => readFileSync(join(here, name), "utf8");
+const read = reader(here);
 const page = (ready) => {
   const bridge = `let n = 0; const waiting = new Map();
     addEventListener("message", (e) => { waiting.get(e.data.n)?.(e.data.r); });
@@ -62,10 +64,11 @@ const page = (ready) => {
       ready: Promise.resolve(${JSON.stringify(ready)}),
       local: (path, init) => new Promise((done) => { waiting.set(++n, done); parent.postMessage({ n, path, init }, "*"); }),
     };`;
-  assert.deepEqual(names, ["index.html", "main.js", "style.css"]);
+  assert.deepEqual(names, ["index.html", "language.js", "en.js", "main.js", "style.css"]);
   return read("index.html")
     .replace('<link rel="stylesheet" href="style.css" />', () => `<style>${read("style.css")}</style>`)
-    .replace('<script src="main.js"></script>', () => `<script>${bridge}</script><script>${read("main.js")}</script>`);
+    .replace("<script src", () => `<script>${bridge}</script><script src`)
+    .replace(/<script src="([\w.-]+)"><\/script>/g, (_, name) => `<script>${read(name)}</script>`);
 };
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME });
@@ -227,6 +230,7 @@ try {
   await button("保存").click();
   await toast("已清除");
   await v.getByText("还没有代理地址", { exact: false }).waitFor();
+  await english(tab, "launcher", { data: ["代理终端"] });
   assert.deepEqual(errors, []);
   console.log("launcher local ok");
 } finally {

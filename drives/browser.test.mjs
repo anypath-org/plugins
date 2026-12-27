@@ -72,7 +72,7 @@ const shot = (page, name) => (process.env.SHOTS ? page.screenshot({ path: join(p
 const browser = await chromium.launch({ executablePath: process.env.CHROME });
 // open starts AnyPath as the desktop client.
 async function open() {
-  const p = await browser.newPage({ viewport: { width: 1100, height: 820 } });
+  const p = await browser.newPage({ locale: "zh-CN", viewport: { width: 1100, height: 820 } });
   p.setDefaultTimeout(8000);
   p.on("pageerror", (e) => console.error(e));
   await p.route("**/*", async (r) => {
@@ -136,7 +136,7 @@ try {
   const click = (name) => p.getByRole("button", { name, exact: true }).first().click();
   await click("插件中心");
   await p.getByLabel("导入插件").setInputFiles(pluginFile);
-  await p.getByText("无需数据权限").waitFor();
+  await p.getByRole("heading", { name: "权限", exact: true }).waitFor();
   await click(confirmInstall);
   await click("网盘");
   const v = p.frameLocator("iframe.web-view");

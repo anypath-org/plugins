@@ -275,19 +275,19 @@ func (w *watcher) check(c *imapclient.Client, at *mark) error {
 		return nil
 	}
 	if len(fresh) >= 3 {
-		w.s.notify(fmt.Sprintf("%s-%d", w.id, fresh[0].UID), a.Email, fmt.Sprintf("收到 %d 封新邮件", len(fresh)))
+		w.s.notify(fmt.Sprintf("%s-%d", w.id, fresh[0].UID), asIs(a.Email), both("收到 %d 封新邮件", len(fresh)))
 		return nil
 	}
 	for i := len(fresh) - 1; i >= 0; i-- {
 		m := fresh[i]
-		from, subject := "未知发件人", m.Subject
+		from, subject := both("未知发件人"), asIs(m.Subject)
 		if len(m.From) > 0 {
-			if from = m.From[0].Name; from == "" {
-				from = m.From[0].Addr
+			if from = asIs(m.From[0].Name); m.From[0].Name == "" {
+				from = asIs(m.From[0].Addr)
 			}
 		}
-		if subject == "" {
-			subject = "（无主题）"
+		if m.Subject == "" {
+			subject = both("（无主题）")
 		}
 		w.s.notify(fmt.Sprintf("%s-%d", w.id, m.UID), from, subject)
 	}

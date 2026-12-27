@@ -2,7 +2,7 @@
 class JsonError extends Error {
   constructor(message, at, text) {
     const before = text.slice(0, at).split("\n");
-    super(`第 ${before.length} 行第 ${before.at(-1).length + 1} 列：${message}`);
+    super(tr("第 {0} 行第 {1} 列：{2}", before.length, before.at(-1).length + 1, message));
     this.at = at;
   }
 }
@@ -21,21 +21,21 @@ function parseJson(text) {
     const start = i++;
     for (;;) {
       const c = text[i];
-      if (c === undefined) fail("字符串没有结束", start);
+      if (c === undefined) fail(tr("字符串没有结束"), start);
       if (c === '"') return text.slice(start, ++i);
-      if (c < " ") fail(c === "\n" ? "字符串里不能直接换行" : "字符串里有控制字符");
+      if (c < " ") fail(c === "\n" ? tr("字符串里不能直接换行") : tr("字符串里有控制字符"));
       if (c === "\\") {
-        if (!/^(?:["\\/bfnrt]|u[0-9a-fA-F]{4})/.test(text.slice(i + 1, i + 6))) fail("无效的转义");
+        if (!/^(?:["\\/bfnrt]|u[0-9a-fA-F]{4})/.test(text.slice(i + 1, i + 6))) fail(tr("无效的转义"));
         i++;
       }
       i++;
     }
   };
   const value = (depth) => {
-    if (depth > 500) fail("嵌套太深");
+    if (depth > 500) fail(tr("嵌套太深"));
     space();
     const c = text[i];
-    if (c === undefined) fail("内容不完整");
+    if (c === undefined) fail(tr("内容不完整"));
     if (c === '"') return { raw: string() };
     if (c === "{" || c === "[") {
       const object = c === "{",
@@ -47,19 +47,19 @@ function parseJson(text) {
       for (;;) {
         space();
         if (object) {
-          if (text[i] !== '"') fail(text[i] === end ? "末尾多了一个逗号" : text[i] === undefined ? "内容不完整" : "键要用双引号括起来");
+          if (text[i] !== '"') fail(text[i] === end ? tr("末尾多了一个逗号") : text[i] === undefined ? tr("内容不完整") : tr("键要用双引号括起来"));
           const key = string();
           space();
-          if (text[i] !== ":") fail(text[i] === undefined ? "内容不完整" : "键后面缺少冒号");
+          if (text[i] !== ":") fail(text[i] === undefined ? tr("内容不完整") : tr("键后面缺少冒号"));
           i++;
           out.push([key, value(depth + 1)]);
         } else {
-          if (text[i] === end) fail("末尾多了一个逗号");
+          if (text[i] === end) fail(tr("末尾多了一个逗号"));
           out.push(value(depth + 1));
         }
         space();
         if (text[i] === end) return (i++, object ? { pairs: out } : { items: out });
-        if (text[i] !== ",") fail(text[i] === undefined ? `缺少 ${end}` : `这里应该是逗号或 ${end}`);
+        if (text[i] !== ",") fail(text[i] === undefined ? tr("缺少 {0}", end) : tr("这里应该是逗号或 {0}", end));
         i++;
       }
     }
@@ -68,14 +68,14 @@ function parseJson(text) {
     const n = number.exec(text);
     if (n) {
       i += n[0].length;
-      if (/[\w.]/.test(text[i] || "")) fail("数字写法有误");
+      if (/[\w.]/.test(text[i] || "")) fail(tr("数字写法有误"));
       return { raw: n[0] };
     }
-    fail(c === "'" ? "字符串要用双引号" : text.startsWith("//", i) || text.startsWith("/*", i) ? "JSON 不能有注释" : `不认识的内容 ${[...text.slice(i, i + 2)][0]}`);
+    fail(c === "'" ? tr("字符串要用双引号") : text.startsWith("//", i) || text.startsWith("/*", i) ? tr("JSON 不能有注释") : tr("不认识的内容 {0}", [...text.slice(i, i + 2)][0]));
   };
   const root = value(0);
   space();
-  if (i < text.length) fail("后面有多余的内容");
+  if (i < text.length) fail(tr("后面有多余的内容"));
   return root;
 }
 

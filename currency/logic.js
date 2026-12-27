@@ -20,7 +20,7 @@ function parseAmount(text) {
 }
 function format(value) {
   if (value === null) return "—";
-  return value.toLocaleString("zh-CN", {
+  return value.toLocaleString(LOCALE, {
     minimumFractionDigits: 2,
     maximumFractionDigits: digits(value),
   });
@@ -33,9 +33,9 @@ function search(query, currencies, exclude) {
   const rank = (c) =>
     c.code.toLowerCase().startsWith(q)
       ? 0
-      : c.name.includes(q)
+      : c.name.toLowerCase().includes(q)
         ? 1
-        : c.places.includes(q) || c.code.toLowerCase().includes(q)
+        : c.places.toLowerCase().includes(q) || c.code.toLowerCase().includes(q)
           ? 2
           : 3;
   return pool
@@ -85,7 +85,7 @@ const stale = (fetched, now) => !(now - fetched < MAX_AGE);
 function symbol(code) {
   const part = (display) => {
     try {
-      return new Intl.NumberFormat("zh-CN", {
+      return new Intl.NumberFormat(LOCALE, {
         style: "currency",
         currency: code,
         currencyDisplay: display,

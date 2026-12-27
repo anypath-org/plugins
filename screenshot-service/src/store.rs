@@ -106,7 +106,7 @@ impl Target {
         if self.make {
             std::fs::create_dir_all(&self.dir).map_err(|e| reason(&e, &self.dir))?;
         }
-        let stem = chrono::Local::now().format("截图 %Y-%m-%d %H.%M.%S").to_string();
+        let stem = format!("{} {}", crate::language::say("截图"), chrono::Local::now().format("%Y-%m-%d %H.%M.%S"));
         let ext = if self.format == Format::Png { "png" } else { "jpg" };
         write_new(&self.dir, &stem, ext, &bytes).map_err(|e| reason(&e, &self.dir))
     }
@@ -129,7 +129,13 @@ impl Store {
         }
     }
     pub fn dir(&self) -> PathBuf {
-        self.settings.dir.clone().unwrap_or_else(|| self.pictures.join("AnyPath 截图"))
+        self.settings.dir.clone().unwrap_or_else(|| {
+            // The name follows the language; a directory there already is
+            // kept when it changes.
+            let here = self.pictures.join(crate::language::say("AnyPath 截图"));
+            let names = ["AnyPath 截图", "AnyPath Screenshots"].map(|n| self.pictures.join(n));
+            if here.is_dir() { here } else { names.into_iter().find(|d| d.is_dir()).unwrap_or(here) }
+        })
     }
     pub fn format(&self) -> Format {
         self.settings.format

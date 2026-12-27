@@ -31,7 +31,7 @@ function copy(text) {
   const done = document.execCommand("copy");
   area.remove();
   before?.focus();
-  toast(done ? "已复制" : "没能复制，请手动选中", done ? "ok" : "error");
+  toast(done ? tr("已复制") : tr("没能复制，请手动选中"), done ? "ok" : "error");
 }
 
 // ---- 数据 ----
@@ -63,10 +63,10 @@ async function get(url) {
   const timer = setTimeout(() => stop.abort(), 30000);
   try {
     const r = await fetch(url, { signal: stop.signal, credentials: "omit", referrerPolicy: "no-referrer" });
-    if (!r.ok) throw Error("服务器返回 " + r.status);
+    if (!r.ok) throw Error(tr("服务器返回 {0}", r.status));
     return await r.json();
   } catch (e) {
-    throw Error(stop.signal.aborted ? "连接超时" : e instanceof TypeError ? "连不上，请检查网络" : e instanceof SyntaxError ? "返回的内容不完整" : e.message);
+    throw Error(stop.signal.aborted ? tr("连接超时") : e instanceof TypeError ? tr("连不上，请检查网络") : e instanceof SyntaxError ? tr("返回的内容不完整") : said(e));
   } finally {
     clearTimeout(timer);
   }
@@ -76,12 +76,12 @@ async function readPrices() {
   draw();
   try {
     const next = arrange(await get(DATA));
-    if (!list(next).length) throw Error("价格数据的格式变了");
+    if (!list(next).length) throw Error(tr("价格数据的格式变了"));
     models = next;
     read = { busy: false, error: "", cached: "" };
     save({ prices: pack(models, 50000), at: Date.now() });
   } catch (e) {
-    read = { ...read, busy: false, error: e.message };
+    read = { ...read, busy: false, error: said(e) };
   }
   draw();
 }
@@ -107,26 +107,26 @@ async function star(key) {
   const add = !favorite.includes(key);
   try {
     let d = await anypath.sync.get();
-    if (d.offline) throw Error("连不上空间，收藏没有改变");
+    if (d.offline) throw Error(tr("连不上空间，收藏没有改变"));
     for (let i = 0; ; i++) {
       const rest = favorites(d.value).filter((k) => k !== key);
       const next = add ? [...rest, key] : rest;
-      if (next.length > 200) throw Error("最多收藏 200 个");
+      if (next.length > 200) throw Error(tr("最多收藏 200 个"));
       const r = await anypath.sync.set(JSON.stringify({ favorites: next }), d.revision);
       if (r.ok) {
         favorite = next;
         return draw();
       }
-      if (i === 4) throw Error("其他设备正在修改，请重试");
+      if (i === 4) throw Error(tr("其他设备正在修改，请重试"));
       d = r;
     }
   } catch (e) {
-    toast(e.message || "收藏没有改变", "error");
+    toast(said(e) || tr("收藏没有改变"), "error");
   }
 }
 function starOf(m) {
   const on = favorite.includes(m.key);
-  const b = button(on ? "★" : "☆", () => star(m.key), "icon star" + (on ? " on" : ""), (on ? "取消收藏 " : "收藏 ") + m.title);
+  const b = button(on ? "★" : "☆", () => star(m.key), "icon star" + (on ? " on" : ""), on ? tr("取消收藏 {0}", m.title) : tr("收藏 {0}", m.title));
   return b;
 }
 
@@ -138,7 +138,7 @@ const head = (...names) => {
   return el("thead", {}, row);
 };
 function nameOf(m) {
-  const about = [vendorOf(m.vendor)?.name || "最低价：" + main(m).name, m.date.slice(0, 7), m.retired && "即将停用"].filter(Boolean).join(" · ");
+  const about = [vendorOf(m.vendor)?.name || tr("最低价：{0}", main(m).name), m.date.slice(0, 7), m.retired && tr("即将停用")].filter(Boolean).join(" · ");
   return el("td", { className: "who" }, el("button", { type: "button", className: "name", textContent: m.title, onclick: () => open(m.key) }), el("small", { textContent: about }));
 }
 const rowOf = (m, ...cells) => {
@@ -149,15 +149,15 @@ const rowOf = (m, ...cells) => {
   };
   return row;
 };
-const more = (kind, all) => (all > shown[kind] ? button(`再显示 ${Math.min(50, all - shown[kind])} 个（共 ${all} 个）`, () => ((shown[kind] += 50), draw()), "more") : null);
-const unit = () => "每百万 token" + (inYuan() ? "，人民币按汇率换算，为约数" : "");
-const source = () => hint("数据来自社区维护的 models.dev，下单前请以厂商价格页为准。");
-const waiting = () => el("div", { className: "card" }, hint(read.busy ? "正在读取价格…" : "还没有价格数据"));
+const more = (kind, all) => (all > shown[kind] ? button(tr("再显示 {0} 个（共 {1} 个）", Math.min(50, all - shown[kind]), all), () => ((shown[kind] += 50), draw()), "more") : null);
+const unit = () => tr("每百万 token{0}", (inYuan() ? tr("，人民币按汇率换算，为约数") : ""));
+const source = () => hint(tr("数据来自社区维护的 models.dev，下单前请以厂商价格页为准。"));
+const waiting = () => el("div", { className: "card" }, hint(read.busy ? tr("正在读取价格…") : tr("还没有价格数据")));
 
 function drawPrices() {
   if (!models.size) return $("price-list").replaceChildren(waiting());
   const found = list(models, { query: $("query").value, vendor: $("vendor").value, sort: $("sort").value });
-  if (!found.length) return $("price-list").replaceChildren(el("div", { className: "card" }, hint(read.cached ? "缓存里没有找到，读到最新数据后再试" : "没有找到")));
+  if (!found.length) return $("price-list").replaceChildren(el("div", { className: "card" }, hint(read.cached ? tr("缓存里没有找到，读到最新数据后再试") : tr("没有找到"))));
   $("price-list").replaceChildren(
     el(
       "div",
@@ -166,8 +166,8 @@ function drawPrices() {
       el(
         "table",
         {},
-        head("模型", "输入", "输出", "缓存读取", "上下文", ""),
-        el("tbody", {}, ...found.slice(0, shown.prices).map((m) => rowOf(m, cell("输入", el("b", {}, cash(main(m).input))), cell("输出", el("b", {}, cash(main(m).output))), cell("缓存读取", cash(main(m).read)), cell("上下文", tokens(m.context))))),
+        head(tr("模型"), tr("输入"), tr("输出"), tr("缓存读取"), tr("上下文"), ""),
+        el("tbody", {}, ...found.slice(0, shown.prices).map((m) => rowOf(m, cell(tr("输入"), el("b", {}, cash(main(m).input))), cell(tr("输出"), el("b", {}, cash(main(m).output))), cell(tr("缓存读取"), cash(main(m).read)), cell(tr("上下文"), tokens(m.context))))),
       ),
       more("prices", found.length),
     ),
@@ -181,7 +181,7 @@ function drawCosts() {
   const scope = document.querySelector("[name=scope]:checked").value;
   const since = day(Date.now() - 183 * 86400000);
   const chosen = scope === "favorites" ? fromFavorites() : list(models).filter((m) => scope === "all" || m.date >= since);
-  if (!chosen.length) return $("cost-list").replaceChildren(el("div", { className: "card" }, hint(scope === "favorites" ? "还没有收藏。在价格或详情里点 ☆ 收藏模型。" : "没有符合的模型")));
+  if (!chosen.length) return $("cost-list").replaceChildren(el("div", { className: "card" }, hint(scope === "favorites" ? tr("还没有收藏。在价格或详情里点 ☆ 收藏模型。") : tr("没有符合的模型"))));
   const { rows, over } = ranking(chosen, usage);
   $("cost-list").replaceChildren(
     ...(rows.length
@@ -189,17 +189,17 @@ function drawCosts() {
           el(
             "div",
             { className: "card" },
-            hint("每月按 30 天，从低到高" + (inYuan() ? "，人民币为约数" : "")),
+            hint(tr("每月按 30 天，从低到高{0}", (inYuan() ? tr("，人民币为约数") : ""))),
             el(
               "table",
               { className: "ranked" },
-              head("模型", "每次", "每月", ""),
+              head(tr("模型"), tr("每次"), tr("每月"), ""),
               el(
                 "tbody",
                 {},
                 ...rows.slice(0, shown.costs).map((r) => {
-                  const row = rowOf(r.model, cell("每次", total(r.once, inYuan())), cell("每月", el("b", {}, total(r.month, inYuan()))));
-                  if (r.tier) row.querySelector("small").append(` · 按超过 ${tokens(r.tier)}的价格`);
+                  const row = rowOf(r.model, cell(tr("每次"), total(r.once, inYuan())), cell(tr("每月"), el("b", {}, total(r.month, inYuan()))));
+                  if (r.tier) row.querySelector("small").append(tr(" · 按超过 {0}的价格", tokens(r.tier)));
                   return row;
                 }),
               ),
@@ -208,15 +208,15 @@ function drawCosts() {
           ),
         ]
       : []),
-    ...(over.length ? [hint(`每次输入超过了上下文长度，没有列出：${over.slice(0, 8).map((m) => m.title).join("、")}${over.length > 8 ? ` 等 ${over.length} 个` : ""}`)] : []),
-    hint("思考过程一般也算输出。不含缓存写入费；没有缓存价的按输入价算。"),
+    ...(over.length ? [hint(tr("每次输入超过了上下文长度，没有列出：{0}{1}", over.slice(0, 8).map((m) => m.title).join(tr("、")), over.length > 8 ? tr(" 等 {0} 个", over.length) : ""))] : []),
+    hint(tr("思考过程一般也算输出。不含缓存写入费；没有缓存价的按输入价算。")),
   );
 }
 
 function drawFavorites() {
   const known = fromFavorites();
   const gone = models.size ? favorite.filter((k) => !models.has(k)) : [];
-  if (!favorite.length) return $("favorites").replaceChildren(el("div", { className: "card" }, hint("还没有收藏。在价格或详情里点 ☆ 收藏模型，这里会并排比较，并同步到你的其他设备。")));
+  if (!favorite.length) return $("favorites").replaceChildren(el("div", { className: "card" }, hint(tr("还没有收藏。在价格或详情里点 ☆ 收藏模型，这里会并排比较，并同步到你的其他设备。"))));
   if (!models.size) return $("favorites").replaceChildren(waiting());
   $("favorites").replaceChildren(
     ...(known.length
@@ -228,21 +228,21 @@ function drawFavorites() {
             el(
               "table",
               {},
-              head("模型", "输入", "输出", "缓存读取", "缓存写入", "上下文", "每月费用", ""),
+              head(tr("模型"), tr("输入"), tr("输出"), tr("缓存读取"), tr("缓存写入"), tr("上下文"), tr("每月费用"), ""),
               el(
                 "tbody",
                 {},
                 ...known.map((m) => {
                   const o = main(m), cost = estimate(o, usage);
-                  return rowOf(m, cell("输入", el("b", {}, cash(o.input))), cell("输出", el("b", {}, cash(o.output))), cell("缓存读取", cash(o.read)), cell("缓存写入", cash(o.write)), cell("上下文", tokens(m.context)), cell("每月费用", cost ? total(cost.month, inYuan()) : "超出上下文"));
+                  return rowOf(m, cell(tr("输入"), el("b", {}, cash(o.input))), cell(tr("输出"), el("b", {}, cash(o.output))), cell(tr("缓存读取"), cash(o.read)), cell(tr("缓存写入"), cash(o.write)), cell(tr("上下文"), tokens(m.context)), cell(tr("每月费用"), cost ? total(cost.month, inYuan()) : tr("超出上下文")));
                 }),
               ),
             ),
           ),
-          hint("每月费用按「算费用」里填的用量估算。"),
+          hint(tr("每月费用按「算费用」里填的用量估算。")),
         ]
       : []),
-    ...gone.map((k) => el("div", { className: "card row" }, el("span", { className: "grow hint", textContent: k + (read.cached ? "：读到最新数据后显示" : "：数据里已经没有这个模型") }), read.cached ? null : button("移除", () => star(k)))),
+    ...gone.map((k) => el("div", { className: "card row" }, el("span", { className: "grow hint", textContent: read.cached ? tr("{0}：读到最新数据后显示", k) : tr("{0}：数据里已经没有这个模型", k) }), read.cached ? null : button(tr("移除"), () => star(k)))),
     source(),
   );
 }
@@ -272,47 +272,47 @@ document.addEventListener("keydown", (e) => {
 
 function drawDetail() {
   const m = models.get(opened);
-  const back = button("‹ 返回", close, "quiet", "返回列表");
+  const back = button(tr("‹ 返回"), close, "quiet", tr("返回列表"));
   if (!m) return $("detail").replaceChildren(el("div", { className: "head" }, back), waiting());
   const own = officials(m);
   const floor = Math.min(...own.map((o) => o.input + o.output));
   const offers = [...m.offers].sort((a, b) => a[order] - b[order] || a.input + a.output - b.input - b.output);
   const facts = [
-    ["厂商", vendorOf(m.vendor)?.name || m.key.split("/")[0].replace("other", "未知")],
-    ["发布", m.date || "未知"],
-    ["上下文", tokens(m.context) + (m.context ? " token" : "")],
-    ["最多输出", tokens(m.max) + (m.max ? " token" : "")],
-    ["看图", m.images ? "支持" : "不支持"],
+    [tr("厂商"), vendorOf(m.vendor)?.name || m.key.split("/")[0].replace("other", tr("未知"))],
+    [tr("发布"), m.date || tr("未知")],
+    [tr("上下文"), tokens(m.context) + (m.context ? " " + tr("token") : "")],
+    [tr("最多输出"), tokens(m.max) + (m.max ? " " + tr("token") : "")],
+    [tr("看图"), m.images ? tr("支持") : tr("不支持")],
   ];
-  const line = (name, p) => el("tr", {}, el("td", { className: "who", textContent: name }), cell("输入", el("b", {}, cash(p.input))), cell("输出", el("b", {}, cash(p.output))), cell("缓存读取", cash(p.read)), cell("缓存写入", cash(p.write)));
+  const line = (name, p) => el("tr", {}, el("td", { className: "who", textContent: name }), cell(tr("输入"), el("b", {}, cash(p.input))), cell(tr("输出"), el("b", {}, cash(p.output))), cell(tr("缓存读取"), cash(p.read)), cell(tr("缓存写入"), cash(p.write)));
   const choice = el(
     "div",
     { className: "seg" },
-    ...[["input", "按输入价"], ["output", "按输出价"]].map(([k, t]) => el("label", {}, el("input", { type: "radio", name: "order", value: k, checked: k === order, onchange: () => ((order = k), draw(), document.querySelector(`[name=order][value=${k}]`).focus()) }), el("span", { textContent: t }))),
+    ...[["input", tr("按输入价")], ["output", tr("按输出价")]].map(([k, t]) => el("label", {}, el("input", { type: "radio", name: "order", value: k, checked: k === order, onchange: () => ((order = k), draw(), document.querySelector(`[name=order][value=${k}]`).focus()) }), el("span", { textContent: t }))),
   );
   choice.setAttribute("role", "radiogroup");
-  choice.setAttribute("aria-label", "平台排序");
+  choice.setAttribute("aria-label", tr("平台排序"));
   $("detail").replaceChildren(
-    el("div", { className: "head" }, back, el("h2", { tabIndex: -1, textContent: m.title }), m.retired ? el("span", { className: "status going", textContent: "即将停用" }) : null, starOf(m)),
+    el("div", { className: "head" }, back, el("h2", { tabIndex: -1, textContent: m.title }), m.retired ? el("span", { className: "status going", textContent: tr("即将停用") }) : null, starOf(m)),
     el("div", { className: "card facts" }, ...facts.map(([k, v]) => el("div", {}, el("span", { textContent: k }), el("div", {}, v)))),
     ...own.map((o) =>
       el(
         "div",
         { className: "card" },
-        el("div", { className: "row between" }, el("h3", { textContent: "官方价" + (o.site ? " · " + siteNames[o.site] : "") }), o.doc ? button("复制价格页地址", () => copy(o.doc), "link") : null),
-        el("table", { className: "plain" }, head("", "输入", "输出", "缓存读取", "缓存写入"), el("tbody", {}, line(o.tiers.length ? `每次输入不超过 ${tokens(o.tiers[0].size)}` : "每百万 token", o), ...o.tiers.map((t) => line(`超过 ${tokens(t.size)}`, t)))),
+        el("div", { className: "row between" }, el("h3", { textContent: tr("官方价{0}", (o.site ? " · " + siteNames[o.site] : "")) }), o.doc ? button(tr("复制价格页地址"), () => copy(o.doc), "link") : null),
+        el("table", { className: "plain" }, head("", tr("输入"), tr("输出"), tr("缓存读取"), tr("缓存写入")), el("tbody", {}, line(o.tiers.length ? tr("每次输入不超过 {0}", tokens(o.tiers[0].size)) : tr("每百万 token"), o), ...o.tiers.map((t) => line(tr("超过 {0}", tokens(t.size)), t)))),
       ),
     ),
     read.cached
-      ? el("div", { className: "card" }, hint("各平台的报价要读到最新数据后显示。"))
+      ? el("div", { className: "card" }, hint(tr("各平台的报价要读到最新数据后显示。")))
       : el(
           "div",
           { className: "card" },
-          el("div", { className: "row between" }, el("h3", { textContent: `各平台报价（${offers.length}）` }), choice),
+          el("div", { className: "row between" }, el("h3", { textContent: tr("各平台报价（{0}）", offers.length) }), choice),
           el(
             "table",
             { className: "offers" },
-            head("平台", "输入", "输出", "缓存读取", "上下文"),
+            head(tr("平台"), tr("输入"), tr("输出"), tr("缓存读取"), tr("上下文")),
             el(
               "tbody",
               {},
@@ -324,20 +324,20 @@ function drawDetail() {
                     "td",
                     { className: "who" },
                     el("span", { className: "by", textContent: o.name }),
-                    o.site !== null ? el("span", { className: "status free", textContent: "官方" }) : o.input + o.output < floor / 2 ? el("span", { className: "status going", textContent: "远低于官方价" }) : null,
-                    el("small", {}, o.id, o.tiers.length ? " · 长上下文另计" : ""),
+                    o.site !== null ? el("span", { className: "status free", textContent: tr("官方") }) : o.input + o.output < floor / 2 ? el("span", { className: "status going", textContent: tr("远低于官方价") }) : null,
+                    el("small", {}, o.id, o.tiers.length ? tr(" · 长上下文另计") : ""),
                   ),
-                  cell("输入", el("b", {}, cash(o.input))),
-                  cell("输出", el("b", {}, cash(o.output))),
-                  cell("缓存读取", cash(o.read)),
-                  cell("上下文", tokens(o.context)),
+                  cell(tr("输入"), el("b", {}, cash(o.input))),
+                  cell(tr("输出"), el("b", {}, cash(o.output))),
+                  cell(tr("缓存读取"), cash(o.read)),
+                  cell(tr("上下文"), tokens(o.context)),
                 ),
               ),
             ),
           ),
           more("offers", offers.length),
         ),
-    hint(unit() + "。只比较价格，不代表平台的质量和可靠性。"),
+    hint(tr("{0}。只比较价格，不代表平台的质量和可靠性。", unit())),
     source(),
   );
 }
@@ -346,11 +346,13 @@ function drawDetail() {
 
 function drawNotice() {
   const lines = [];
-  if (read.error) lines.push(el("div", { className: "row between" }, el("span", { className: "warn", textContent: `没能读取最新价格：${read.error}${read.cached ? `。显示的是 ${read.cached} 的官方价` : ""}` }), button("重试", readPrices)));
-  if (currency === "CNY" && !rate) lines.push(hint("还没有汇率，暂时显示美元。"));
+  if (read.error) lines.push(el("div", { className: "row between" }, el("span", { className: "warn", textContent: tr("没能读取最新价格：{0}{1}", read.error, read.cached ? tr("。显示的是 {0} 的官方价", read.cached) : "") }), button(tr("重试"), readPrices)));
+  if (currency === "CNY" && !rate) lines.push(hint(tr("还没有汇率，暂时显示美元。")));
   $("notice").replaceChildren(...lines);
   $("notice").hidden = !lines.length;
 }
+// 收藏按钮按过以后名称会变，比较时去掉「收藏」「取消收藏」。
+const bare = (label) => [tr("取消收藏 {0}", ""), tr("收藏 {0}", "")].reduce((s, word) => (s.startsWith(word) ? s.slice(word.length) : s), label);
 function draw() {
   for (const t of ["prices", "costs", "favorites"]) {
     $(t).hidden = !!opened || tab !== t;
@@ -360,14 +362,14 @@ function draw() {
   $("detail").hidden = !opened;
   // 重画时保留键盘所在的按钮。
   const at = document.activeElement?.closest?.("table, .head") && document.activeElement;
-  const label = at && (at.getAttribute("aria-label") || at.textContent).replace(/^(取消)?收藏 /, "");
+  const label = at && bare(at.getAttribute("aria-label") || at.textContent);
   const kind = at?.className;
   drawNotice();
   if (opened) drawDetail();
   else ({ prices: drawPrices, costs: drawCosts, favorites: drawFavorites })[tab]();
   if (label && document.activeElement === document.body)
     [...document.querySelectorAll("section:not([hidden]) table button, .head button, .head h2")]
-      .find((b) => (b.getAttribute("aria-label") || b.textContent).replace(/^(取消)?收藏 /, "") === label && b.classList[0] === kind.split(" ")[0])
+      .find((b) => bare(b.getAttribute("aria-label") || b.textContent) === label && b.classList[0] === kind.split(" ")[0])
       ?.focus({ preventScroll: true });
 }
 for (const t of ["prices", "costs", "favorites"]) {
@@ -387,7 +389,7 @@ $("tabs").onkeydown = (e) => {
   next.click();
   next.focus();
 };
-$("vendor").append(el("option", { value: "", textContent: "全部厂商" }), ...VENDORS.map((v) => el("option", { value: v.id, textContent: v.name })));
+$("vendor").append(el("option", { value: "", textContent: tr("全部厂商") }), ...VENDORS.map((v) => el("option", { value: v.id, textContent: v.name })));
 const again = () => {
   shown.prices = 50;
   drawPrices();
@@ -460,7 +462,7 @@ async function begin() {
     favorite = favorites((await anypath.sync.get()).value);
     draw();
   } catch (e) {
-    toast(e.message || "没能读取收藏", "error");
+    toast(said(e) || tr("没能读取收藏"), "error");
   }
 }
 begin();

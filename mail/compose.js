@@ -10,7 +10,7 @@ async function compose(l) {
   if (letter) return; // 写信盖住了整个界面，不会同时开两封
   letter = l;
   files = l.files || [];
-  $("c-title").textContent = l.title || "写信";
+  $("c-title").textContent = l.title || tr("写信");
   $("c-from").replaceChildren(...state.accounts.map((a) => new Option(a.name ? `${a.name} <${a.email}>` : a.email, a.id)));
   $("c-from").value = l.account || state.accounts[0]?.id || "";
   // 沿用的附件在原邮箱里，换了发件人就取不到。
@@ -65,12 +65,12 @@ function replyTo(m, all) {
     .map((l) => (l.startsWith(">") ? ">" + l : "> " + l))
     .join("\n");
   compose({
-    title: all ? "全部回复" : "回复",
+    title: all ? tr("全部回复") : tr("回复"),
     account: m.account,
     to: join(to),
     cc: join(cc),
-    subject: prefix("Re|回复|答复", m.subject),
-    text: `\n\n${stamp(m)}，${m.from.map(full).join("，")} 写道：\n${quoted}`,
+    subject: prefix("Re|回复|答复", m.subject), // 原文
+    text: tr("\n\n{0}，{1} 写道：\n{2}", stamp(m), m.from.map(full).join(tr("，")), quoted),
     inReplyTo: m.messageId,
     references: m.references || m.inReplyTo,
     answer: { folder: m.folder, uid: m.uid },
@@ -81,17 +81,17 @@ const kept = (m) => m.attachments.map((a) => ({ name: a.name, size: a.size, keep
 
 function forwardMail(m) {
   const head = [
-    "---------- 转发的邮件 ----------",
-    "发件人：" + m.from.map(full).join("，"),
-    "时间：" + stamp(m),
-    "主题：" + m.subject,
-    "收件人：" + m.to.map(full).join("，"),
-    ...(m.cc.length ? ["抄送：" + m.cc.map(full).join("，")] : []),
+    tr("---------- 转发的邮件 ----------"),
+    tr("发件人：{0}", m.from.map(full).join(tr("，"))),
+    tr("时间：{0}", stamp(m)),
+    tr("主题：{0}", m.subject),
+    tr("收件人：{0}", m.to.map(full).join(tr("，"))),
+    ...(m.cc.length ? [tr("抄送：{0}", m.cc.map(full).join(tr("，")))] : []),
   ];
   compose({
-    title: "转发",
+    title: tr("转发"),
     account: m.account,
-    subject: prefix("Fwd|Fw|转发", m.subject),
+    subject: prefix("Fwd|Fw|转发", m.subject), // 原文
     text: `\n\n${head.join("\n")}\n\n${m.text}`,
     references: m.messageId,
     files: kept(m),
@@ -100,7 +100,7 @@ function forwardMail(m) {
 
 function editDraft(m) {
   compose({
-    title: "草稿",
+    title: tr("草稿"),
     account: m.account,
     to: join(m.to),
     cc: join(m.cc),
@@ -136,10 +136,10 @@ function drawFiles() {
         {},
         el("span", { className: "name", textContent: f.name }),
         el("small", {
-          textContent: f.failed || (f.done < f.size ? `正在读取 ${Math.floor((f.done / f.size) * 100)}%` : size(f.size)),
+          textContent: f.failed || (f.done < f.size ? tr("正在读取 {0}%", Math.floor((f.done / f.size) * 100)) : size(f.size)),
           className: f.failed ? "error" : "",
         }),
-        button("移除", () => dropFile(f), "", "移除 · " + f.name),
+        button(tr("移除"), () => dropFile(f), "", tr("移除 · {0}", f.name)),
       ),
     ),
   );
@@ -156,7 +156,7 @@ const base64 = (blob) =>
   new Promise((done, bad) => {
     const r = new FileReader();
     r.onload = () => done(r.result.slice(r.result.indexOf(",") + 1));
-    r.onerror = () => bad(Error("读不了这个文件"));
+    r.onerror = () => bad(Error(tr("读不了这个文件")));
     r.readAsDataURL(blob);
   });
 
@@ -164,7 +164,7 @@ const attachLimit = 25 * 1048576;
 async function attach(list) {
   for (const file of list) {
     if (files.reduce((n, f) => n + f.size, file.size) > attachLimit) {
-      toast(`「${file.name}」放不下：附件合计不能超过 25 MB`, "error");
+      toast(tr("「{0}」放不下：附件合计不能超过 25 MB", file.name), "error");
       continue;
     }
     const f = { name: file.name, size: file.size, done: 0 };
@@ -181,7 +181,7 @@ async function attach(list) {
           drawFiles();
         } while (f.done < file.size);
       } catch (e) {
-        f.failed = e.message;
+        f.failed = said(e);
         drawFiles();
       }
     })();
@@ -191,8 +191,8 @@ async function attach(list) {
 
 function busyWith(text) {
   sending = !!text;
-  $("c-send").textContent = text === "send" ? "正在发送…" : "发送";
-  $("c-draft").textContent = text === "draft" ? "正在保存…" : "存草稿";
+  $("c-send").textContent = text === "send" ? tr("正在发送…") : tr("发送");
+  $("c-draft").textContent = text === "draft" ? tr("正在保存…") : tr("存草稿");
   for (const n of $("compose").querySelectorAll("button, input, textarea")) n.disabled = sending;
 }
 
@@ -203,7 +203,7 @@ async function submit(name) {
   try {
     await Promise.all(files.map((f) => f.ready));
     const bad = files.find((f) => f.failed);
-    if (bad) throw Error(`附件「${bad.name}」没有读取成功，请移除后重试`);
+    if (bad) throw Error(tr("附件「{0}」没有读取成功，请移除后重试", bad.name));
     return await call(name, {
       account: $("c-from").value,
       ...Object.fromEntries(["to", "cc", "bcc", "subject", "text"].map((k) => [k, $("c-" + k).value])),
@@ -215,7 +215,7 @@ async function submit(name) {
       answer: letter.answer || null,
     });
   } catch (e) {
-    $("c-error").textContent = e.message;
+    $("c-error").textContent = said(e);
     show("c-error", true);
     $("c-error").scrollIntoView({ block: "nearest" });
     return null;
@@ -235,14 +235,14 @@ function after(id) {
 }
 
 async function send() {
-  if (!$("c-subject").value.trim() && !sending && $("c-to").value.trim()) if ((await ask("没有写主题", "仍然发送吗？", ["发送", "primary"])) !== 0) return;
+  if (!$("c-subject").value.trim() && !sending && $("c-to").value.trim()) if ((await ask(tr("没有写主题"), tr("仍然发送吗？"), [tr("发送"), "primary"])) !== 0) return;
   const id = $("c-from").value;
   const r = await submit("send");
   if (!r) return;
   after(id);
   leave();
   if (r.note) toast(r.note, "error");
-  else toast("已发送");
+  else toast(tr("已发送"));
 }
 
 // 存好后附件已在草稿里；继续写时沿用草稿里的，不再上传。
@@ -266,7 +266,7 @@ async function saveDraft() {
   $("c-from").disabled = true;
   written = content();
   after(id);
-  toast("已存草稿");
+  toast(tr("已存草稿"));
   return true;
 }
 
@@ -281,7 +281,7 @@ function leave() {
 
 $("c-close").onclick = async () => {
   if (content() !== written) {
-    const n = await ask("关闭写信", "这封邮件还没有发送。", ["放弃", "danger"], ["存草稿", "primary"]);
+    const n = await ask(tr("关闭写信"), tr("这封邮件还没有发送。"), [tr("放弃"), "danger"], [tr("存草稿"), "primary"]);
     if (n < 0 || (n === 1 && !(await saveDraft()))) return;
   }
   leave();

@@ -26,7 +26,7 @@ function toast(text, type = "ok") {
   while ($("toasts").children.length > 3) $("toasts").firstChild.remove();
   setTimeout(() => node.remove(), type === "error" ? 9000 : 4000);
 }
-const failed = (e) => toast(e.message || "操作失败", "error");
+const failed = (e) => toast(said(e) || tr("操作失败"), "error");
 
 async function call(name, value = {}) {
   const r = await anypath.local(name, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(value) });
@@ -34,9 +34,9 @@ async function call(name, value = {}) {
   try {
     body = JSON.parse(r.body);
   } catch {
-    throw Error("操作失败");
+    throw Error(tr("操作失败"));
   }
-  if (r.status !== 200) throw Error(body.error || "操作失败");
+  if (r.status !== 200) throw Error(said(body.error) || tr("操作失败"));
   return body;
 }
 
@@ -48,7 +48,7 @@ function copy(text) {
   const done = document.execCommand("copy");
   area.remove();
   before?.focus();
-  toast(done ? "已复制" : "没能复制，请手动选中", done ? "ok" : "error");
+  toast(done ? tr("已复制") : tr("没能复制，请手动选中"), done ? "ok" : "error");
 }
 
 // 对话框。draw(close) 返回内容；关闭后以 close 的参数完成。
@@ -76,14 +76,14 @@ function dialog(title, draw, sheet) {
 }
 const ask = (title, text, yes, style = "primary") =>
   dialog(title, (close) =>
-    el("div", { className: "body" }, el("p", {}, text), el("div", { className: "row end" }, button("取消", () => close(false)), button(yes, () => close(true), style))),
+    el("div", { className: "body" }, el("p", {}, text), el("div", { className: "row end" }, button(tr("取消"), () => close(false)), button(yes, () => close(true), style))),
   );
 
 // ---- 数字和时间 ----
 
 const money = (n, currency) => {
   try {
-    return new Intl.NumberFormat("zh-CN", { style: "currency", currency }).format(n / 1e6);
+    return new Intl.NumberFormat(LOCALE, { style: "currency", currency }).format(n / 1e6);
   } catch {
     return currency + " " + (n / 1e6).toFixed(2);
   }
@@ -95,7 +95,7 @@ const clock = (ms) => {
 };
 function ago(ms) {
   const m = Math.floor((Date.now() - ms) / 60000);
-  return m < 1 ? "刚刚" : m < 60 ? m + " 分钟前" : m < 1440 ? Math.floor(m / 60) + " 小时前" : Math.floor(m / 1440) + " 天前";
+  return m < 1 ? tr("刚刚") : m < 60 ? tr("{0} 分钟前", m) : m < 1440 ? tr("{0} 小时前", Math.floor(m / 60)) : tr("{0} 天前", Math.floor(m / 1440));
 }
 // 账单按云厂商所在时区分日：阿里云为北京时间，谷歌云为太平洋时间。
 const today = (a) => new Date().toLocaleDateString("sv-SE", { timeZone: a.kind === "google" ? "America/Los_Angeles" : "Asia/Shanghai" });
@@ -144,12 +144,12 @@ function compare(list, currency) {
 
 function columns(items, currency, label) {
   const top = Math.max(...items.map((i) => i.value), 0);
-  if (!top) return hint("没有花费");
+  if (!top) return hint(tr("没有花费"));
   const unit = 10 ** Math.floor(Math.log10(top));
   const max = [1, 2, 3, 4, 5, 6, 8, 10].map((n) => n * unit).find((n) => n >= top);
   const step = Math.ceil(items.length / 6);
   // 币种已写在标题里，刻度只写数字；左边按最长的刻度留位置。
-  const ticks = [1, 0.5].map((f) => new Intl.NumberFormat("zh-CN", { maximumSignificantDigits: 3 }).format((max * f) / 1e6));
+  const ticks = [1, 0.5].map((f) => new Intl.NumberFormat(LOCALE, { maximumSignificantDigits: 3 }).format((max * f) / 1e6));
   const grid = ticks.map((t) => el("div", { className: "grid" }, el("span", { textContent: t })));
   grid.forEach((g, i) => (g.style.bottom = [100, 50][i] + "%"));
   const cols = items.map((item, i) => {
@@ -161,7 +161,7 @@ function columns(items, currency, label) {
   const chart = el("div", { className: "chart", tabIndex: 0 }, ...grid, ...cols, tip);
   chart.style.marginLeft = Math.max(...ticks.map((t) => t.length)) + 1 + "ch";
   chart.setAttribute("role", "img");
-  chart.setAttribute("aria-label", label + "，左右键逐项查看，下方有表格");
+  chart.setAttribute("aria-label", tr("{0}，左右键逐项查看，下方有表格", label));
   let at = -1;
   const show = (i) => {
     cols[at]?.classList.remove("on");
@@ -181,20 +181,20 @@ function columns(items, currency, label) {
     e.preventDefault();
     show(Math.max(0, Math.min(items.length - 1, at < 0 ? items.length - 1 : at + step)));
   };
-  const table = el("details", {}, el("summary", { textContent: "表格" }), el("table", {}, el("tbody", {}, ...items.toReversed().map((i) => el("tr", {}, el("td", { textContent: i.full }), el("td", { className: "num", textContent: money(i.value, currency) }))))));
+  const table = el("details", {}, el("summary", { textContent: tr("表格") }), el("table", {}, el("tbody", {}, ...items.toReversed().map((i) => el("tr", {}, el("td", { textContent: i.full }), el("td", { className: "num", textContent: money(i.value, currency) }))))));
   return el("div", {}, chart, table);
 }
 function dailyChart(list, currency) {
   const last = list.map(today).sort().at(-1);
   const items = Array.from({ length: 30 }, (_, i) => shift(last, i - 29)).map((d) => ({ label: `${Number(d.slice(5, 7))}/${Number(d.slice(8))}`, full: d, value: total(list, d, currency) }));
-  return el("div", { className: "card" }, el("h3", { textContent: `最近 30 天每日花费（${currency}）` }), columns(items, currency, "每日花费"));
+  return el("div", { className: "card" }, el("h3", { textContent: tr("最近 30 天每日花费（{0}）", currency) }), columns(items, currency, tr("每日花费")));
 }
 
 // ---- 总览 ----
 
 const billed = () => state.accounts.filter((a) => Object.keys(a.result.months).length);
 const left = (s) => (s.expires - Date.now()) / 86400000;
-const due = (s) => (left(s) <= 0 ? "已到期" : left(s) < 1 ? "不到 1 天" : `还有 ${Math.floor(left(s))} 天`);
+const due = (s) => (left(s) <= 0 ? tr("已到期") : left(s) < 1 ? tr("不到 1 天") : tr("还有 {0} 天", Math.floor(left(s))));
 const servers = () => state.accounts.flatMap((a) => a.result.servers.map((s) => ({ ...s, account: a, note: state.notes[a.id + "/" + s.id] || "" })));
 
 function drawOverview() {
@@ -204,10 +204,10 @@ function drawOverview() {
       el(
         "div",
         { className: "card stack" },
-        el("h3", { textContent: "先添加一个云账号" }),
-        hint("支持阿里云（国内站、国际站）和谷歌云。只读取信息，不会改动任何资源；密钥加密保存在本机，只发往云厂商。"),
-        el("div", { className: "row" }, button("添加阿里云", () => editAccount("aliyun"), "primary"), button("添加谷歌云", () => editAccount("google"), "primary")),
-        button("已在另一台电脑上开启同步？输入同步密钥", startSync, "link"),
+        el("h3", { textContent: tr("先添加一个云账号") }),
+        hint(tr("支持阿里云（国内站、国际站）和谷歌云。只读取信息，不会改动任何资源；密钥加密保存在本机，只发往云厂商。")),
+        el("div", { className: "row" }, button(tr("添加阿里云"), () => editAccount("aliyun"), "primary"), button(tr("添加谷歌云"), () => editAccount("google"), "primary")),
+        button(tr("已在另一台电脑上开启同步？输入同步密钥"), startSync, "link"),
       ),
     );
     return;
@@ -220,9 +220,9 @@ function drawOverview() {
     return el(
       "div",
       { className: "card tile" },
-      el("span", { className: "hint", textContent: `本月花费（${c}）` }),
+      el("span", { className: "hint", textContent: tr("本月花费（{0}）", c) }),
       el("strong", { textContent: money(total(list, (a) => today(a).slice(0, 7), c), c) }),
-      el("small", { textContent: p ? (change === 0 ? "与上月同期持平" : `比上月同期${change > 0 ? "多" : "少"} ${Math.abs(change)}%（同期 ${money(p.before, c)}）`) : "没有完整的上月同期数据" }),
+      el("small", { textContent: p ? (change === 0 ? tr("与上月同期持平") : (change > 0 ? tr("比上月同期多 {0}%（同期 {1}）", change, money(p.before, c)) : tr("比上月同期少 {0}%（同期 {1}）", -change, money(p.before, c)))) : tr("没有完整的上月同期数据") }),
     );
   });
   for (const a of state.accounts)
@@ -233,9 +233,9 @@ function drawOverview() {
         el(
           "div",
           { className: "card tile" },
-          el("span", { className: "hint", textContent: "余额 · " + a.name }),
+          el("span", { className: "hint", textContent: tr("余额 · {0}", a.name) }),
           el("strong", { textContent: money(b.amount, b.currency) }),
-          el("small", { className: low ? "warn" : "", textContent: low ? `低于提醒值 ${money(a.low, b.currency)}` : a.low ? `低于 ${money(a.low, b.currency)} 时提醒` : "没有设置余额提醒" }),
+          el("small", { className: low ? "warn" : "", textContent: low ? tr("低于提醒值 {0}", money(a.low, b.currency)) : a.low ? tr("低于 {0} 时提醒", money(a.low, b.currency)) : tr("没有设置余额提醒") }),
         ),
       );
     }
@@ -243,9 +243,9 @@ function drawOverview() {
     el(
       "div",
       { className: "card tile" },
-      el("span", { className: "hint", textContent: "服务器" }),
-      el("strong", { textContent: all.length + " 台" }),
-      el("small", { textContent: `${all.filter((s) => s.status === "running").length} 台运行中` }),
+      el("span", { className: "hint", textContent: tr("服务器") }),
+      el("strong", { textContent: tr("{0} 台", all.length) }),
+      el("small", { textContent: tr("{0} 台运行中", all.filter((s) => s.status === "running").length) }),
     ),
   );
   const soon = all.filter((s) => s.expires && left(s) <= 30).sort((a, b) => a.expires - b.expires);
@@ -256,7 +256,7 @@ function drawOverview() {
           el(
             "div",
             { className: "card" },
-            el("h3", { textContent: "30 天内到期" }),
+            el("h3", { textContent: tr("30 天内到期") }),
             el("ul", { className: "lines" }, ...soon.map((s) => el("li", {}, el("div", {}, s.name, el("small", { textContent: s.account.name + (s.note ? " · " + s.note : "") })), el("span", { className: left(s) <= 7 ? "warn" : "", textContent: due(s) }), el("span", { className: "hint", textContent: clock(s.expires) })))),
           ),
         ]
@@ -268,7 +268,7 @@ function drawOverview() {
 }
 const note = (list) => {
   const last = list.flatMap((a) => Object.keys(a.result.days).filter((d) => Object.keys(costs(a, d)).length)).sort().at(-1);
-  return hint(`费用数据${last ? "截至 " + last + "，" : ""}最近两天可能不全，最终金额以云厂商账单为准。`);
+  return hint(last ? tr("费用数据截至 {0}，最近两天可能不全，最终金额以云厂商账单为准。", last) : tr("最近两天的费用可能不全，最终金额以云厂商账单为准。"));
 };
 const noExport = (list) =>
   list
@@ -277,25 +277,58 @@ const noExport = (list) =>
       el(
         "div",
         { className: "card" },
-        el("h3", { textContent: `「${a.name}」还看不到费用` }),
-        hint("谷歌云要先把账单导出到 BigQuery，才能读取费用："),
+        el("h3", { textContent: tr("「{0}」还看不到费用", a.name) }),
+        hint(tr("谷歌云要先把账单导出到 BigQuery，才能读取费用：")),
         el(
           "ol",
           {},
-          el("li", { textContent: "在谷歌云控制台打开「结算 → 结算导出 → BigQuery Export」，启用「标准使用费」，数据集位置选 US 或 EU 多区域（这样会补上上月的数据）。" }),
-          el("li", { textContent: "给服务账号授予数据集所在项目的「BigQuery Data Viewer」，以及密钥所在项目的「BigQuery Job User」。" }),
-          el("li", { textContent: "数据集不在上面列出的项目里时，在账号设置里填写账单数据表。" }),
+          el("li", { textContent: tr("在谷歌云控制台打开「结算 → 结算导出 → BigQuery Export」，启用「标准使用费」，数据集位置选 US 或 EU 多区域（这样会补上上月的数据）。") }),
+          el("li", { textContent: tr("给服务账号授予数据集所在项目的「BigQuery Data Viewer」，以及密钥所在项目的「BigQuery Job User」。") }),
+          el("li", { textContent: tr("数据集不在上面列出的项目里时，在账号设置里填写账单数据表。") }),
         ),
-        hint("首次导出要等几小时到几天。查询通常在每月 1 TiB 的免费额度内，每次最多扫描 2 GiB。"),
+        hint(tr("首次导出要等几小时到几天。查询通常在每月 1 TiB 的免费额度内，每次最多扫描 2 GiB。")),
       ),
     );
 
 // ---- 服务器 ----
 
-const kinds = { ecs: "ECS", swas: "轻量", gce: "谷歌云" };
-const statuses = { running: "运行中", stopped: "已停止", changing: "变更中" };
-const size = (s) => [s.cpu && s.cpu + " 核", s.memory && +(s.memory / 1024).toFixed(1) + " GB"].filter(Boolean).join(" ");
-const place = (s) => s.regionName || s.region;
+const kinds = { ecs: "ECS", swas: tr("轻量"), gce: tr("谷歌云") };
+const statuses = { running: tr("运行中"), stopped: tr("已停止"), changing: tr("变更中") };
+const size = (s) => [s.cpu && tr("{0} 核", s.cpu), s.memory && +(s.memory / 1024).toFixed(1) + " GB"].filter(Boolean).join(" ");
+// 阿里云给的地域名是中文的，对照表里没有时用地域编号。
+const place = (s) => (LANG !== "zh" && chinese.test(said(s.regionName || "")) ? s.region : said(s.regionName) || s.region);
+const chinese = /[\u4e00-\u9fff]/;
+// 阿里云账单里的产品名也是中文的，写法有没有空格不一定；没有对照的照原文显示。
+const products =
+  LANG !== "zh" &&
+  new Map(
+    [
+      ["云服务器 ECS", "ECS"], // 原文
+      ["轻量应用服务器", tr("轻量应用服务器")], // 原文
+      ["对象存储 OSS", tr("对象存储 OSS")], // 原文
+      ["块存储", tr("块存储")], // 原文
+      ["弹性公网 IP", tr("弹性公网 IP")], // 原文
+      ["负载均衡", tr("负载均衡")], // 原文
+      ["专有网络 VPC", tr("专有网络 VPC")], // 原文
+      ["NAT 网关", tr("NAT 网关")], // 原文
+      ["云数据库 RDS 版", tr("云数据库 RDS 版")], // 原文
+      ["云数据库 Redis 版", tr("云数据库 Redis 版")], // 原文
+      ["域名", tr("域名")], // 原文
+      ["云解析 DNS", tr("云解析 DNS")], // 原文
+      ["短信服务", tr("短信服务")], // 原文
+      ["日志服务", tr("日志服务")], // 原文
+      ["快照服务", tr("快照服务")], // 原文
+      ["容器镜像服务", tr("容器镜像服务")], // 原文
+      ["云监控", tr("云监控")], // 原文
+      ["大模型服务平台百炼", tr("大模型服务平台百炼")], // 原文
+    ].map(([name, english]) => [name.replace(/ /g, ""), english]),
+  );
+const product = (name) => (products && products.get(name.replace(/ /g, ""))) || name;
+const system = (s) => (LANG === "zh" ? s.os : (s.os || "").replace(/ ?64位/, " 64-bit")); // 原文
+const labelOf = (p) => {
+  const [, kind, region] = LANG !== "zh" && p.source.match(/^(ecs|swas):(.+)/) || [];
+  return kind ? `${kind === "ecs" ? "ECS" : "Simple Application Server"} ${region}` : said(p.label);
+};
 
 function drawServers() {
   const words = $("search").value.toLowerCase().split(/\s+/).filter(Boolean);
@@ -305,9 +338,9 @@ function drawServers() {
       const text = [s.name, s.id, ...s.public, ...s.private, s.region, s.regionName, s.type, s.os, s.account.name, s.note, kinds[s.kind], statuses[s.status]].join("\n").toLowerCase();
       return words.every((w) => text.includes(w));
     })
-    .sort((a, b) => a.account.name.localeCompare(b.account.name, "zh") || a.name.localeCompare(b.name, "zh") || (a.id < b.id ? -1 : 1));
-  $("count").textContent = words.length ? `${list.length} / ${all.length} 台` : `${all.length} 台`;
-  if (!list.length) return $("list").replaceChildren(hint(all.length ? "没有符合的服务器" : state.accounts.some((a) => a.result.busy) ? "正在读取…" : "没有服务器"));
+    .sort((a, b) => a.account.name.localeCompare(b.account.name, LOCALE) || a.name.localeCompare(b.name, LOCALE) || (a.id < b.id ? -1 : 1));
+  $("count").textContent = words.length ? tr("{0} / {1} 台", list.length, all.length) : tr("{0} 台", all.length);
+  if (!list.length) return $("list").replaceChildren(hint(all.length ? tr("没有符合的服务器") : state.accounts.some((a) => a.result.busy) ? tr("正在读取…") : tr("没有服务器")));
   $("list").replaceChildren(
     el(
       "div",
@@ -315,7 +348,7 @@ function drawServers() {
       el(
         "table",
         {},
-        el("thead", {}, el("tr", {}, ...["名称", "状态", "IP", "配置", "地域", "到期"].map((t) => el("th", { textContent: t })))),
+        el("thead", {}, el("tr", {}, ...[tr("名称"), tr("状态"), "IP", tr("配置"), tr("地域"), tr("到期")].map((t) => el("th", { textContent: t })))),
         el(
           "tbody",
           {},
@@ -326,9 +359,9 @@ function drawServers() {
               el("td", {}, el("button", { type: "button", className: "name", textContent: s.name || s.id }), el("small", { textContent: s.account.name + " · " + kinds[s.kind] + (s.note ? " · " + s.note : "") })),
               el("td", {}, el("span", { className: "status " + s.status, textContent: statuses[s.status] })),
               el("td", {}, s.public[0] || s.private[0] || "—", s.public[0] && s.private[0] ? el("small", { textContent: s.private[0] }) : null),
-              el("td", {}, size(s) || s.type, el("small", { textContent: s.os || "" })),
+              el("td", {}, size(s) || s.type, el("small", { textContent: system(s) || "" })),
               el("td", { textContent: place(s) }),
-              el("td", {}, s.expires ? el("span", { className: left(s) <= 7 ? "warn" : "", textContent: due(s) }) : el("span", { className: "hint", textContent: "按量" })),
+              el("td", {}, s.expires ? el("span", { className: left(s) <= 7 ? "warn" : "", textContent: due(s) }) : el("span", { className: "hint", textContent: tr("按量") })),
             ),
           ),
         ),
@@ -339,10 +372,10 @@ function drawServers() {
 
 // ---- 负载 ----
 
-const spans = { "1h": "1 小时", "24h": "24 小时", "7d": "7 天" };
+const spans = { "1h": tr("1 小时"), "24h": tr("24 小时"), "7d": tr("7 天") };
 const steps = { "1h": 60000, "24h": 600000, "7d": 3600000 }; // 多久多一个点，也是自动刷新的间隔
 let span = "1h";
-const groups = { overview: "概览", cpu: "CPU", memory: "内存", disk: "磁盘", network: "网络" };
+const groups = { overview: tr("概览"), cpu: "CPU", memory: tr("内存"), disk: tr("磁盘"), network: tr("网络") };
 let group = "overview";
 const svg = (tag, attrs, ...children) => {
   const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
@@ -361,8 +394,8 @@ const space = (n) => {
   while (n >= 1023.5 && i < 3) (n /= 1024), i++;
   return +n.toFixed(n < 100 && i ? 1 : 0) + " " + ["MB", "GB", "TB", "PB"][i];
 };
-const times = (n) => (n < 10 ? n.toFixed(1) : Math.round(n)) + " 次/s";
-const packets = (n) => (n < 10 ? n.toFixed(1) : n < 1e4 ? Math.round(n) : (n / 1e4).toFixed(1) + " 万") + " 个/s";
+const times = (n) => tr("{0} 次/s", (n < 10 ? n.toFixed(1) : Math.round(n)));
+const packets = (n) => tr("{0} 个/s", (n < 10 ? n.toFixed(1) : new Intl.NumberFormat(LOCALE, { notation: "compact", maximumFractionDigits: 1 }).format(n)));
 const count = (n) => String(Math.round(n));
 const plain = (n) => n.toFixed(2);
 const bytes = (n) => space(n / 1048576);
@@ -396,7 +429,7 @@ function lines(title, load, list, form, scale, detailed) {
   const mean = (s) => s.points.reduce((n, p) => n + p[1], 0) / s.points.length;
   const table = () => {
     const cell = (...c) => el("td", {}, ...c);
-    const top = [el("span"), moment, "平均", "最高"].map((c, i) => Object.assign(el("th", { scope: "col" }, c), i ? {} : { ariaLabel: "名称" }));
+    const top = [el("span"), moment, tr("平均"), tr("最高")].map((c, i) => Object.assign(el("th", { scope: "col" }, c), i ? {} : { ariaLabel: tr("名称") }));
     return el(
       "table",
       { className: "stats" },
@@ -422,7 +455,7 @@ function lines(title, load, list, form, scale, detailed) {
       time.style.transform = `translateX(-${x(at)}%)`;
     }
     time.textContent = text;
-    moment.textContent = text || "当前";
+    moment.textContent = text || tr("当前");
     list.forEach((s, i) => {
       const p = at == null ? s.points.at(-1) : s.points.reduce((a, b) => (Math.abs(b[0] - at) < Math.abs(a[0] - at) ? b : a));
       values[i].textContent = at == null || Math.abs(p[0] - at) <= load.step * 1.5 ? form(p[1]) : "—";
@@ -433,12 +466,12 @@ function lines(title, load, list, form, scale, detailed) {
 }
 
 const agentCommand = "curl -sSO https://dl.google.com/cloudagents/add-google-cloud-ops-agent-repo.sh && sudo bash add-google-cloud-ops-agent-repo.sh --also-install";
-const agentKnows = { memory: "内存", load: "系统负载", cpuparts: "CPU 时间构成", memparts: "内存构成", packets: "数据包", tcp: "TCP 连接", disk: "磁盘空间" };
+const agentKnows = { memory: tr("内存"), load: tr("系统负载"), cpuparts: tr("CPU 时间构成"), memparts: tr("内存构成"), packets: tr("数据包"), tcp: tr("TCP 连接"), disk: tr("磁盘空间") };
 function noAgent(s, missing) {
-  const what = Object.keys(agentKnows).filter((m) => missing.includes(m)).map((m) => agentKnows[m]).join("、");
+  const what = Object.keys(agentKnows).filter((m) => missing.includes(m)).map((m) => agentKnows[m]).join(tr("、"));
   return s.kind === "gce"
-    ? el("div", { className: "row" }, hint(`${what}要在服务器上安装谷歌的 Ops Agent 才能看到。`), button("复制安装命令（Linux）", () => copy(agentCommand), "link"))
-    : hint(`${what}要在服务器上安装云监控插件才能看到，可在云监控控制台的「主机监控」里安装。`);
+    ? el("div", { className: "row" }, hint(tr("{0}要在服务器上安装谷歌的 Ops Agent 才能看到。", what)), button(tr("复制安装命令（Linux）"), () => copy(agentCommand), "link"))
+    : hint(tr("{0}要在服务器上安装云监控插件才能看到，可在云监控控制台的「主机监控」里安装。", what));
 }
 
 function loadCard(s) {
@@ -453,34 +486,34 @@ function loadCard(s) {
     const detailed = group !== "overview";
     // 每条线的颜色按它在图里的位置固定，缺了别的线也不变。
     const some = (...want) => want.flatMap(([id, label], slot) => load.series.filter((x) => x.id === id && !x.name).map((x) => ({ ...x, label, slot })));
-    const network = s.kind === "gce" ? "网络" : s.public.length ? "公网流量" : "内网流量";
-    const cores = s.cpu ? `（共 ${s.cpu} 核）` : "";
-    const disks = load.series.filter((x) => x.id === "disk").map((x) => ({ name: x.name, points: x.points, value: x.points.at(-1)[1], size: x.total ? `已用 ${space(x.used / 1048576)} / 共 ${space(x.total / 1048576)}` : "" }));
+    const network = s.kind === "gce" ? tr("网络") : s.public.length ? tr("公网流量") : tr("内网流量");
+    const cores = s.cpu ? tr("（共 {0} 核）", s.cpu) : "";
+    const disks = load.series.filter((x) => x.id === "disk").map((x) => ({ name: x.name, points: x.points, value: x.points.at(-1)[1], size: x.total ? tr("已用 {0} / 共 {1}", space(x.used / 1048576), space(x.total / 1048576)) : "" }));
     disks.sort((a, b) => b.value - a.value);
     const fullest = disks
       .slice(0, 4)
       .sort((a, b) => (a.name < b.name ? -1 : 1))
-      .map((d, slot) => ({ points: d.points, label: d.name || "磁盘", slot }));
-    const flow = ["磁盘读写", some(["read", "读"], ["write", "写"]), speed, "speed"];
-    const ops = ["磁盘读写次数", some(["readops", "读"], ["writeops", "写"]), times, "times"];
-    const traffic = [network, some(["in", "流入"], ["out", "流出"]), speed, "speed"];
-    const usage = ["CPU 使用率", some(["cpu"]), percent, "percent"];
-    const memory = ["内存使用率", some(["memory"]), percent, "whole"];
+      .map((d, slot) => ({ points: d.points, label: d.name || tr("磁盘"), slot }));
+    const flow = [tr("磁盘读写"), some(["read", tr("读")], ["write", tr("写")]), speed, "speed"];
+    const ops = [tr("磁盘读写次数"), some(["readops", tr("读")], ["writeops", tr("写")]), times, "times"];
+    const traffic = [network, some(["in", tr("流入")], ["out", tr("流出")]), speed, "speed"];
+    const usage = [tr("CPU 使用率"), some(["cpu"]), percent, "percent"];
+    const memory = [tr("内存使用率"), some(["memory"]), percent, "whole"];
     const charts = {
-      overview: () => [usage, ["系统负载" + cores, some(["load1"]), plain, "times"], memory, traffic, flow[1].length ? flow : ops],
+      overview: () => [usage, [tr("系统负载{0}", cores), some(["load1"]), plain, "times"], memory, traffic, flow[1].length ? flow : ops],
       cpu: () => [
         usage,
-        ["系统负载" + cores, some(["load1", "1 分钟"], ["load5", "5 分钟"], ["load15", "15 分钟"]), plain, "times"],
-        ["CPU 时间构成", some(["user", "用户程序"], ["system", "系统"], ["wait", "等待磁盘"], ["other", "其他"]), percent, "percent"],
-        ["进程数", some(["processes", "全部"], ["running", "正在运行"]), count, "times"],
+        [tr("系统负载{0}", cores), some(["load1", tr("1 分钟")], ["load5", tr("5 分钟")], ["load15", tr("15 分钟")]), plain, "times"],
+        [tr("CPU 时间构成"), some(["user", tr("用户程序")], ["system", tr("系统")], ["wait", tr("等待磁盘")], ["other", tr("其他")]), percent, "percent"],
+        [tr("进程数"), some(["processes", tr("全部")], ["running", tr("正在运行")]), count, "times"],
       ],
-      memory: () => [memory, ["内存构成", some(["memused", "已用"], ["memcache", "缓存"], ["memfree", "空闲"]), bytes, "speed"], ["交换空间使用率", some(["swap"]), percent, "whole"]],
-      disk: () => [flow, ops, ["磁盘忙碌时间占比", some(["busy"]), percent, "whole"], ["空间使用率", fullest, percent, "whole"]],
+      memory: () => [memory, [tr("内存构成"), some(["memused", tr("已用")], ["memcache", tr("缓存")], ["memfree", tr("空闲")]), bytes, "speed"], [tr("交换空间使用率"), some(["swap"]), percent, "whole"]],
+      disk: () => [flow, ops, [tr("磁盘忙碌时间占比"), some(["busy"]), percent, "whole"], [tr("空间使用率"), fullest, percent, "whole"]],
       network: () => [
         traffic,
-        ["内网流量", some(["lanin", "流入"], ["lanout", "流出"]), speed, "speed"],
-        ["数据包", some(["packetsin", "收"], ["packetsout", "发"]), packets, "times"],
-        ["TCP 连接", some(["tcpopen", "已建立"], ["tcpother", "其他状态"]), count, "times"],
+        [tr("内网流量"), some(["lanin", tr("流入")], ["lanout", tr("流出")]), speed, "speed"],
+        [tr("数据包"), some(["packetsin", tr("收")], ["packetsout", tr("发")]), packets, "times"],
+        [tr("TCP 连接"), some(["tcpopen", tr("已建立")], ["tcpother", tr("其他状态")]), count, "times"],
       ],
     }
       [group]()
@@ -490,14 +523,14 @@ function loadCard(s) {
     const latest = Math.max(...load.series.flatMap((x) => x.points.at(-1)[0]));
     const show = (at) => {
       pointed = at != null;
-      when.textContent = load.series.length ? "最新 " + day(latest) : "";
+      when.textContent = load.series.length ? tr("最新 {0}", day(latest)) : "";
       for (const c of charts) c.show(at);
     };
     let at = null;
     const move = (t) => show((at = t == null ? null : load.from + Math.round((Math.max(load.from, Math.min(load.to, t)) - load.from) / load.step) * load.step));
     const grid = el("div", { className: "metrics", tabIndex: charts.length ? 0 : -1 }, ...charts.map((c) => c.node));
     grid.setAttribute("role", "group");
-    grid.setAttribute("aria-label", "监控曲线，左右键查看各个时刻");
+    grid.setAttribute("aria-label", tr("监控曲线，左右键查看各个时刻"));
     // 鼠标停着不动时回到最新，不然数值一直是那一刻的，也不会自动刷新。
     for (const c of charts)
       c.plot.onpointermove = (e) => {
@@ -524,11 +557,11 @@ function loadCard(s) {
       ? el(
               "div",
               { className: "disks" },
-              el("span", { textContent: "磁盘空间" }),
+              el("span", { textContent: tr("磁盘空间") }),
               ...disks.slice(0, 6).map((d) => {
                 const fill = el("i");
                 fill.style.width = Math.min(100, d.value) + "%";
-                return el("div", { className: "disk" }, el("small", { textContent: d.name || "磁盘" }), el("div", { className: "track" }, fill), el("span", { textContent: d.size }), el("b", { className: d.value >= 90 ? "warn" : "", textContent: (d.value >= 90 ? "快满了 " : "") + percent(d.value) }));
+                return el("div", { className: "disk" }, el("small", { textContent: d.name || tr("磁盘") }), el("div", { className: "track" }, fill), el("span", { textContent: d.size }), el("b", { className: d.value >= 90 ? "warn" : "", textContent: (d.value >= 90 ? tr("快满了 ") : "") + percent(d.value) }));
               }),
             )
       : null;
@@ -537,7 +570,7 @@ function loadCard(s) {
     if (beside) grid.append(spaces);
     body.replaceChildren(
       ...load.problems.map((t) => el("p", { className: "error", textContent: t })),
-      ...(charts.length ? [grid] : load.problems.length ? [] : [hint(s.status === "running" ? "这段时间没有监控数据" : "服务器没有运行，这段时间没有监控数据")]),
+      ...(charts.length ? [grid] : load.problems.length ? [] : [hint(s.status === "running" ? tr("这段时间没有监控数据") : tr("服务器没有运行，这段时间没有监控数据"))]),
       ...(spaces && !beside ? [spaces] : []),
       ...(charts.length && load.missing.length ? [noAgent(s, load.missing)] : []),
     );
@@ -550,7 +583,7 @@ function loadCard(s) {
     next = Infinity;
     if (!quiet) {
       body.setAttribute("aria-busy", "true");
-      when.textContent = "正在读取…";
+      when.textContent = tr("正在读取…");
     }
     const every = steps[span];
     try {
@@ -562,9 +595,9 @@ function loadCard(s) {
     } catch (e) {
       if (mine !== turn) return;
       next = Date.now() + every;
-      if (quiet) return void (when.textContent = "自动刷新失败：" + e.message);
+      if (quiet) return void (when.textContent = tr("自动刷新失败：{0}", said(e)));
       when.textContent = "";
-      body.replaceChildren(el("p", { className: "error", textContent: e.message }));
+      body.replaceChildren(el("p", { className: "error", textContent: said(e) }));
     }
     if (mine === turn) body.removeAttribute("aria-busy");
   };
@@ -574,7 +607,7 @@ function loadCard(s) {
     ...Object.entries(spans).map(([k, t]) => el("label", {}, el("input", { type: "radio", name: "span", value: k, checked: k === span, onchange: () => ((span = k), read()) }), el("span", { textContent: t }))),
   );
   choice.setAttribute("role", "radiogroup");
-  choice.setAttribute("aria-label", "时间范围");
+  choice.setAttribute("aria-label", tr("时间范围"));
   const auto = el("input", { type: "checkbox", checked: state.auto });
   auto.onchange = async () => {
     state.auto = auto.checked;
@@ -590,11 +623,11 @@ function loadCard(s) {
   };
   const title = el("h3");
   reread = () => {
-    title.textContent = group === "overview" ? "监控" : groups[group];
+    title.textContent = group === "overview" ? tr("监控") : groups[group];
     return read();
   };
   reread();
-  return el("section", { className: "card stack-load" }, el("div", { className: "load-head" }, title, when, el("label", { className: "tick", title: "停在这个页面时，有新数据就更新曲线" }, auto, "自动刷新"), choice), body);
+  return el("section", { className: "card stack-load" }, el("div", { className: "load-head" }, title, when, el("label", { className: "tick", title: tr("停在这个页面时，有新数据就更新曲线") }, auto, tr("自动刷新")), choice), body);
 }
 
 // ---- 服务器详情页 ----
@@ -623,17 +656,17 @@ function closeServer() {
 }
 
 function facts(s) {
-  const ips = (list) => (list.length ? list.map((ip) => el("div", {}, ip + " ", button("复制", () => copy(ip), "link", "复制 " + ip))) : ["无"]);
+  const ips = (list) => (list.length ? list.map((ip) => el("div", {}, ip + " ", button(tr("复制"), () => copy(ip), "link", tr("复制 {0}", ip)))) : [tr("无")]);
   const rows = [
-    ["状态", [el("span", { className: "status " + s.status, textContent: statuses[s.status] })]],
-    ["配置", [[size(s), s.type].filter(Boolean).join(" · ")]],
-    ["公网 IP", ips(s.public)],
-    ["内网 IP", ips(s.private)],
-    ["系统", [s.os || "未知"]],
-    ["位置", [[place(s), s.zone || s.region].join(" · ")]],
-    ["到期", [s.expires ? `${clock(s.expires)}（${due(s)}）` : "按量付费"]],
-    ["账号", [s.account.name + " · " + kinds[s.kind]]],
-    ["实例 ID", [s.id]],
+    [tr("状态"), [el("span", { className: "status " + s.status, textContent: statuses[s.status] })]],
+    [tr("配置"), [[size(s), s.type].filter(Boolean).join(" · ")]],
+    [tr("公网 IP"), ips(s.public)],
+    [tr("内网 IP"), ips(s.private)],
+    [tr("系统"), [system(s) || tr("未知")]],
+    [tr("位置"), [[place(s), s.zone || s.region].join(" · ")]],
+    [tr("到期"), [s.expires ? tr("{0}（{1}）", clock(s.expires), due(s)) : tr("按量付费")]],
+    [tr("账号"), [s.account.name + " · " + kinds[s.kind]]],
+    [tr("实例 ID"), [s.id]],
   ];
   return rows.map(([k, v]) => el("div", {}, el("span", { textContent: k }), el("div", {}, ...v)));
 }
@@ -641,11 +674,11 @@ function facts(s) {
 // 备注平时只是一行字，点了才能写：回车或点别处保存，Esc 放弃。
 function noteRow(s) {
   const cell = el("div");
-  const row = el("div", {}, el("span", { textContent: "备注" }), cell);
+  const row = el("div", {}, el("span", { textContent: tr("备注") }), cell);
   let writing = false;
   const show = () => {
     writing = false;
-    cell.replaceChildren(s.note, s.note ? " " : "", button(s.note ? "修改" : "添加", write, "link", (s.note ? "修改" : "添加") + "备注"));
+    cell.replaceChildren(s.note, s.note ? " " : "", button(s.note ? tr("修改") : tr("添加"), write, "link", tr("{0}备注", (s.note ? tr("修改") : tr("添加")))));
   };
   const done = () => {
     const focused = cell.contains(document.activeElement);
@@ -654,8 +687,8 @@ function noteRow(s) {
   };
   const write = () => {
     writing = true;
-    const text = el("input", { type: "text", value: s.note, maxLength: 100, placeholder: "例如「官网」", autocomplete: "off" });
-    text.setAttribute("aria-label", "备注");
+    const text = el("input", { type: "text", value: s.note, maxLength: 100, placeholder: tr("例如「官网」"), autocomplete: "off" });
+    text.setAttribute("aria-label", tr("备注"));
     let busy = false;
     const save = async () => {
       if (busy || !text.isConnected) return;
@@ -729,9 +762,9 @@ function drawServer(s) {
     ),
   );
   views.setAttribute("role", "radiogroup");
-  views.setAttribute("aria-label", "监控分组");
+  views.setAttribute("aria-label", tr("监控分组"));
   page.replaceChildren(
-    el("div", { className: "server-head" }, button("‹ 返回", closeServer, "quiet", "返回服务器列表"), el("h2", { id: "server-title", tabIndex: -1, textContent: s.name || s.id }), views),
+    el("div", { className: "server-head" }, button(tr("‹ 返回"), closeServer, "quiet", tr("返回服务器列表")), el("h2", { id: "server-title", tabIndex: -1, textContent: s.name || s.id }), views),
     about,
     loadCard(s),
   );
@@ -744,7 +777,7 @@ document.addEventListener("keydown", (e) => {
 
 function drawCosts() {
   const list = billed();
-  if (!list.length) return $("cost-body").replaceChildren(...noExport(state.accounts), hint(state.accounts.some((a) => a.result.busy) ? "正在读取账单…" : "还没有费用数据")), $("costs").firstElementChild.setAttribute("hidden", "");
+  if (!list.length) return $("cost-body").replaceChildren(...noExport(state.accounts), hint(state.accounts.some((a) => a.result.busy) ? tr("正在读取账单…") : tr("还没有费用数据"))), $("costs").firstElementChild.setAttribute("hidden", "");
   $("costs").firstElementChild.removeAttribute("hidden");
   if (!list.some((a) => a.id === pick.account)) pick.account = "";
   const chosen = pick.account ? list.filter((a) => a.id === pick.account) : list;
@@ -759,8 +792,8 @@ function drawCosts() {
   const now = chosen.map(today).sort().at(-1).slice(0, 7);
   const months = Array.from({ length: 12 }, (_, i) => shiftMonth(now, -i));
   if (!months.includes(pick.month)) pick.month = now;
-  fill("cost-account", [["", "全部账号"], ...list.map((a) => [a.id, a.name])], pick.account);
-  fill("cost-month", months.map((m) => [m, m === now ? "本月" : m]), pick.month);
+  fill("cost-account", [["", tr("全部账号")], ...list.map((a) => [a.id, a.name])], pick.account);
+  fill("cost-month", months.map((m) => [m, m === now ? tr("本月") : m]), pick.month);
   $("cost-body").replaceChildren(
     el(
       "div",
@@ -774,7 +807,7 @@ function drawCosts() {
           el(
             "div",
             { className: "card" },
-            el("h3", { textContent: `${pick.month === now ? "本月" : pick.month} 按产品（${c}），共 ${money(sum(products), c)}` }),
+            el("h3", { textContent: tr("{0} 按产品（{1}），共 {2}", pick.month === now ? tr("本月") : pick.month, c, money(sum(products), c)) }),
             ranked.length
               ? el(
                   "table",
@@ -785,14 +818,14 @@ function drawCosts() {
                     ...ranked.map(([name, n]) => {
                       const bar = el("div", { className: "bar" });
                       bar.style.width = Math.max(0, (n / top) * 100) + "%";
-                      return el("tr", {}, el("td", {}, name, bar), el("td", { className: "num", textContent: money(n, c) }));
+                      return el("tr", {}, el("td", {}, product(name), bar), el("td", { className: "num", textContent: money(n, c) }));
                     }),
                   ),
                 )
-              : hint("这个月没有花费"),
+              : hint(tr("这个月没有花费")),
           ),
           dailyChart(chosen, c),
-          el("div", { className: "card" }, el("h3", { textContent: `最近 12 个月（${c}）` }), columns(months.toReversed().map((m) => ({ label: Number(m.slice(5)) + "月", full: m, value: total(chosen, m, c) })), c, "每月花费")),
+          el("div", { className: "card" }, el("h3", { textContent: tr("最近 12 个月（{0}）", c) }), columns(months.toReversed().map((m) => ({ label: LANG === "zh" ? Number(m.slice(5)) + "月" : new Date(m + "-01T00:00").toLocaleDateString(LOCALE, { month: "short" }) /* 原文 */, full: m, value: total(chosen, m, c) })), c, tr("每月花费"))),
         ];
       }),
       ...noExport(chosen.length === list.length ? state.accounts : []),
@@ -811,8 +844,8 @@ function drawProblems() {
       for (const p of a.result.problems) groups.set(p.text, [...(groups.get(p.text) || []), p]);
       return [...groups].map(([text, list]) => {
         const since = Math.min(...list.map((p) => p.since || 0));
-        const names = list.slice(0, 3).map((p) => p.label).join("、") + (list.length > 3 ? ` 等 ${list.length} 项` : "");
-        return el("p", { className: "problem" }, `「${a.name}」${names}：${text}`, since ? el("small", { textContent: `显示的是 ${clock(since)} 的结果` }) : null);
+        const names = list.slice(0, 3).map(labelOf).join(tr("、")) + (list.length > 3 ? tr(" 等 {0} 项", list.length) : "");
+        return el("p", { className: "problem" }, tr("「{0}」{1}：{2}", a.name, names, said(text)), since ? el("small", { textContent: tr("显示的是 {0} 的结果", clock(since)) }) : null);
       });
     }),
   );
@@ -822,7 +855,7 @@ function drawProblems() {
 function drawUpdated() {
   const busy = state.accounts.some((a) => a.result.busy);
   const checked = Math.min(...state.accounts.map((a) => a.result.checked || 0));
-  $("updated").textContent = !state.accounts.length ? "" : busy ? "正在读取…" : checked && !opened ? ago(checked) + "更新" : "";
+  $("updated").textContent = !state.accounts.length ? "" : busy ? tr("正在读取…") : checked && !opened ? tr("{0}更新", ago(checked)) : "";
   $("refresh").hidden = !state.accounts.length;
   $("refresh").disabled = busy;
 }
@@ -864,7 +897,7 @@ let shown = "";
 async function load(quiet) {
   const r = await anypath.local("state");
   const next = JSON.parse(r.body);
-  if (r.status !== 200 || next.error) throw Error(next.error || "读取失败");
+  if (r.status !== 200 || next.error) throw Error(said(next.error) || tr("读取失败"));
   state = next;
   later();
   drawUpdated(); // 内容没变，时间也在走
@@ -908,13 +941,13 @@ async function begin() {
   let problem = "";
   if (!ready.local)
     problem = /windows|macos|linux/.test(ready.platform || "")
-      ? "插件程序还没有就绪，请稍后重新打开；一直不行时在插件详情里重新启用。"
-      : "「云资源」只能在 Windows、macOS 或 Linux 电脑上使用。";
+      ? tr("插件程序还没有就绪，请稍后重新打开；一直不行时在插件详情里重新启用。")
+      : tr("「云资源」只能在 Windows、macOS 或 Linux 电脑上使用。");
   else
     try {
       await load();
     } catch (e) {
-      problem = e.message;
+      problem = said(e);
     }
   $("unsupported").textContent = problem;
   $("unsupported").hidden = !problem;

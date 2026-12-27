@@ -36,7 +36,7 @@ type Service struct {
 	store   *Store
 	broken  error // the account list could not be read
 	net     network
-	notify  func(id, title, body string)
+	notify  func(id string, title, body bilingual)
 	open    func(address string) error
 	marks   *marks
 	access  access
@@ -56,7 +56,7 @@ type job struct {
 	err  error
 }
 
-func NewService(data, token string, proxy *httpproxy.Config, notify func(id, title, body string)) *Service {
+func NewService(data, token string, proxy *httpproxy.Config, notify func(id string, title, body bilingual)) *Service {
 	store, err := NewStore(data)
 	return &Service{token: token, store: store, broken: err, net: network{proxy}, notify: notify, open: browse, marks: newMarks(data),
 		boxes: map[string]*box{}, watchers: map[string]*watcher{}, jobs: map[string]*job{}, kept: map[string]bool{}}
@@ -477,6 +477,7 @@ func (s *Service) end(id string) {
 }
 
 func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	hear(r)
 	if subtle.ConstantTimeCompare([]byte(r.Header.Get("X-AnyPath-Token")), []byte(s.token)) != 1 {
 		answer(w, 403, map[string]string{"error": "forbidden"})
 		return

@@ -3,10 +3,21 @@
   "view": "web",
   "id": "org.anypath.business.currency",
   "name": "汇率计算器",
-  "version": "1.0.5",
-  "engines": { "anypath": ">=1.0.10" },
+  "version": "1.1.0",
+  "engines": {
+    "anypath": ">=1.0.12"
+  },
   "description": "选择币种并输入金额，同时换算成多种货币。汇率每日更新，断网时使用上次的汇率。",
   "icon": "chart",
-  "changelog": "币种图标改为国旗（非洲法郎和新台币仍用货币符号）",
-  "permissions": ["storage"]
+  "changelog": "增加英文界面，随 AnyPath 的语言切换。",
+  "permissions": [
+    "storage"
+  ],
+  "locales": {
+    "en": {
+      "name": "Currency Converter",
+      "description": "Enter an amount and see it in many currencies at once. Rates update daily; offline, the last ones are used.",
+      "changelog": "Added an English interface that follows the language of AnyPath."
+    }
+  }
 }

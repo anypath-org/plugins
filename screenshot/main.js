@@ -26,7 +26,7 @@
     try {
       body = r.body ? JSON.parse(r.body) : null;
     } catch {}
-    if (r.status !== 200) throw Error((body && body.error) || "操作失败");
+    if (r.status !== 200) throw Error(said(body && body.error) || tr("操作失败"));
     return body;
   }
   // 出错时提示；成功后读取最新状态。
@@ -38,7 +38,7 @@
       if (done) toast(done);
       draw(await call("state"));
     } catch (e) {
-      toast(e.message || "操作失败", "error");
+      toast(said(e) || tr("操作失败"), "error");
       refresh();
     } finally {
       busy = false;
@@ -60,17 +60,17 @@
     $("recent").replaceChildren(
       ...state.recent.map((s) => {
         const open = el("button", { type: "button", className: "thumb", onclick: () => run(() => call("open", "POST", { id: s.id })) });
-        open.setAttribute("aria-label", "打开 · " + s.name);
+        open.setAttribute("aria-label", tr("打开 · {0}", s.name));
         if (s.thumb) open.append(el("img", { src: "data:image/jpeg;base64," + s.thumb, alt: "" }));
-        const folder = el("button", { type: "button", className: "btn link", textContent: "所在目录", onclick: () => run(() => call("open", "POST", { id: s.id, folder: true })) });
-        folder.setAttribute("aria-label", "所在目录 · " + s.name);
+        const folder = el("button", { type: "button", className: "btn link", textContent: tr("所在目录"), onclick: () => run(() => call("open", "POST", { id: s.id, folder: true })) });
+        folder.setAttribute("aria-label", tr("所在目录 · {0}", s.name));
         return el("li", {}, open, el("div", { className: "row" }, el("small", { textContent: `${s.time} · ${s.w} × ${s.h}` }), folder));
       }),
     );
   }
 
   // 按键由 AnyPath 保管：这里只显示，修改时打开 AnyPath 的窗口。
-  const notes = { busy: "已被占用，请换一个", invalid: "按键无效，请换一个", unsupported: "当前系统不支持", off: "已停用" };
+  const notes = { busy: tr("已被占用，请换一个"), invalid: tr("按键无效，请换一个"), unsupported: tr("当前系统不支持"), off: tr("已停用") };
   let drawn = "";
   function drawKeys(list) {
     // 没有变化就不重画，免得换掉正要点的按钮。
@@ -80,8 +80,8 @@
     $("hotkeys").hidden = false;
     $("keys").replaceChildren(
       ...list.map((h) => {
-        const change = el("button", { type: "button", className: "btn", textContent: "修改", onclick: () => editKey(h.id) });
-        change.setAttribute("aria-label", "修改快捷键 · " + h.title);
+        const change = el("button", { type: "button", className: "btn", textContent: tr("修改"), onclick: () => editKey(h.id) });
+        change.setAttribute("aria-label", tr("修改快捷键 · {0}", h.title));
         const about = el("div", {}, el("span", { textContent: h.title }));
         if (notes[h.state]) about.append(el("small", { className: h.state === "off" ? "" : "error", textContent: notes[h.state] }));
         return el("div", { className: "setting" }, about, el("div", { className: "row" }, el("span", { className: "key", textContent: h.key ?? "" }), change));
@@ -93,7 +93,7 @@
     try {
       drawKeys(await anypath.hotkeys.edit(id));
     } catch (e) {
-      toast(e.message || "无法修改快捷键", "error");
+      toast(said(e) || tr("无法修改快捷键"), "error");
     }
   }
 
@@ -105,21 +105,21 @@
       const dir = await anypath.pickDirectory();
       if (!dir) return false;
       await call("settings", "PUT", { dir });
-    }, "已更改保存目录");
-  $("standard").onclick = () => run(() => call("settings", "PUT", { dir: "" }), "已恢复默认目录");
-  $("format").onchange = () => run(() => call("settings", "PUT", { format: $("format").value }), "已保存");
+    }, tr("已更改保存目录"));
+  $("standard").onclick = () => run(() => call("settings", "PUT", { dir: "" }), tr("已恢复默认目录"));
+  $("format").onchange = () => run(() => call("settings", "PUT", { format: $("format").value }), tr("已保存"));
 
   (async () => {
     const info = await anypath.ready;
     if (!info.local) {
       // 电脑上没有程序：还在下载，或启动失败（插件中心会显示原因）。
-      if (info.platform === "windows" || info.platform === "macos") $("unsupported").textContent = "插件程序还没有就绪，请稍后重新打开。";
+      if (info.platform === "windows" || info.platform === "macos") $("unsupported").textContent = tr("插件程序还没有就绪，请稍后重新打开。");
       return ($("unsupported").hidden = false);
     }
     try {
       draw(await call("state"));
     } catch (e) {
-      $("failed").textContent = "无法读取设置：" + (e.message || "插件程序没有响应");
+      $("failed").textContent = tr("无法读取设置：{0}", (said(e) || tr("插件程序没有响应")));
       return ($("failed").hidden = false);
     }
     $("home").hidden = false;

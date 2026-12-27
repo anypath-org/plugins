@@ -29,8 +29,8 @@ function shortTime(ms, now = Date.now()) {
   const clock = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
   const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
   const days = Math.round((day(n) - day(d)) / 86400000);
-  if (days === 0) return "今天 " + clock;
-  if (days === 1) return "昨天 " + clock;
+  if (days === 0) return tr("今天 {0}", clock);
+  if (days === 1) return tr("昨天 {0}", clock);
   if (d.getFullYear() === n.getFullYear()) return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${clock}`;
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
@@ -69,7 +69,7 @@ const parentPath = (path) => path.split("/").slice(0, -1).join("/");
 
 // 文件夹在前，再按所选列排序；名称按自然顺序比较。
 function sortEntries(list, key = "name", desc = false) {
-  const collator = new Intl.Collator("zh-CN", { numeric: true, sensitivity: "base" });
+  const collator = new Intl.Collator(LOCALE, { numeric: true, sensitivity: "base" });
   const by = {
     name: (a, b) => collator.compare(a.name, b.name),
     size: (a, b) => (a.size || 0) - (b.size || 0) || collator.compare(a.name, b.name),
@@ -130,11 +130,11 @@ function playable(name) {
 }
 
 const routes = {
-  local: "本机",
-  direct: "直连",
-  relay: "组网中继",
-  mesh: "组网",
-  server: "经服务器转发",
+  local: tr("本机"),
+  direct: tr("直连"),
+  relay: tr("组网中继"),
+  mesh: tr("组网"),
+  server: tr("经服务器转发"),
 };
 const routeText = (r) => routes[r] || "";
 
@@ -178,21 +178,21 @@ async function uploadFile(call, { share, path, file, overwrite = false, resume =
     if (r.status === 412) return "exists";
     if (r.status === 409) {
       const { offset: at, error } = decode(r);
-      if (typeof at !== "number" && error) throw Error(error);
-      if (typeof at !== "number" || ++failures > retries) throw Error("上传位置不一致");
+      if (typeof at !== "number" && error) throw Error(said(error));
+      if (typeof at !== "number" || ++failures > retries) throw Error(tr("上传位置不一致"));
       offset = at;
       continue;
     }
     if (r.status >= 400) {
       const msg = (() => {
         try {
-          return decode(r).error;
+          return said(decode(r).error);
         } catch {
           return "";
         }
       })();
       if (r.status >= 500 && ++failures <= retries) continue;
-      throw Error(msg || "上传失败（" + r.status + "）");
+      throw Error(msg || tr("上传失败（{0}）", r.status));
     }
     const body = decode(r);
     failures = 0;

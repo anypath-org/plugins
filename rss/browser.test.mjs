@@ -2,6 +2,7 @@
 // 网上的订阅源、空间的同步数据和设备间通道是模拟的。
 // 从主仓库根目录运行：node ../plugins/rss/browser.test.mjs（SHOTS=<目录> 保存截图）
 import assert from "node:assert/strict";
+import { english } from "../english.mjs";
 import { execFileSync, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdtempSync, readFileSync } from "node:fs";
@@ -10,7 +11,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { view as bundle } from "../native.mjs";
+import { view as bundle, reader } from "../native.mjs";
 import { names } from "./build.mjs";
 
 const host = resolve(process.env.ANYPATH || process.cwd());
@@ -20,7 +21,7 @@ const { prepare } = await import(join(host, "web/src/platform/web/document.ts"))
 
 const work = mkdtempSync(join(tmpdir(), "rss-"));
 execFileSync("go", ["build", "-tags", "fake", "-o", join(work, "program"), "."], { cwd: join(here, "../rss-service") });
-const read = (name) => readFileSync(join(here, name), "utf8");
+const read = reader(here);
 const program = { url: "https://releases.anypath.org/plugins/org.anypath.business.rss/1.0.0/linux-x64", size: 1, sha256: "0".repeat(64) };
 bundle({ ...JSON.parse(read("manifest.json")), programs: { "linux-x64": program } }, Object.fromEntries(names.map((n) => [n, read(n)])), join(work, "plugin.json"));
 const { html } = JSON.parse(readFileSync(join(work, "plugin.json"), "utf8"));
@@ -87,7 +88,7 @@ async function open({ theme = "", width = 1200, title = { height: 56, left: 0, r
     if (m.call) {
       const d = devices.list.find((x) => x.id === m.call[0]);
       if (!d?.online || d.dead) return { fail: "设备无法访问" };
-      assert.equal(m.call[1], "rss");
+      assert.equal(m.call[1], "rss", { data: ["新闻", "正文"] });
       return program_("/svc/rss/" + m.call[2], m.call[3]);
     }
   });
@@ -416,6 +417,7 @@ try {
   const bar = await wide.view.locator("body").evaluate((x) => ({ free: window.free, add: x.querySelector("#more").getBoundingClientRect().right }));
   assert.ok(bar.add <= 1200 - 138 && bar.free[1] - bar.free[0] > 200, JSON.stringify(bar));
   await shot(wide, "dark");
+  await english(wide.tab, "rss", { data: ["新闻", "正文"] });
   assert.deepEqual(errors, []);
   console.log("RSS view passed");
 } catch (e) {

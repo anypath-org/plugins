@@ -3,22 +3,17 @@
 //   node ../plugins/pomodoro/browser.test.mjs
 // SHOTS=<目录> 时保存浅色、深色和 360 宽的截图。
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { english } from "../english.mjs";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join, resolve } from "node:path";
+import { pack as bundle } from "../web.mjs";
 
 const host = resolve(process.env.ANYPATH || process.cwd());
-const here = dirname(fileURLToPath(import.meta.url));
 const { chromium } = createRequire(join(host, "web/package.json"))("playwright");
 const out = join(mkdtempSync(join(tmpdir(), "pomodoro-")), "plugin.json");
-execFileSync(
-  process.execPath,
-  ["--experimental-strip-types", "packages/sdk-js/build.mjs", here, out],
-  { cwd: host },
-);
+bundle("pomodoro", out);
 const manifest = JSON.parse(readFileSync(out, "utf8"));
 const MIN = 60000;
 
@@ -34,7 +29,7 @@ function push(except) {
 const browser = await chromium.launch({ executablePath: process.env.CHROME });
 // 一个插件实例。platform、background、device 即 anypath.ready 的结果；
 // skew 为本机时钟相对服务器的偏差。
-async function instance({ platform, background = false, device, skew = 0, width = 420 }) {
+async function instance({ platform, background = false, device, skew = 0, width = 420, language = "zh" }) {
   const page = await browser.newPage({ viewport: { width, height: 860 } });
   page.setDefaultTimeout(5000);
   page.on("pageerror", (e) => {
@@ -58,7 +53,7 @@ async function instance({ platform, background = false, device, skew = 0, width 
     return { ok: true, revision: space.revision, time: serverTime() };
   });
   await page.addInitScript(
-    ({ info, skew }) => {
+    ({ info, skew, language }) => {
       // 本机时钟偏差。
       const real = Date.now;
       Date.now = () => real() + skew;
@@ -89,6 +84,7 @@ async function instance({ platform, background = false, device, skew = 0, width 
       };
       window.anypath = {
         apiVersion: 1,
+        language,
         ready: Promise.resolve(info),
         theme: "light",
         onTheme() {},
@@ -119,7 +115,7 @@ async function instance({ platform, background = false, device, skew = 0, width 
         },
       };
     },
-    { info: { platform, background, device, mesh: false }, skew },
+    { info: { platform, background, device, mesh: false }, skew, language },
   );
   await page.route("http://plugin.test/", (r) =>
     r.fulfill({ contentType: "text/html", body: manifest.html }),
@@ -274,6 +270,8 @@ try {
     await aPage.page.evaluate(() => (document.body.style.background = "#101419"));
     await aPage.page.screenshot({ path: join(process.env.SHOTS, "pomodoro-dark.png"), fullPage: true });
   }
+  const en = await instance({ platform: "windows", device: "E", language: "en" });
+  await english(en.page, "pomodoro", { view: en.page.locator("body"), load: () => en.page.reload() });
   console.log("pomodoro browser ok");
 } finally {
   await browser.close();

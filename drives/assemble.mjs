@@ -35,6 +35,8 @@ function index() {
 export const manifest = () => JSON.parse(own("manifest.json"));
 export const files = () => ({
   "index.html": index(),
+  "language.js": shared("../language.js"),
+  "en.js": shared("en.js") + own("en.js"),
   "logic.js": shared("logic.js"),
   "product.js": own("product.js"),
   "main.js": shared("main.js"),

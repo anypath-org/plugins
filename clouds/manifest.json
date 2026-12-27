@@ -3,11 +3,23 @@
   "view": "native",
   "id": "org.anypath.business.clouds",
   "name": "云资源",
-  "version": "1.5.2",
-  "engines": { "anypath": ">=1.0.11" },
+  "version": "1.6.0",
+  "engines": {
+    "anypath": ">=1.0.12"
+  },
   "description": "一处查看阿里云和谷歌云的服务器、费用和余额，快到期或花费异常时提醒。只读取、不修改；密钥只发往云厂商。可选端到端加密，把配置同步到自己的其他电脑。",
-  "changelog": "指着监控曲线时，时间写在竖线下；鼠标停着不动会回到最新，不再挡住自动刷新。服务器详情不再显示列表的更新时间。",
+  "changelog": "增加英文界面，随 AnyPath 的语言切换。提醒也有英文。",
   "icon": "server",
   "network": true,
-  "permissions": ["notifications", "sync"]
+  "permissions": [
+    "notifications",
+    "sync"
+  ],
+  "locales": {
+    "en": {
+      "name": "Cloud Resources",
+      "description": "See the servers, costs and balances of Alibaba Cloud and Google Cloud in one place, with notifications before servers expire or when costs jump. Read-only; keys go only to the provider. Settings can sync to your other computers, encrypted end to end.",
+      "changelog": "Added an English interface that follows the language of AnyPath. Notifications too."
+    }
+  }
 }

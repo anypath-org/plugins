@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
+import "../language.js";
 const require = createRequire(import.meta.url);
 const { CURRENCIES } = require("./currencies.js");
 const { convert, parseAmount, format, search, normalize, restore, stale, symbol, hue, plain, move } =

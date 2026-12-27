@@ -28,12 +28,13 @@ func NewService(data, token string) *Service {
 var open = openPage
 
 type request struct {
-	URL   string           `json:"url"`
-	ID    string           `json:"id"`
-	URLs  []string         `json:"urls"`
-	Have  map[string]int64 `json:"have"` // what the view has: address → rev
-	Force bool             `json:"force"`
-	Words string           `json:"words"`
+	URL    string           `json:"url"`
+	ID     string           `json:"id"`
+	URLs   []string         `json:"urls"`
+	Have   map[string]int64 `json:"have"` // what the view has: address → rev
+	Force  bool             `json:"force"`
+	Words  string           `json:"words"`
+	Locale string           `json:"locale"` // 界面语言，搜索时用
 }
 
 type feedState struct {
@@ -104,7 +105,7 @@ func (s *Service) operation(ctx context.Context, name string, body []byte, lan b
 	case "peek":
 		return s.cache.fetch.Peek(ctx, r.URL, lan)
 	case "search":
-		return s.cache.fetch.Search(ctx, r.Words)
+		return s.cache.fetch.Search(ctx, r.Words, r.Locale)
 	case "open":
 		if !lan {
 			break

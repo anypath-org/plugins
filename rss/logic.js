@@ -69,7 +69,7 @@ function save(doc) {
     const days = [...doc.read.values()].flatMap((r) => [...r.ids.values()]).sort((a, b) => a - b);
     if (!days.length) {
       const marks = [...doc.read.values()].filter((r) => r.unread.size);
-      if (!marks.length) throw Error("订阅和收藏太多，同步空间放不下，请先删掉一些");
+      if (!marks.length) throw Object.assign(Error(tr("订阅和收藏太多，同步空间放不下，请先删掉一些")), { full: true });
       for (const r of marks) r.unread.clear();
     } else {
       doc.floor = Math.max(doc.floor, days[Math.floor(days.length / 4)]);
@@ -92,7 +92,7 @@ const OPS = {
   add(doc, url, title, group, before) {
     const old = doc.feeds.find((f) => f.url === url);
     if (old) return;
-    if (doc.feeds.length >= MAX_FEEDS) throw Error(`最多 ${MAX_FEEDS} 个订阅`);
+    if (doc.feeds.length >= MAX_FEEDS) throw Error(tr("最多 {0} 个订阅", MAX_FEEDS));
     const key = keyOf(url);
     doc.feeds.push({ url, key, title: str(title, 100), group: str(group, 40) });
     doc.read.set(key, { before, ids: new Map(), unread: new Set() });
@@ -132,7 +132,7 @@ const OPS = {
   },
   star(doc, star) {
     if (doc.stars.some((s) => s.id === star.id && s.key === star.key)) return;
-    if (doc.stars.length >= MAX_STARS) throw Error(`最多收藏 ${MAX_STARS} 篇`);
+    if (doc.stars.length >= MAX_STARS) throw Error(tr("最多收藏 {0} 篇", MAX_STARS));
     doc.stars.unshift({ ...star, title: str(star.title, 120), feed: str(star.feed, 60) });
   },
   unstar(doc, key, id) {
@@ -154,7 +154,7 @@ function writeOpml(feeds, titleOf) {
 }
 function readOpml(text) {
   const doc = new DOMParser().parseFromString(text.trim(), "text/xml");
-  if (doc.querySelector("parsererror") || !doc.querySelector("opml, outline")) throw Error("这不是 OPML 文件");
+  if (doc.querySelector("parsererror") || !doc.querySelector("opml, outline")) throw Error(tr("这不是 OPML 文件"));
   const out = [];
   for (const o of doc.querySelectorAll("outline")) {
     const url = (o.getAttribute("xmlUrl") || o.getAttribute("xmlurl") || "").trim();
@@ -168,7 +168,7 @@ function readOpml(text) {
     const up = o.parentElement?.localName === "outline" ? o.parentElement : null;
     out.push({ url: clean, title: o.getAttribute("title") || o.getAttribute("text") || "", group: up ? up.getAttribute("title") || up.getAttribute("text") || "" : "" });
   }
-  if (!out.length) throw Error("文件里没有订阅");
+  if (!out.length) throw Error(tr("文件里没有订阅"));
   return out;
 }
 if (typeof module !== "undefined") module.exports = { load, save, write, apply, isRead, keyOf, dayOf, writeOpml, readOpml, LIMIT };

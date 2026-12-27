@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { reader } from "../native.mjs";
 // The confirm button names what happens: 安装, 升级到 x, 重新安装 or 降级到 x.
 const confirmInstall = /^(安装|重新安装|[升降]级到 \S+)$/;
 
@@ -23,10 +24,11 @@ const { nativeOrigin, nativeSpace, officialMarket, spaceInfo } = await import(
 const work = mkdtempSync(join(tmpdir(), "files-"));
 // The view as files/build.mjs bundles it, with a program listed for a
 // desktop target: browsers and Android install the view alone.
+const read = reader(here);
 const source = join(work, "source");
 mkdirSync(source);
-for (const name of ["index.html", "logic.js", "product.js", "main.js", "local.js", "sync.js", "style.css"])
-  writeFileSync(join(source, name), readFileSync(join(here, name)));
+for (const name of ["index.html", "language.js", "en.js", "logic.js", "product.js", "main.js", "local.js", "sync.js", "style.css"])
+  writeFileSync(join(source, name), read(name));
 writeFileSync(
   join(source, "manifest.json"),
   JSON.stringify({
@@ -111,7 +113,7 @@ const shot = (page, name) => (process.env.SHOTS ? page.screenshot({ path: join(p
 const browser = await chromium.launch({ executablePath: process.env.CHROME });
 try {
   // ---- Browser: everything goes through the space server ----
-  const p = await browser.newPage({ viewport: { width: 1100, height: 820 }, acceptDownloads: true });
+  const p = await browser.newPage({ locale: "zh-CN", viewport: { width: 1100, height: 820 }, acceptDownloads: true });
   p.setDefaultTimeout(8000);
   p.on("pageerror", (e) => console.error(e));
   // A controllable clock shows the plugin does not refresh on a timer.
@@ -322,6 +324,7 @@ try {
 
   // ---- Android: only browse, preview and download ----
   const a = await browser.newPage({
+    locale: "zh-CN",
     viewport: { width: 400, height: 820 },
     userAgent: "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36",
   });

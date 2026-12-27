@@ -4,6 +4,7 @@
 use crate::card::{self, Act, Card};
 use crate::editor::{Editor, Input, Key as EditKey, Out};
 use crate::img::{Img, Rect};
+use crate::language::say;
 use crate::stitch::{Step, Stitcher};
 use crate::store::{Format, Store};
 use crate::sys::{self, Front, Mon, Role};
@@ -118,7 +119,7 @@ pub fn run(data: &Path, resume: Option<String>, serve: impl FnOnce(Proxy) + Send
     let mut builder = EventLoop::<Msg>::with_user_event();
     sys::event_loop(&mut builder);
     let events = builder.build().unwrap_or_else(|e| {
-        eprintln!("无法使用桌面：{e}");
+        eprintln!("无法使用桌面：{e}"); // 原文，只用于测试
         std::process::exit(1)
     });
     events.set_control_flow(ControlFlow::Wait);
@@ -165,7 +166,7 @@ impl App {
         let role = if matches!(view, View::Editor(_)) { Role::Overlay } else { Role::Float };
         let (position, size) = sys::place(&mon, r);
         let a = Window::default_attributes()
-            .with_title("AnyPath 截图")
+            .with_title(say("AnyPath 截图"))
             .with_decorations(false)
             .with_resizable(false)
             .with_visible(false)
@@ -396,7 +397,7 @@ impl App {
         let h = (room.1 * 0.8).max(400.0);
         let (corner, _) = sys::place(&mon, Rect::new(((mon.w as f64 - w * ui) / 2.0) as i32, ((mon.h as f64 - h * ui) / 2.0) as i32, 1, 1));
         let a = Window::default_attributes()
-            .with_title("长截图")
+            .with_title(say("长截图"))
             .with_visible(false)
             .with_position(corner)
             .with_min_inner_size(LogicalSize::new(480.0, 320.0))
@@ -690,7 +691,7 @@ impl ApplicationHandler<Msg> for App {
                         && self.long.is_some()
                     {
                         c.warn = step == Step::Lost;
-                        c.text = if c.warn { "对不上了，请往回滚一点\n已截内容不会丢".into() } else { format!("已截 {height} 像素高\n再按一次快捷键也可完成") };
+                        c.text = if c.warn { say("对不上了，请往回滚一点\n已截内容不会丢") } else { say(&format!("已截 {height} 像素高\n再按一次快捷键也可完成")) };
                         c.preview = Some(preview);
                         w.window.request_redraw();
                         break;
@@ -851,7 +852,7 @@ impl App {
             return Reply::Ok(json!(list));
         };
         let Some(id) = self.wins.iter().find(|(_, w)| kind(w) == want).map(|(i, _)| *i) else {
-            return Reply::Err(format!("没有窗口 {want}"));
+            return Reply::Err(format!("没有窗口 {want}")); // 原文，只用于测试
         };
         let button = |name: &str| {
             Some(match name {
@@ -883,7 +884,7 @@ impl App {
                 View::Editor(e) => button(name).and_then(|b| e.find(b)),
                 _ => None,
             };
-            return p.map_or_else(|| Reply::Err(format!("没有按钮 {name}")), |p| Reply::Ok(json!([p.0, p.1])));
+            return p.map_or_else(|| Reply::Err(format!("没有按钮 {name}")), |p| Reply::Ok(json!([p.0, p.1]))); // 原文，只用于测试
         }
         if let Some(a) = v["act"].as_str() {
             self.card(id, match a { "finish" => Act::Finish, "cancel" => Act::Cancel, "reveal" => Act::Reveal, "permission" => Act::Permission, _ => Act::Close });
@@ -899,7 +900,7 @@ impl App {
                 "text" => Input::Text(e[1].as_str().unwrap_or("").into()),
                 "escape" => Input::Key(EditKey::Escape),
                 "command" => Input::Command(e[1].as_str().and_then(|s| s.chars().next()).unwrap_or(' '), false),
-                other => return Reply::Err(format!("没有输入 {other}")),
+                other => return Reply::Err(format!("没有输入 {other}")), // 原文，只用于测试
             };
             self.input(el, id, input);
         }

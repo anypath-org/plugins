@@ -146,11 +146,11 @@ var roleAttrs = map[imap.MailboxAttr]string{
 
 // Servers without SPECIAL-USE are read by their usual names.
 var roleNames = map[string]string{
-	"sent": "sent", "sent messages": "sent", "sent items": "sent", "sent mail": "sent", "已发送": "sent", "已发送邮件": "sent", "已发邮件": "sent",
-	"drafts": "drafts", "draft": "drafts", "草稿": "drafts", "草稿箱": "drafts",
-	"trash": "trash", "deleted messages": "trash", "deleted items": "trash", "deleted": "trash", "已删除": "trash", "已删除邮件": "trash",
-	"junk": "junk", "junk email": "junk", "junk e-mail": "junk", "spam": "junk", "bulk mail": "junk", "垃圾邮件": "junk", "垃圾箱": "junk",
-	"archive": "archive", "归档": "archive",
+	"sent": "sent", "sent messages": "sent", "sent items": "sent", "sent mail": "sent", "已发送": "sent", "已发送邮件": "sent", "已发邮件": "sent", // 原文
+	"drafts": "drafts", "draft": "drafts", "草稿": "drafts", "草稿箱": "drafts", // 原文
+	"trash": "trash", "deleted messages": "trash", "deleted items": "trash", "deleted": "trash", "已删除": "trash", "已删除邮件": "trash", // 原文
+	"junk": "junk", "junk email": "junk", "junk e-mail": "junk", "spam": "junk", "bulk mail": "junk", "垃圾邮件": "junk", "垃圾箱": "junk", // 原文
+	"archive": "archive", "归档": "archive", // 原文
 }
 var roleOrder = []string{"inbox", "drafts", "sent", "archive", "junk", "trash", "", "all"}
 

@@ -191,9 +191,9 @@ func dialog(script string, args ...string) error {
 }
 
 func (macSystem) Alert(text string) {
-	dialog(`display alert "代理启动" message (item 1 of argv)`, text)
+	dialog(`display alert (item 1 of argv) message (item 2 of argv)`, say("代理启动"), text)
 }
 
 func (macSystem) Confirm(text, ok string) bool {
-	return dialog(`display dialog (item 1 of argv) with title "代理启动" buttons {"取消", item 2 of argv} default button 2 cancel button 1 with icon caution`, text, ok) == nil
+	return dialog(`display dialog (item 1 of argv) with title (item 3 of argv) buttons {item 4 of argv, item 2 of argv} default button 2 cancel button 1 with icon caution`, text, ok, say("代理启动"), say("取消")) == nil
 }

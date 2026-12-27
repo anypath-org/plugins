@@ -24,7 +24,7 @@ function articleBody(html, base) {
       if (DROP.has(tag) || depth > 60) continue;
       if (tag === "iframe") {
         const at = link(n.getAttribute("src") || "");
-        if (at) to.append(Object.assign(document.createElement("a"), { href: at, textContent: "内嵌内容：" + new URL(at).host }));
+        if (at) to.append(Object.assign(document.createElement("a"), { href: at, textContent: tr("内嵌内容：{0}", new URL(at).host) }));
         continue;
       }
       if (!KEEP.has(tag)) {

@@ -2,6 +2,7 @@
 // 和本机（同步方），中间是模拟的设备程序出站入口。界面放进与宿主相同的隔离框架。
 // 从主仓库根目录运行：node ../plugins/files/sync.test.mjs
 import assert from "node:assert/strict";
+import { english } from "../english.mjs";
 import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, utimesSync, writeFileSync, existsSync } from "node:fs";
 import { createServer, request } from "node:http";
@@ -10,11 +11,12 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
+import { reader } from "../native.mjs";
 
 const host = resolve(process.env.ANYPATH || process.cwd());
 const here = dirname(fileURLToPath(import.meta.url));
 const { chromium } = createRequire(join(host, "web/package.json"))("playwright");
-const read = (name) => readFileSync(join(here, name), "utf8");
+const read = reader(here);
 const work = mkdtempSync(join(tmpdir(), "files-sync-"));
 const program = join(work, "files-service");
 execFileSync("go", ["build", "-o", program, "."], { cwd: join(here, "../files-service") });
@@ -105,8 +107,8 @@ window.anypath = {
 const page = () =>
   read("index.html")
     .replace('<link rel="stylesheet" href="style.css" />', `<style>${read("style.css")}</style>`)
-    .replace('<script src="logic.js"></script>', `<script>${bridge}</script><script>${read("logic.js")}</script>`)
-    .replace(/<script src="(product|main|local|sync)\.js"><\/script>/g, (_, name) => `<script>${read(name + ".js")}</script>`);
+    .replace("<script src", () => `<script>${bridge}</script><script src`)
+    .replace(/<script src="([\w.-]+)"><\/script>/g, (_, name) => `<script>${read(name)}</script>`);
 
 async function open(browser, local) {
   const tab = await browser.newPage({ viewport: { width: 1100, height: 760 } });
@@ -241,6 +243,7 @@ try {
   assert.match(await task.innerText(), /同步到本机/);
   assert.equal(text(join(target, "海边.jpg")), "sea v2");
   assert.deepEqual(errors, []);
+  await english(tab, "files");
   await tab.close();
 
   // 旧客户端：设备程序不能替程序访问其他设备，提示更新 AnyPath。

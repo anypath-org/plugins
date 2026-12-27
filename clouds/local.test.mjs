@@ -3,15 +3,17 @@
 // 程序当作同一账号的两台电脑，空间服务器上的同步数据由本文件模拟。
 // 从主仓库根目录运行：node ../plugins/clouds/local.test.mjs
 import assert from "node:assert/strict";
+import { english } from "../english.mjs";
 import { execFileSync, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { names } from "./build.mjs";
+import { reader } from "../native.mjs";
 
 const host = resolve(process.env.ANYPATH || process.cwd());
 const here = dirname(fileURLToPath(import.meta.url));
@@ -69,7 +71,7 @@ function synced(op, value, revision) {
   return { ok: true, revision: space.revision, time: Date.now() };
 }
 
-const read = (name) => readFileSync(join(here, name), "utf8");
+const read = reader(here);
 const page = (theme, title) => {
   const bridge = `(() => { let n = 0, listen; const waiting = new Map();
     addEventListener("message", (e) => { if (e.data.changed) listen?.(e.data.changed); else waiting.get(e.data.n)?.(e.data.r); });
@@ -80,9 +82,9 @@ const page = (theme, title) => {
       local: (path, init) => send({ path, init }),
       sync: { get: () => send({ sync: "get" }), set: (value, revision) => send({ sync: "set", value, revision }), onChange: (f) => { listen = f; } },
     }; })()`;
-  assert.deepEqual(names, ["index.html", "main.js", "settings.js", "style.css"]);
+  assert.deepEqual(names, ["index.html", "language.js", "en.js", "main.js", "settings.js", "style.css"]);
   let html = read("index.html").replace('<link rel="stylesheet" href="style.css" />', () => `<style>${theme || ""}</style><style>${read("style.css")}</style>`);
-  for (const name of ["main.js", "settings.js"]) html = html.replace(`<script src="${name}"></script>`, () => `<script>${read(name)}</script>`);
+  html = html.replace(/<script src="([\w.-]+)"><\/script>/g, (_, name) => `<script>${read(name)}</script>`);
   return prepare(html, bridge);
 };
 const dark =
@@ -492,6 +494,7 @@ try {
     Date.now = () => now() + 180000;
   });
   await a.view.locator("#updated", { hasText: "3 分钟前更新" }).waitFor({ timeout: 20000 });
+  await english(a.tab, "clouds", { data: ["谷歌云"] });
   assert.deepEqual(errors, []);
   console.log("Clouds view passed");
 } catch (e) {

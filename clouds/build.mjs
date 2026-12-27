@@ -1,13 +1,12 @@
 // Builds the 云资源 native plugin: the view in this directory and the program
 // in ../clouds-service. Usage: see ../native.mjs.
-import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { build } from "../native.mjs";
+import { build, reader } from "../native.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const read = (name) => readFileSync(join(here, name), "utf8");
-export const names = ["index.html", "main.js", "settings.js", "style.css"];
+const read = reader(here);
+export const names = ["index.html", "language.js", "en.js", "main.js", "settings.js", "style.css"];
 if (process.argv[1] === fileURLToPath(import.meta.url))
   build({
     program: join(here, "../clouds-service"),

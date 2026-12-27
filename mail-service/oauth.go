@@ -215,19 +215,19 @@ func (s *Service) SignIn(a Account) (*signIn, error) {
 		first := false
 		once.Do(func() { first = true })
 		if !first {
-			page(w, "请回到 AnyPath 查看结果。")
+			page(w, r, "请回到 AnyPath 查看结果。")
 			return
 		}
 		if q.Get("error") != "" || q.Get("code") == "" {
-			page(w, "没有完成登录，可以关闭此页，回到 AnyPath 重试。")
+			page(w, r, "没有完成登录，可以关闭此页，回到 AnyPath 重试。")
 			f.finish(errors.New("已取消微软登录"))
 			return
 		}
 		err := s.accept(ctx, a, q.Get("code"), verifier, redirect)
 		if err != nil {
-			page(w, "登录没有成功："+explain(err).Error())
+			page(w, r, "登录没有成功："+explain(err).Error())
 		} else {
-			page(w, "登录成功，可以关闭此页，回到 AnyPath。")
+			page(w, r, "登录成功，可以关闭此页，回到 AnyPath。")
 		}
 		f.finish(err)
 	})}
@@ -254,11 +254,15 @@ func (s *Service) SignIn(a Account) (*signIn, error) {
 	return f, nil
 }
 
-func page(w http.ResponseWriter, text string) {
+func page(w http.ResponseWriter, r *http.Request, text string) {
+	title := "AnyPath 邮箱"
+	if !strings.HasPrefix(r.Header.Get("Accept-Language"), "zh") {
+		title, text = english(title, 0), english(text, 0)
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
-	fmt.Fprintf(w, `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>AnyPath 邮箱</title><p style="font:16px/1.6 system-ui;max-width:32em;margin:20vh auto;padding:0 16px">%s</p>`, html.EscapeString(text))
+	fmt.Fprintf(w, `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>%s</title><p style="font:16px/1.6 system-ui;max-width:32em;margin:20vh auto;padding:0 16px">%s</p>`, title, html.EscapeString(text))
 }
 
 func (s *Service) accept(ctx context.Context, a Account, code, verifier, redirect string) error {

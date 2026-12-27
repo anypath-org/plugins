@@ -28,7 +28,7 @@ type Service struct {
 	env    []string
 	proxy  string // the client's
 	shells []shell
-	notify func(id, title, body string)
+	notify func(id string, title, body bilingual)
 
 	mu       sync.Mutex
 	settings Settings
@@ -41,7 +41,7 @@ type Service struct {
 	parts     string // folder of uploads taken over from the view
 }
 
-func NewService(data, token string, env []string, notify func(id, title, body string)) *Service {
+func NewService(data, token string, env []string, notify func(id string, title, body bilingual)) *Service {
 	file := filepath.Join(data, "settings.json")
 	proxy, env := hostProxy(env)
 	parts := filepath.Join(data, "uploads")
@@ -108,7 +108,7 @@ func (s *Service) find(id string) (*session, error) {
 }
 
 // told shows a notice for a session, if the user wants them.
-func (s *Service) told(x *session, text string) {
+func (s *Service) told(x *session, text bilingual) {
 	s.mu.Lock()
 	on := s.settings.Notify
 	s.mu.Unlock()
@@ -116,11 +116,12 @@ func (s *Service) told(x *session, text string) {
 		return
 	}
 	v := x.view()
-	name := v.Name
-	if name == "" {
-		name = v.Kind
+	name := asIs(v.Name)
+	if v.Name == "" {
+		name = both(v.Kind)
 		if v.Dir != "" && !v.Remote {
-			name += " · " + filepath.Base(v.Dir)
+			name.zh += " · " + filepath.Base(v.Dir)
+			name.en += " · " + filepath.Base(v.Dir)
 		}
 	}
 	s.notify(x.id, name, text)
@@ -377,6 +378,7 @@ func (s *Service) operation(ctx context.Context, name string, r request) (any, e
 }
 
 func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	hear(r)
 	if subtle.ConstantTimeCompare([]byte(r.Header.Get("X-AnyPath-Token")), []byte(s.token)) != 1 {
 		answer(w, 403, map[string]string{"error": "forbidden"})
 		return

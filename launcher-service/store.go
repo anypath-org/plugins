@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -42,6 +43,8 @@ type config struct {
 	// the host and still need it.
 	Seen string `json:"seen,omitempty"`
 	Apps []App  `json:"apps"`
+	// Language is the interface's, for shortcuts and their dialogs.
+	Language string `json:"language,omitempty"`
 }
 
 // Store keeps the apps and the proxy address in the plugin's data directory.
@@ -63,6 +66,7 @@ func OpenStore(data string) (*Store, error) {
 	if err := json.Unmarshal(b, &s.c); err != nil {
 		return nil, errors.New("设置文件已损坏：" + s.file)
 	}
+	speaksEnglish.Store(s.c.Language == "en")
 	return s, nil
 }
 
@@ -76,6 +80,22 @@ func (s *Store) save() error {
 		return err
 	}
 	return os.Rename(tmp, s.file)
+}
+
+// Hear keeps the language of the interface once it changes.
+func (s *Store) Hear(r *http.Request) error {
+	hear(r)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	language := ""
+	if speaksEnglish.Load() {
+		language = "en"
+	}
+	if language == s.c.Language {
+		return nil
+	}
+	s.c.Language = language
+	return s.save()
 }
 
 var proxyHost = regexp.MustCompile(`^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*$`)

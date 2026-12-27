@@ -53,12 +53,13 @@ func TestMoney(t *testing.T) {
 
 type rig struct {
 	*Service
-	t     *testing.T
-	cloud *fakecloud.Cloud
-	data  string
-	mu    sync.Mutex
-	told  []string
-	clock time.Time
+	t       *testing.T
+	cloud   *fakecloud.Cloud
+	data    string
+	mu      sync.Mutex
+	told    []string
+	english []string
+	clock   time.Time
 }
 
 func newRig(t *testing.T, cloud *fakecloud.Cloud) *rig {
@@ -69,10 +70,11 @@ func newRig(t *testing.T, cloud *fakecloud.Cloud) *rig {
 
 func (r *rig) open() {
 	transport = func() *http.Transport { return fakecloud.Transport(r.cloud.Address()) }
-	s := NewService(r.data, "token", nil, func(_, title, body string) {
+	s := NewService(r.data, "token", nil, func(_ string, title, body bilingual) {
 		r.mu.Lock()
 		defer r.mu.Unlock()
-		r.told = append(r.told, title+"："+body)
+		r.told = append(r.told, title.zh+"："+body.zh)
+		r.english = append(r.english, title.en+": "+body.en)
 	})
 	if s.broken != nil {
 		r.t.Fatal(s.broken)
@@ -356,6 +358,14 @@ func TestAlerts(t *testing.T) {
 	r.settle(id)
 	got := strings.Join(r.notices(), "\n")
 	for _, s := range []string{"余额不足：「公司」的余额是 ¥50.00，低于 ¥100.00。", "服务器即将到期：「web-1」", "单日花费异常：「公司」12月18日花费 ¥62.23，前七天平均 ¥7.33，最多的是云服务器 ECS。"} {
+		if !strings.Contains(got, s) {
+			t.Errorf("%s\nin\n%s", s, got)
+		}
+	}
+	r.mu.Lock()
+	got = strings.Join(r.english, "\n")
+	r.mu.Unlock()
+	for _, s := range []string{"Low balance: The balance of “公司” is ¥50.00, below ¥100.00.", "Server expiring soon: “web-1”", "Unusual daily cost: “公司” cost ¥62.23 on Dec 18; the seven days before averaged ¥7.33."} {
 		if !strings.Contains(got, s) {
 			t.Errorf("%s\nin\n%s", s, got)
 		}

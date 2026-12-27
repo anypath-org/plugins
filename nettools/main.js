@@ -22,7 +22,7 @@ function toast(text, type = "ok") {
   while ($("toasts").children.length > 3) $("toasts").firstChild.remove();
   setTimeout(() => node.remove(), type === "error" ? 9000 : 4000);
 }
-const failed = (e) => toast(e.message || "操作失败", "error");
+const failed = (e) => toast(said(e) || tr("操作失败"), "error");
 
 async function call(name, value = {}) {
   const r = await anypath.local(name, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(value) });
@@ -30,9 +30,9 @@ async function call(name, value = {}) {
   try {
     body = JSON.parse(r.body);
   } catch {
-    throw Error("操作失败");
+    throw Error(tr("操作失败"));
   }
-  if (r.status !== 200) throw Error(body.error || "操作失败");
+  if (r.status !== 200) throw Error(body.error || tr("操作失败"));
   return body;
 }
 
@@ -44,7 +44,7 @@ function copy(text) {
   const done = document.execCommand("copy");
   area.remove();
   before?.focus();
-  toast(done ? "已复制" : "没能复制，请手动选中", done ? "ok" : "error");
+  toast(done ? tr("已复制") : tr("没能复制，请手动选中"), done ? "ok" : "error");
 }
 
 // 对话框。draw(close) 返回内容；关闭后以 close 的参数完成。
@@ -69,11 +69,11 @@ let state = { proxy: "", addresses: [], settings: { sites: [], dns: "", speed: "
 async function load() {
   const r = await anypath.local("state");
   const next = JSON.parse(r.body);
-  if (r.status !== 200) throw Error(next.error || "读取失败");
+  if (r.status !== 200) throw Error(next.error || tr("读取失败"));
   state = next;
 }
 const routes = () => (state.proxy ? ["direct", "proxy"] : ["direct"]);
-const routeName = { direct: "直连", proxy: "代理" };
+const routeName = { direct: tr("直连"), proxy: tr("代理") };
 const save = async (change) => {
   await call("settings", { ...state.settings, ...change });
   await load();
@@ -84,7 +84,7 @@ const save = async (change) => {
 const exits = {}; // 线路 → 国内外 → 结果；正在查的为 null
 const visits = {}; // 线路 → 网址 → 结果
 let round = 0;
-const countries = new Intl.DisplayNames(["zh-CN"], { type: "region" });
+const countries = new Intl.DisplayNames([LOCALE], { type: "region" });
 const countryName = (code) => {
   try {
     return countries.of(code);
@@ -121,8 +121,8 @@ async function check() {
 }
 
 function exitText(r) {
-  if (!r) return el("span", { className: "hint", textContent: "查询中…" });
-  if (r.error) return el("span", { className: "warn", textContent: r.error });
+  if (!r) return el("span", { className: "hint", textContent: tr("查询中…") });
+  if (r.error) return el("span", { className: "warn", textContent: said(r.error) });
   return el("span", {}, el("code", { textContent: r.ip }), el("small", { textContent: r.where || countryName(r.country) }));
 }
 function drawRoutes() {
@@ -131,27 +131,27 @@ function drawRoutes() {
       el(
         "div",
         { className: "card" },
-        el("h3", {}, routeName[route] + "出口", route === "proxy" && el("small", { textContent: "经 " + state.proxy })),
-        el("dl", { className: "pairs" }, el("dt", { textContent: "国内网站看到" }), el("dd", {}, exitText(exits[route]?.cn)), el("dt", { textContent: "国外网站看到" }), el("dd", {}, exitText(exits[route]?.world))),
+        el("h3", {}, tr("{0}出口", routeName[route]), route === "proxy" && el("small", { textContent: tr("经 {0}", state.proxy) })),
+        el("dl", { className: "pairs" }, el("dt", { textContent: tr("国内网站看到") }), el("dd", {}, exitText(exits[route]?.cn)), el("dt", { textContent: tr("国外网站看到") }), el("dd", {}, exitText(exits[route]?.world))),
       ),
     ),
-    ...(state.proxy ? [] : [el("div", { className: "card" }, el("h3", { textContent: "没有设置代理" }), el("p", { className: "hint", textContent: "在 AnyPath 的网络设置里填写代理，或在插件详情里给这个插件单独选代理，这里就会比较两条线路。" }))]),
+    ...(state.proxy ? [] : [el("div", { className: "card" }, el("h3", { textContent: tr("没有设置代理") }), el("p", { className: "hint", textContent: tr("在 AnyPath 的网络设置里填写代理，或在插件详情里给这个插件单独选代理，这里就会比较两条线路。") }))]),
   );
   const cell = (url, route) => {
     const r = visits[route]?.[url];
     if (!r) return el("td", { className: "num hint", textContent: "…" });
-    if (r.error) return el("td", { className: "num warn", textContent: r.error });
+    if (r.error) return el("td", { className: "num warn", textContent: said(r.error) });
     const other = visits[route === "proxy" ? "direct" : "proxy"]?.[url];
     const better = other && (other.error || other.ms > r.ms * 1.2);
-    return el("td", { className: "num" + (better ? " better" : ""), textContent: r.ms + " ms", title: "状态码 " + r.status });
+    return el("td", { className: "num" + (better ? " better" : ""), textContent: r.ms + " ms", title: tr("状态码 {0}", r.status) });
   };
   $("sites").replaceChildren(
-    el("thead", {}, el("tr", {}, el("th", { textContent: "网站" }), ...routes().map((r) => el("th", { className: "num", textContent: routeName[r] })))),
+    el("thead", {}, el("tr", {}, el("th", { textContent: tr("网站") }), ...routes().map((r) => el("th", { className: "num", textContent: routeName[r] })))),
     el("tbody", {}, ...state.settings.sites.map((url) => el("tr", {}, el("td", { textContent: url.replace(/^https:\/\/(www\.)?/, "").replace(/\/$/, "") }), ...routes().map((r) => cell(url, r))))),
   );
   $("addresses").replaceChildren(
-    el("h3", { textContent: "本机地址" }),
-    state.addresses.length ? el("dl", { className: "pairs" }, ...state.addresses.flatMap((a) => [el("dt", { textContent: a.name }), el("dd", {}, el("code", { textContent: a.ip }))])) : hint("没有连接网络"),
+    el("h3", { textContent: tr("本机地址") }),
+    state.addresses.length ? el("dl", { className: "pairs" }, ...state.addresses.flatMap((a) => [el("dt", { textContent: a.name }), el("dd", {}, el("code", { textContent: a.ip }))])) : hint(tr("没有连接网络")),
   );
 }
 
@@ -167,7 +167,7 @@ function ask(title, { value, note, lines, reset, keep }) {
         await keep(input.value);
         close();
       } catch (e) {
-        error.textContent = e.message;
+        error.textContent = said(e);
         error.hidden = false;
       }
     };
@@ -178,14 +178,14 @@ function ask(title, { value, note, lines, reset, keep }) {
       input,
       hint(note),
       error,
-      el("div", { className: "row end" }, reset != null && button("恢复默认", () => (input.value = reset), "quiet"), button("取消", () => close()), button("保存", ok, "primary")),
+      el("div", { className: "row end" }, reset != null && button(tr("恢复默认"), () => (input.value = reset), "quiet"), button(tr("取消"), () => close()), button(tr("保存"), ok, "primary")),
     );
   });
 }
 $("sites-edit").onclick = () =>
-  ask("要比较的网站", {
+  ask(tr("要比较的网站"), {
     value: state.settings.sites.join("\n"),
-    note: "每行一个网址，最多 20 个。",
+    note: tr("每行一个网址，最多 20 个。"),
     lines: true,
     reset: state.defaults.join("\n"),
     keep: async (text) => {
@@ -219,7 +219,7 @@ async function pingStart() {
     }
     if (run !== pinging) return;
     pongs.push(r);
-    if (!r.address && ++bad) return (pingStop(), toast(r.error, "error"));
+    if (!r.address && ++bad) return (pingStop(), toast(said(r.error), "error"));
     drawPing();
     await new Promise((done) => setTimeout(done, Math.max(0, 1000 - (Date.now() - begun))));
   }
@@ -232,19 +232,19 @@ function pingStop() {
 const ms = (n) => (n < 10 ? n.toFixed(1) : String(Math.round(n)));
 function drawPing() {
   const on = pinging > 0;
-  $("ping-go").textContent = on ? "停止" : "开始";
+  $("ping-go").textContent = on ? tr("停止") : tr("开始");
   const good = pongs.filter((p) => !p.error).map((p) => p.ms);
   const last = pongs.at(-1);
-  if (!last) return $("ping-out").replaceChildren(hint(on ? "正在测…" : "每秒测一次，显示丢包和波动。没写端口时用 ICMP（ping），对方不回应可以加上端口再试，如 :443。测的是直连，不经过代理。"));
+  if (!last) return $("ping-out").replaceChildren(hint(on ? tr("正在测…") : tr("每秒测一次，显示丢包和波动。没写端口时用 ICMP（ping），对方不回应可以加上端口再试，如 :443。测的是直连，不经过代理。")));
   const lost = pongs.length - good.length;
   // 抖动：相邻两次之差的平均。
   const jitter = good.length > 1 ? good.slice(1).reduce((s, v, i) => s + Math.abs(v - good[i]), 0) / (good.length - 1) : null;
   const stat = (name, value, unit = "ms") => el("div", {}, el("span", { textContent: name }), el("b", { textContent: value ?? "—" }), value != null && el("i", { textContent: " " + unit }));
   const shown = pongs.slice(-60);
   const top = Math.max(...shown.filter((p) => !p.error).map((p) => p.ms), 1);
-  const plot = el("div", { className: "plot" }, ...shown.map((p) => Object.assign(el("div", { className: p.error ? "lost" : "", title: p.error || ms(p.ms) + " ms" }), {})));
+  const plot = el("div", { className: "plot" }, ...shown.map((p) => Object.assign(el("div", { className: p.error ? "lost" : "", title: said(p.error) || ms(p.ms) + " ms" }), {})));
   plot.setAttribute("role", "img");
-  plot.setAttribute("aria-label", "最近的延迟");
+  plot.setAttribute("aria-label", tr("最近的延迟"));
   [...plot.children].forEach((n, i) => !shown[i].error && (n.style.height = Math.max(3, (shown[i].ms / top) * 92) + "%"));
   $("ping-out").replaceChildren(
     el(
@@ -253,16 +253,16 @@ function drawPing() {
       el(
         "div",
         { className: "stats" },
-        stat("最近", last.error ? null : ms(last.ms)),
-        stat("平均", good.length ? ms(good.reduce((a, b) => a + b) / good.length) : null),
-        stat("最低", good.length ? ms(Math.min(...good)) : null),
-        stat("最高", good.length ? ms(Math.max(...good)) : null),
-        stat("抖动", jitter == null ? null : ms(jitter)),
-        stat("丢包", String(Math.round((lost / pongs.length) * 100)), "%"),
+        stat(tr("最近"), last.error ? null : ms(last.ms)),
+        stat(tr("平均"), good.length ? ms(good.reduce((a, b) => a + b) / good.length) : null),
+        stat(tr("最低"), good.length ? ms(Math.min(...good)) : null),
+        stat(tr("最高"), good.length ? ms(Math.max(...good)) : null),
+        stat(tr("抖动"), jitter == null ? null : ms(jitter)),
+        stat(tr("丢包"), String(Math.round((lost / pongs.length) * 100)), "%"),
       ),
       plot,
-      el("p", { className: "hint" }, `${last.address}，${last.way}，共 ${pongs.length} 次`, last.error && el("span", { className: "warn", textContent: `，最近一次：${last.error}` })),
-      good.length === 0 && pongs.length >= 3 && last.way === "ICMP" && hint("对方可能不回应 ping，试试加上端口，如 :443。"),
+      el("p", { className: "hint" }, tr("{0}，{1}，共 {2} 次", last.address, last.way, pongs.length), last.error && el("span", { className: "warn", textContent: tr("，最近一次：{0}", said(last.error)) })),
+      good.length === 0 && pongs.length >= 3 && last.way === "ICMP" && hint(tr("对方可能不回应 ping，试试加上端口，如 :443。")),
     ),
   );
 }
@@ -271,12 +271,12 @@ $("ping-go").onclick = () => (pinging > 0 ? pingStop() : pingStart());
 // ---- DNS ----
 
 const servers = () => [
-  ["系统", ""],
-  ["阿里", "223.5.5.5"],
-  ["腾讯", "119.29.29.29"],
+  [tr("系统"), ""],
+  [tr("阿里"), "223.5.5.5"],
+  [tr("腾讯"), "119.29.29.29"],
   ["Cloudflare", "1.1.1.1"],
   ["Google", "8.8.8.8"],
-  ...(state.settings.dns ? [["自己的", state.settings.dns]] : []),
+  ...(state.settings.dns ? [[tr("自己的"), state.settings.dns]] : []),
 ];
 let dnsRound = 0;
 async function dnsStart() {
@@ -300,7 +300,7 @@ async function dnsStart() {
   );
 }
 function drawDns(list) {
-  if (!list) return $("dns-out").replaceChildren(hint("同时问系统、国内和国外的服务器，对照结果。直接发往各服务器，不经过代理。"));
+  if (!list) return $("dns-out").replaceChildren(hint(tr("同时问系统、国内和国外的服务器，对照结果。直接发往各服务器，不经过代理。")));
   const answers = list.filter((x) => x.r && !x.r.error);
   const kinds = new Set(answers.map((x) => x.r.records.join("\n")));
   $("dns-out").replaceChildren(
@@ -310,7 +310,7 @@ function drawDns(list) {
       el(
         "table",
         { className: "table" },
-        el("thead", {}, el("tr", {}, el("th", { textContent: "服务器" }), el("th", { textContent: "结果" }), el("th", { className: "num", textContent: "耗时" }))),
+        el("thead", {}, el("tr", {}, el("th", { textContent: tr("服务器") }), el("th", { textContent: tr("结果") }), el("th", { className: "num", textContent: tr("耗时") }))),
         el(
           "tbody",
           {},
@@ -320,22 +320,22 @@ function drawDns(list) {
               {},
               el("td", {}, label, server && el("small", { textContent: server })),
               !r
-                ? el("td", { className: "hint", textContent: "查询中…" })
-                : el("td", {}, ...r.records.map((t) => el("span", { className: "record", textContent: t })), r.note && el("small", { className: r.records.length ? "warn" : "", textContent: r.note }), r.error && el("span", { className: "warn", textContent: r.error })),
+                ? el("td", { className: "hint", textContent: tr("查询中…") })
+                : el("td", {}, ...r.records.map((t) => el("span", { className: "record", textContent: t })), r.note && el("small", { className: r.records.length ? "warn" : "", textContent: said(r.note) }), r.error && el("span", { className: "warn", textContent: said(r.error) })),
               el("td", { className: "num", textContent: r && !r.error ? r.ms + " ms" : "" }),
             ),
           ),
         ),
       ),
-      list.every((x) => x.r) && kinds.size > 1 && hint("结果不同不一定有问题：大网站会按你的位置给出不同的地址。"),
+      list.every((x) => x.r) && kinds.size > 1 && hint(tr("结果不同不一定有问题：大网站会按你的位置给出不同的地址。")),
     ),
   );
 }
 $("dns-go").onclick = dnsStart;
 $("dns-own").onclick = () =>
-  ask("自己的解析服务器", {
+  ask(tr("自己的解析服务器"), {
     value: state.settings.dns,
-    note: "写 IP 地址，如 192.168.1.1；留空则不用。",
+    note: tr("写 IP 地址，如 192.168.1.1；留空则不用。"),
     keep: async (text) => {
       await save({ dns: text.trim() });
       drawLinks();
@@ -347,7 +347,7 @@ $("dns-own").onclick = () =>
 let testing = null, // 正在测的测速点
   stopping = false;
 const speeds = {}; // 测速点 → 结果
-const points = { cn: "国内", world: "国外", proxy: "代理", own: "自己的" };
+const points = { cn: tr("国内"), world: tr("国外"), proxy: tr("代理"), own: tr("自己的") };
 const chosen = () => $("speed-point").querySelector(":checked").value;
 async function speedStart() {
   const point = chosen();
@@ -360,7 +360,7 @@ async function speedStart() {
       await new Promise((r) => setTimeout(r, 250));
       speeds[point] = await call(stopping ? "speed/stop" : "speed/state");
     }
-    if (speeds[point].error) toast(speeds[point].error, stopping ? "ok" : "error");
+    if (speeds[point].error) toast(said(speeds[point].error), stopping ? "ok" : "error");
   } catch (e) {
     failed(e);
   }
@@ -378,39 +378,39 @@ function drawSpeed() {
   $("speed-all").checked = state.settings.all;
   $("speed-all").disabled = !!testing;
   $("speed-all-row").hidden = point === "world" || point === "proxy";
-  $("speed-go").textContent = testing ? "停止" : s ? "重新测速" : "开始测速";
+  $("speed-go").textContent = testing ? tr("停止") : s ? tr("重新测速") : tr("开始测速");
   $("speed-go").classList.toggle("primary", !testing);
   const number = (value, unit) => el("b", {}, value || "—", value ? el("i", { textContent: " " + unit }) : null);
   const meter = (name, value, active, lag) => {
     const bar = el("div", {});
     bar.style.width = active ? s.part * 100 + "%" : value ? "100%" : "0";
-    return el("div", {}, el("span", { textContent: name }), number(value && mbps(value), "Mbps"), el("div", { className: "bar" }, bar), el("small", { textContent: lag ? `此时延迟 ${ms(lag)} ms` : "\u00a0" }));
+    return el("div", {}, el("span", { textContent: name }), number(value && mbps(value), "Mbps"), el("div", { className: "bar" }, bar), el("small", { textContent: lag ? tr("此时延迟 {0} ms", ms(lag)) : "\u00a0" }));
   };
   $("speed-out").replaceChildren(
-    ...(point === "own" ? [] : [el("div", {}, el("span", { textContent: "延迟" }), number(s?.ping && ms(s.ping), "ms"))]),
-    meter("下载", s?.down, testing && s.step === "down", s?.downPing),
-    ...(point === "own" ? [] : [meter("上传", s?.up, testing && s.step === "up", s?.upPing)]),
+    ...(point === "own" ? [] : [el("div", {}, el("span", { textContent: tr("延迟") }), number(s?.ping && ms(s.ping), "ms"))]),
+    meter(tr("下载"), s?.down, testing && s.step === "down", s?.downPing),
+    ...(point === "own" ? [] : [meter(tr("上传"), s?.up, testing && s.step === "up", s?.upPing)]),
   );
   // 被代理软件接管的「直连」、占满时的延迟，都会让人误判。
   const verdict = [];
   if (s && !testing) {
-    if (virtual(s.ip)) verdict.push("代理软件接管了这台电脑的网络，这次测到的可能不是直连。");
+    if (virtual(s.ip)) verdict.push(tr("代理软件接管了这台电脑的网络，这次测到的可能不是直连。"));
     const busy = Math.max(s.downPing, s.upPing);
-    if (s.ping && busy > s.ping + 100) verdict.push(`${s.downPing >= s.upPing ? "下载" : "上传"}占满时延迟从 ${ms(s.ping)} ms 升到 ${ms(busy)} ms，这时开会、玩游戏会卡。`);
+    if (s.ping && busy > s.ping + 100) verdict.push(tr("{0}占满时延迟从 {1} ms 升到 {2} ms，这时开会、玩游戏会卡。", s.downPing >= s.upPing ? tr("下载") : tr("上传"), ms(s.ping), ms(busy)));
   }
   $("speed-verdict").hidden = !verdict.length;
   $("speed-verdict").textContent = verdict.join("");
-  const at = s && !virtual(s.ip) && [s.where, s.ip].filter(Boolean).join("，");
+  const at = s && !virtual(s.ip) && [said(s.where), s.ip].filter(Boolean).join(tr("，"));
   $("speed-hint").textContent = [
-    at ? `测速点：${at}。` : "",
-    s?.used ? `用掉流量 ${Math.round(s.used / 1e6)} MB。` : "",
+    at ? tr("测速点：{0}。", at) : "",
+    s?.used ? tr("用掉流量 {0} MB。", Math.round(s.used / 1e6)) : "",
     {
-      cn: "用苹果的测速服务，国内各运营商有节点，反映宽带本身的速度。",
-      world: "用 Cloudflare，在国内直连时要出国，反映访问国外网站的速度。",
-      proxy: "经代理连 Cloudflare，反映代理的速度。",
-      own: `直连下载 ${state.settings.speed}，不测延迟和上传。`,
+      cn: tr("用苹果的测速服务，国内各运营商有节点，反映宽带本身的速度。"),
+      world: tr("用 Cloudflare，在国内直连时要出国，反映访问国外网站的速度。"),
+      proxy: tr("经代理连 Cloudflare，反映代理的速度。"),
+      own: tr("直连下载 {0}，不测延迟和上传。", state.settings.speed),
     }[point],
-    s || point === "own" ? "" : "下载和上传各测约 8 秒" + (state.settings.all && point === "cn" ? "，不限流量。" : "，最多各用 200 MB 流量。"),
+    s || point === "own" ? "" : tr("下载和上传各测约 8 秒{0}", (state.settings.all && point === "cn" ? tr("，不限流量。") : tr("，最多各用 200 MB 流量。"))),
   ].join("");
   // 测过两处以上时列在一起。
   const all = Object.keys(points).filter((p) => speeds[p]?.down && speeds[p].step === "done");
@@ -420,7 +420,7 @@ function drawSpeed() {
     el(
       "table",
       { className: "table" },
-      el("thead", {}, el("tr", {}, el("th", { textContent: "测速点" }), ...["延迟", "下载", "上传"].map((t) => el("th", { className: "num", textContent: t })))),
+      el("thead", {}, el("tr", {}, el("th", { textContent: tr("测速点") }), ...[tr("延迟"), tr("下载"), tr("上传")].map((t) => el("th", { className: "num", textContent: t })))),
       el("tbody", {}, ...all.map((p) => el("tr", {}, el("td", { textContent: points[p] }), cell(speeds[p].ping ? ms(speeds[p].ping) + " ms" : "—"), cell(mbps(speeds[p].down) + " Mbps"), cell(speeds[p].up ? mbps(speeds[p].up) + " Mbps" : "—")))),
     ),
   );
@@ -429,9 +429,9 @@ $("speed-go").onclick = () => (testing ? (stopping = true) : speedStart());
 $("speed-point").onchange = drawSpeed;
 $("speed-all").onchange = () => save({ all: $("speed-all").checked }).catch(failed).then(drawSpeed);
 $("speed-own").onclick = () =>
-  ask("自己的下载地址", {
+  ask(tr("自己的下载地址"), {
     value: state.settings.speed,
-    note: "填一个大文件的网址（最好在 50 MB 以上），直连，只测下载。留空则去掉。",
+    note: tr("填一个大文件的网址（最好在 50 MB 以上），直连，只测下载。留空则去掉。"),
     keep: async (text) => {
       await save({ speed: text.trim() });
       delete speeds.own;
@@ -444,8 +444,8 @@ $("speed-own").onclick = () =>
 // ---- 页面 ----
 
 function drawLinks() {
-  $("dns-own").textContent = state.settings.dns ? "修改自己的解析服务器" : "添加自己的解析服务器";
-  $("speed-own").textContent = state.settings.speed ? "修改自己的下载地址" : "添加自己的下载地址";
+  $("dns-own").textContent = state.settings.dns ? tr("修改自己的解析服务器") : tr("添加自己的解析服务器");
+  $("speed-own").textContent = state.settings.speed ? tr("修改自己的下载地址") : tr("添加自己的下载地址");
 }
 const tabs = { routes: null, ping: "ping-host", dns: "dns-name", speed: null };
 function go(name) {
@@ -482,12 +482,12 @@ new MutationObserver(titleBar).observe(document.documentElement, { attributeFilt
 async function begin() {
   const ready = await anypath.ready;
   let problem = "";
-  if (!ready.local) problem = /windows|macos|linux/.test(ready.platform || "") ? "插件程序还没有就绪，请稍后重新打开；一直不行时在插件详情里重新启用。" : "「网络工具箱」只能在 Windows、macOS 或 Linux 电脑上使用。";
+  if (!ready.local) problem = /windows|macos|linux/.test(ready.platform || "") ? tr("插件程序还没有就绪，请稍后重新打开；一直不行时在插件详情里重新启用。") : tr("「网络工具箱」只能在 Windows、macOS 或 Linux 电脑上使用。");
   else
     try {
       await load();
     } catch (e) {
-      problem = e.message;
+      problem = said(e);
     }
   $("unsupported").textContent = problem;
   $("unsupported").hidden = !problem;

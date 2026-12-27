@@ -78,7 +78,7 @@ function compileRegex(source, flags) {
       }
       m = /^\(\?<([^>]+)>/.exec(source.slice(i));
       if (m) i += m[0].length;
-      else if (source[i + 1] === "?") throw new RegexUnsupported("暂不支持在分组里切换选项");
+      else if (source[i + 1] === "?") throw new RegexUnsupported(tr("暂不支持在分组里切换选项"));
       else i++;
       const id = ++count;
       if (m) (names[m[1].replace(/\\u\{([0-9a-f]+)\}|\\u([0-9a-f]{4})/gi, (_, a, b) => String.fromCodePoint(parseInt(a || b, 16)))] ??= []).push(id);

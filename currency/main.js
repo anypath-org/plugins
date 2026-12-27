@@ -72,7 +72,7 @@ function build() {
       maxLength: 20,
       placeholder: "0",
     });
-    input.setAttribute("aria-label", `${c.name} ${code} 金额`);
+    input.setAttribute("aria-label", tr("{0} {1} 金额", c.name, code));
     // 在哪张卡片输入，哪张就是基准。
     input.onfocus = () => {
       if (state.base !== code) {
@@ -96,7 +96,7 @@ function build() {
       if (e.key === "Enter") input.blur();
     };
     const remove = el("button", { type: "button", className: "remove" }, "×");
-    remove.setAttribute("aria-label", "移除 " + c.name);
+    remove.setAttribute("aria-label", tr("移除 {0}", c.name));
     remove.onclick = (e) => {
       e.stopPropagation();
       state.list = state.list.filter((v) => v !== code);
@@ -110,8 +110,8 @@ function build() {
       commit();
     };
     const copy = el("button", { type: "button", className: "copy" }, icon("copy"));
-    copy.setAttribute("aria-label", `复制${c.name}金额`);
-    copy.title = "复制金额";
+    copy.setAttribute("aria-label", tr("复制{0}金额", c.name));
+    copy.title = tr("复制金额");
     // 先停止冒泡：复制在微任务里换图标，等冒泡到卡片时目标已脱离文档。
     copy.onclick = async (e) => {
       e.stopPropagation();
@@ -121,17 +121,17 @@ function build() {
       if (await copyText(text)) {
         copy.replaceChildren(icon("done"));
         copy.classList.add("done");
-        copy.setAttribute("aria-label", "已复制");
+        copy.setAttribute("aria-label", tr("已复制"));
         setTimeout(() => {
           copy.replaceChildren(icon("copy"));
           copy.classList.remove("done");
-          copy.setAttribute("aria-label", `复制${c.name}金额`);
+          copy.setAttribute("aria-label", tr("复制{0}金额", c.name));
         }, 1200);
-      } else $("hint").textContent = "无法复制，请选中数字后手动复制";
+      } else $("hint").textContent = tr("无法复制，请选中数字后手动复制");
     };
     const grip = el("button", { type: "button", className: "grip" }, icon("grip"));
-    grip.setAttribute("aria-label", "拖动排序 " + c.name);
-    grip.title = "拖动排序，或按方向键移动";
+    grip.setAttribute("aria-label", tr("拖动排序 {0}", c.name));
+    grip.title = tr("拖动排序，或按方向键移动");
     grip.onkeydown = (e) => {
       const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
       if (!step) return;
@@ -147,7 +147,7 @@ function build() {
       "div",
       { className: "card" },
       badge(code),
-      el("div", { className: "who" }, el("b", {}, code), el("span", {}, c.name), el("em", { className: "tag" }, "基准")),
+      el("div", { className: "who" }, el("b", {}, code), el("span", {}, c.name), el("em", { className: "tag" }, tr("基准"))),
       rate,
       el("div", { className: "amount" }, input, copy),
       el("div", { className: "tools" }, ...(state.list.length > 1 ? [grip, remove] : [])),
@@ -252,9 +252,9 @@ function update() {
     card.classList.toggle("base", base);
     const unit = convert(1, state.base, code, rates());
     rate.textContent = base
-      ? "在任一卡片输入金额即以它为基准"
+      ? tr("在任一卡片输入金额即以它为基准")
       : unit === null
-        ? "暂无汇率"
+        ? tr("暂无汇率")
         : `1 ${state.base} = ${format(unit)} ${code}`;
     if (base) {
       if (document.activeElement !== input) input.value = state.amount;
@@ -264,10 +264,10 @@ function update() {
     }
   }
   const bad = state.amount.trim() && amount === null;
-  if (bad) $("hint").textContent = "请输入数字";
-  else if ($("hint").textContent === "请输入数字") $("hint").textContent = "";
+  if (bad) $("hint").textContent = tr("请输入数字");
+  else if ($("hint").textContent === tr("请输入数字")) $("hint").textContent = "";
   const time = $("time");
-  time.textContent = state.quote ? "汇率日期 " + (state.quote.date || "未知") : "尚无汇率";
+  time.textContent = state.quote ? tr("汇率日期 {0}", (state.quote.date || tr("未知"))) : tr("尚无汇率");
 }
 let saving;
 function commit(later) {
@@ -296,8 +296,8 @@ async function refresh(manual) {
   } catch {
     $("time").classList.add("offline");
     $("hint").textContent = state.quote
-      ? "未能更新，正在使用上次的汇率"
-      : "未能获取汇率，请检查网络后点刷新";
+      ? tr("未能更新，正在使用上次的汇率")
+      : tr("未能获取汇率，请检查网络后点刷新");
   } finally {
     busy = false;
     $("refresh").disabled = false;
@@ -317,7 +317,7 @@ function results() {
             badge(c.code),
             el("span", {}, el("b", {}, `${c.code} · ${c.name}`), el("small", {}, c.places)),
           );
-          add.setAttribute("aria-label", `添加 ${c.name} ${c.code}`);
+          add.setAttribute("aria-label", tr("添加 {0} {1}", c.name, c.code));
           add.onclick = () => {
             state.list.push(c.code);
             build();
@@ -327,7 +327,7 @@ function results() {
           };
           return el("li", {}, add);
         })
-      : [el("li", { className: "empty" }, "没有匹配的币种")]),
+      : [el("li", { className: "empty" }, tr("没有匹配的币种"))]),
   );
 }
 function openPicker() {

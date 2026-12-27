@@ -263,7 +263,7 @@ func (b *box) Message(ctx context.Context, folder string, uid uint32, images boo
 				a.Size = p.size * 73 / 100
 			}
 			if a.Name == "" {
-				a.Name = fmt.Sprintf("附件%d%s", i+1, extension(p.kind))
+				a.Name = say(fmt.Sprintf("附件%d", i+1)) + extension(p.kind)
 			}
 			out.Attachments = append(out.Attachments, a)
 		}
@@ -362,7 +362,7 @@ func (b *box) File(ctx context.Context, folder string, uid uint32, id string) (n
 		}
 		name, kind, data = p.name, p.kind, decodeBody(p.encoding, p.data)
 		if name == "" {
-			name = "附件" + extension(p.kind)
+			name = say("附件") + extension(p.kind)
 		}
 		return nil
 	})

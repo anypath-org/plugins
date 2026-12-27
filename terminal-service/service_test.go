@@ -29,14 +29,16 @@ type rig struct {
 	data    string
 	nmu     sync.Mutex
 	notices []string
+	english []string
 }
 
 func newRig(t *testing.T, env ...string) *rig {
 	r := &rig{t: t, data: t.TempDir()}
-	r.Service = NewService(r.data, "tok", with(os.Environ(), append(env, "ANYPATH_TOKEN=tok", "ANYPATH_DATA=x")...), func(_, title, body string) {
+	r.Service = NewService(r.data, "tok", with(os.Environ(), append(env, "ANYPATH_TOKEN=tok", "ANYPATH_DATA=x")...), func(_ string, title, body bilingual) {
 		r.nmu.Lock()
 		defer r.nmu.Unlock()
-		r.notices = append(r.notices, title+"|"+body)
+		r.notices = append(r.notices, title.zh+"|"+body.zh)
+		r.english = append(r.english, title.en+"|"+body.en)
 	})
 	t.Cleanup(r.Stop)
 	return r
@@ -428,6 +430,11 @@ func TestNotices(t *testing.T) {
 	s.say(sleep)
 	eventually(t, "busy", func() bool { return r.good("busy", obj{"id": s.id})["busy"] == true })
 	eventually(t, "a notice", func() bool { return strings.HasPrefix(r.told(), "构建|命令已结束，用时 ") })
+	r.nmu.Lock()
+	if last := r.english[len(r.english)-1]; !strings.HasPrefix(last, "构建|Command finished in ") {
+		t.Error(last)
+	}
+	r.nmu.Unlock()
 	if r.good("busy", obj{"id": s.id})["busy"] != false {
 		t.Fatal("still busy")
 	}

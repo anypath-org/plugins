@@ -3,20 +3,19 @@
 // 从主仓库根目录运行：node ../plugins/models/browser.test.mjs（SHOTS=<目录> 保存截图，
 // DATA=<models.dev 的 api.json> 用真实数据只截图）
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { english } from "../english.mjs";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join, resolve } from "node:path";
+import { pack as bundle } from "../web.mjs";
 import { sample } from "./sample.mjs";
 
 const host = resolve(process.env.ANYPATH || process.cwd());
-const here = dirname(fileURLToPath(import.meta.url));
 const { chromium } = createRequire(join(host, "web/package.json"))("playwright");
 const { prepare } = await import(join(host, "web/src/platform/web/document.ts"));
 const out = join(mkdtempSync(join(tmpdir(), "models-")), "plugin.json");
-execFileSync(process.execPath, ["--experimental-strip-types", "packages/sdk-js/build.mjs", here, out], { cwd: host });
+bundle("models", out);
 const { html } = JSON.parse(readFileSync(out, "utf8"));
 
 // 空间上的收藏，两个页面当作两台设备。
@@ -225,6 +224,7 @@ try {
     await c.sees("各平台报价（1）");
     await c.go("算费用");
     assert.equal(await c.view.getByLabel("每次输入").inputValue(), "300,000");
+    await english(a.tab, "models");
     // 没有汇率时用美元；格式变了要说明
     net.rates = "";
     net.data = "[]";

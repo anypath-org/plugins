@@ -18,7 +18,7 @@ func (c *cloud) alert(a Account, fresh map[string]bool, now time.Time) {
 			if low && r.Told["low"] == 0 {
 				r.Told["low"] = now.UnixMilli()
 				cur := r.Balance.Currency
-				c.s.notify("low-"+a.ID, "余额不足", fmt.Sprintf("「%s」的余额是 %s，低于 %s。", a.Name, r.Balance.Amount.format(cur), a.Low.format(cur)))
+				c.s.notify("low-"+a.ID, both("余额不足"), both("「%s」的余额是 %s，低于 %s。", a.Name, r.Balance.Amount.format(cur), a.Low.format(cur)))
 			} else if !low {
 				delete(r.Told, "low")
 			}
@@ -54,11 +54,11 @@ func (c *cloud) alert(a Account, fresh map[string]bool, now time.Time) {
 				}
 			}
 			if len(names) > 0 {
-				text := "「" + names[0] + "」"
+				text := bilingual{"「" + names[0] + "」", "“" + names[0] + "”"}
 				if len(names) > 1 {
-					text += fmt.Sprintf("等 %d 台服务器", len(names))
+					text = both("「%s」等 %d 台服务器", names[0], len(names))
 				}
-				c.s.notify("due-"+a.ID, "服务器即将到期", fmt.Sprintf("%s%s到期（%s）。", text, time.UnixMilli(first).Local().Format("1月2日 15:04"), a.Name))
+				c.s.notify("due-"+a.ID, both("服务器即将到期"), both("%s%s到期（%s）。", text, date(time.UnixMilli(first).Local(), " 15:04"), a.Name))
 			}
 		}
 		if fresh["bills"] && set.Spike {
@@ -83,7 +83,7 @@ func (c *cloud) alert(a Account, fresh map[string]bool, now time.Time) {
 							top = name
 						}
 					}
-					c.s.notify("day-"+a.ID, "单日花费异常", fmt.Sprintf("「%s」%s花费 %s，前七天平均 %s，最多的是%s。", a.Name, day.Format("1月2日"), cost.format(cur), mean.format(cur), top))
+					c.s.notify("day-"+a.ID, both("单日花费异常"), both("「%s」%s花费 %s，前七天平均 %s，最多的是%s。", a.Name, date(day, ""), cost.format(cur), mean.format(cur), top))
 				}
 			}
 			for k, t := range r.Told {
@@ -108,4 +108,8 @@ func (r *Result) mean(day time.Time, currency string) (Money, bool) {
 		sum += p.Costs.total(currency)
 	}
 	return sum / 7, known
+}
+
+func date(t time.Time, clock string) bilingual {
+	return bilingual{t.Format("1月2日" + clock), t.Format("Jan 2" + clock)} // 原文
 }

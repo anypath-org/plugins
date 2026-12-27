@@ -114,7 +114,7 @@ func winFileName(name string) string {
 		}
 		return r
 	}, name)
-	return strings.TrimRight(strings.TrimSpace(name), ". ") + "（代理）"
+	return both("%s（代理）", strings.TrimRight(strings.TrimSpace(name), ". ")).said()
 }
 
 // winIcon is the icon of a shortcut: Squirrel keeps app.ico next to
@@ -196,7 +196,7 @@ func winFound(items []Found, chromium func(string) bool) []Found {
 		key := strings.ToLower(f.Path + "\x00" + f.Args)
 		if !strings.HasSuffix(strings.ToLower(f.Path), ".exe") || seen[key] ||
 			(strings.EqualFold(winBase(f.Path), "launcher.exe") && strings.HasPrefix(f.Args, "run ")) ||
-			strings.Contains(low, "uninstall") || strings.Contains(low, "卸载") || strings.Contains(low, "unins0") {
+			strings.Contains(low, "uninstall") || strings.Contains(low, "\u5378\u8f7d") || strings.Contains(low, "unins0") {
 			continue
 		}
 		seen[key] = true

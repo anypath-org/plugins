@@ -36,7 +36,7 @@ type session struct {
 	shell shell
 	proxy bool
 	t     terminal
-	tell  func(s *session, text string)
+	tell  func(s *session, text bilingual)
 	after func() time.Duration // how long a command runs before its end is told
 
 	mu      sync.Mutex
@@ -55,7 +55,7 @@ type session struct {
 	done    chan struct{}
 }
 
-func newSession(sh shell, dir string, proxy bool, t terminal, tell func(*session, string), after func() time.Duration) *session {
+func newSession(sh shell, dir string, proxy bool, t terminal, tell func(*session, bilingual), after func() time.Duration) *session {
 	s := &session{id: newID(), shell: sh, dir: dir, proxy: proxy, t: t, tell: tell, after: after,
 		more: make(chan struct{}), typed: make(chan struct{}, 1), done: make(chan struct{})}
 	go s.run()
@@ -84,7 +84,7 @@ func (s *session) run() {
 				bell = bell && time.Now().After(s.watched)
 				s.mu.Unlock()
 				if bell {
-					s.tell(s, "需要你看一下")
+					s.tell(s, both("需要你看一下"))
 				}
 				s.hold()
 			}
@@ -114,7 +114,7 @@ func (s *session) run() {
 	lost := s.shell.host != nil && code == disconnected && !s.ending && time.Now().After(s.watched)
 	s.mu.Unlock()
 	if lost {
-		s.tell(s, "连接已断开")
+		s.tell(s, both("连接已断开"))
 	}
 	close(s.done)
 }
@@ -252,7 +252,7 @@ func (s *session) look() {
 		watched := time.Now().Before(s.watched)
 		s.mu.Unlock()
 		if !watched && took >= s.after() {
-			s.tell(s, "命令已结束，用时 "+spoken(took))
+			s.tell(s, both("命令已结束，用时 %s", spoken(took)))
 		}
 	}
 }

@@ -228,8 +228,8 @@ impl Editor {
         }
     }
 
-    pub fn toast(&mut self, text: impl Into<String>) {
-        self.toast = Some(text.into());
+    pub fn toast(&mut self, text: impl AsRef<str>) {
+        self.toast = Some(crate::language::say(text.as_ref()));
         self.dirty = true;
     }
     /// The picture with everything drawn on it.
@@ -828,7 +828,7 @@ impl Editor {
             }
             if self.sel.is_none() && matches!(self.drag, Drag::None) {
                 let text = if self.long { "拖出或点选要滚动截取的区域 · Esc 取消" } else { "拖出区域，或点选窗口 · Esc 取消" };
-                self.label(&mut img, text, self.w as i32 / 2, self.px(56.0), 15.0, fonts);
+                self.label(&mut img, &crate::language::say(text), self.w as i32 / 2, self.px(56.0), 15.0, fonts);
             }
         }
         self.paint_bar(&mut img, fonts);
@@ -973,7 +973,7 @@ impl Editor {
             let low = panels.iter().map(Rect::bottom).max().unwrap_or(0) + self.px(18.0);
             let high = panels.iter().map(|p| p.y).min().unwrap_or(0) - self.px(18.0);
             let y = if low + self.px(16.0) < self.h as i32 { low } else { high };
-            self.label(img, name(b), r.x + r.w / 2, y, 13.0, fonts);
+            self.label(img, &crate::language::say(name(b)), r.x + r.w / 2, y, 13.0, fonts);
         }
     }
 }

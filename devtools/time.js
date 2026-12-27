@@ -1,5 +1,5 @@
 // 时间戳与日期。内部用纳秒（BigInt），显示到原来的精度。
-const UNITS = { s: ["秒", 1000000000n], ms: ["毫秒", 1000000n], us: ["微秒", 1000n], ns: ["纳秒", 1n] };
+const UNITS = { s: [tr("秒"), 1000000000n], ms: [tr("毫秒"), 1000000n], us: [tr("微秒"), 1000n], ns: [tr("纳秒"), 1n] };
 const LIMIT = 8640000000000000n * 1000000n;
 
 // 某一时刻在时区里的年月日时分秒，按 UTC 拼成毫秒，减去原值就是时差。
@@ -39,10 +39,10 @@ function parseTime(text, zone, now = Date.now()) {
   if (m) {
     const n = BigInt(m[2]);
     const unit = n < 100000000000n ? "s" : n < 100000000000000n ? "ms" : n < 100000000000000000n ? "us" : "ns";
-    if (m[3] && unit !== "s") throw Error("只有以秒为单位时可以带小数");
+    if (m[3] && unit !== "s") throw Error(tr("只有以秒为单位时可以带小数"));
     let ns = n * UNITS[unit][1] + (m[3] ? BigInt(m[3].padEnd(9, "0")) : 0n);
     if (m[1] === "-") ns = -ns;
-    if (ns > LIMIT || ns < -LIMIT) throw Error("超出可以表示的时间范围");
+    if (ns > LIMIT || ns < -LIMIT) throw Error(tr("超出可以表示的时间范围"));
     return { ns, unit };
   }
   m = /^(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})日?(?:[T\s]+(\d{1,2})[:时](\d{1,2})分?(?::?(\d{1,2})(?:[.,](\d{1,9}))?秒?)?)?\s*(Z|UTC|GMT|[+-]\d{2}:?\d{2})?$/i.exec(t);
@@ -50,7 +50,7 @@ function parseTime(text, zone, now = Date.now()) {
     const [y, mo, d, h, mi, s] = m.slice(1, 7).map((x) => Number(x || 0));
     const at = new Date(0);
     at.setUTCFullYear(y, mo - 1, d);
-    if (at.getUTCMonth() !== mo - 1 || at.getUTCDate() !== d || h > 23 || mi > 59 || s > 59) throw Error("没有这个日期或时间");
+    if (at.getUTCMonth() !== mo - 1 || at.getUTCDate() !== d || h > 23 || mi > 59 || s > 59) throw Error(tr("没有这个日期或时间"));
     at.setUTCHours(h, mi, s);
     let ms = at.getTime();
     if (!m[8]) ms = fromWall(ms, zone);
@@ -62,7 +62,7 @@ function parseTime(text, zone, now = Date.now()) {
   }
   // 其余的写法（如邮件头、HTTP 头）须带字母月份，免得把“12/11/10”一类猜错。
   const ms = /[a-z]{3}/i.test(t) && /\d{4}/.test(t) ? Date.parse(t) : NaN;
-  if (Number.isNaN(ms)) throw Error("认不出这个时间，可以写 2026-01-02 15:04:05 或时间戳");
+  if (Number.isNaN(ms)) throw Error(tr("认不出这个时间，可以写 2026-01-02 15:04:05 或时间戳"));
   return { ns: BigInt(ms) * 1000000n };
 }
 
@@ -72,10 +72,10 @@ function describeTime(ns, zone, now = Date.now()) {
   const rest = ns - floorDiv(ns, 1000000000n) * 1000000000n;
   const fraction = rest ? "." + String(rest).padStart(9, "0").replace(/0+$/, "") : "";
   const offset = offsetOf(ms, zone);
-  const day = new Date(ms + offset).getUTCDay();
+  const day = new Date(ms + offset).toLocaleDateString(LOCALE, { weekday: "long", timeZone: "UTC" });
   const local = stamp(ms, offset) + fraction;
   return {
-    local: `${local}（星期${"日一二三四五六"[day]}）`,
+    local: tr("{0}（{1}）", local, day),
     utc: stamp(ms, 0) + fraction,
     iso: local.replace(" ", "T") + (offset ? zoneText(offset) : "Z"),
     zone: zoneText(offset),
@@ -88,8 +88,13 @@ function describeTime(ns, zone, now = Date.now()) {
 }
 function relative(diff) {
   const s = Math.round(Math.abs(diff) / 1000);
-  if (s < 1) return "就是现在";
-  const [n, unit] = s < 60 ? [s, "秒"] : s < 3600 ? [Math.floor(s / 60), "分钟"] : s < 86400 ? [Math.floor(s / 3600), "小时"] : s < 86400 * 365 ? [Math.floor(s / 86400), "天"] : [(s / 86400 / 365.2425).toFixed(1).replace(/\.0$/, ""), "年"];
-  return `${n} ${unit}${diff < 0 ? "前" : "后"}`;
+  if (s < 1) return tr("就是现在");
+  const past = diff < 0;
+  if (s < 60) return past ? tr("{0} 秒前", s) : tr("{0} 秒后", s);
+  if (s < 3600) return ((n) => (past ? tr("{0} 分钟前", n) : tr("{0} 分钟后", n)))(Math.floor(s / 60));
+  if (s < 86400) return ((n) => (past ? tr("{0} 小时前", n) : tr("{0} 小时后", n)))(Math.floor(s / 3600));
+  if (s < 86400 * 365) return ((n) => (past ? tr("{0} 天前", n) : tr("{0} 天后", n)))(Math.floor(s / 86400));
+  const n = Number((s / 86400 / 365.2425).toFixed(1));
+  return past ? tr("{0} 年前", n) : tr("{0} 年后", n);
 }
 if (typeof module !== "undefined") module.exports = { parseTime, describeTime, offsetOf, fromWall, UNITS };

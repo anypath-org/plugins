@@ -26,8 +26,9 @@ var licenses string
 var output sync.Mutex
 
 // notify asks the host for a system notification: a line on standard output.
-func notify(id, title, body string) {
-	b, _ := json.Marshal(map[string]any{"notify": map[string]string{"id": id, "title": clip(title, 64), "body": clip(body, 256)}})
+func notify(id string, title, body bilingual) {
+	b, _ := json.Marshal(map[string]any{"notify": map[string]any{"id": id, "title": clip(title.zh, 64), "body": clip(body.zh, 256),
+		"en": map[string]string{"title": clip(title.en, 64), "body": clip(body.en, 256)}}})
 	output.Lock()
 	defer output.Unlock()
 	fmt.Println(string(b))

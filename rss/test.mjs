@@ -1,6 +1,7 @@
 // 同步数据的合并和压缩。运行：node rss/test.mjs
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
+import "../language.js";
 const { load, save, write, apply, isRead, keyOf, dayOf, writeOpml, LIMIT } = createRequire(import.meta.url)("./logic.js");
 
 const url = (n) => `https://site${n}.example/feed.xml`;

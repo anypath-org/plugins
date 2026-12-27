@@ -5,7 +5,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -120,15 +119,15 @@ func newID() string {
 	return hex.EncodeToString(b)
 }
 
-func spoken(d time.Duration) string {
+func spoken(d time.Duration) bilingual {
 	s := int(d.Round(time.Second).Seconds())
 	switch {
 	case s < 60:
-		return fmt.Sprintf("%d 秒", s)
+		return both("%d 秒", s)
 	case s < 3600:
-		return fmt.Sprintf("%d 分 %d 秒", s/60, s%60)
+		return both("%d 分 %d 秒", s/60, s%60)
 	}
-	return fmt.Sprintf("%d 小时 %d 分", s/3600, s/60%60)
+	return both("%d 小时 %d 分", s/3600, s/60%60)
 }
 
 // webAddress accepts pages only: other schemes start programs.

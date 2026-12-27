@@ -28,6 +28,9 @@ const targets = {
   "linux-arm64": ["linux", "arm64", ""],
 };
 
+// reader reads the files of a view; language.js is shared by all of them.
+export const reader = (dir) => (name) => readFileSync(join(dir, name === "language.js" ? "../language.js" : name), "utf8");
+
 // view bundles the files of a view with its manifest, as a web view is.
 export function view(manifest, files, output) {
   const work = mkdtempSync(join(tmpdir(), "view-"));

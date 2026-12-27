@@ -8,19 +8,19 @@ const VENDORS = [
   { id: "anthropic", name: "Anthropic", owner: "anthropic", sites: { anthropic: "" } },
   { id: "google", name: "Google", owner: "google", sites: { google: "" } },
   { id: "deepseek", name: "DeepSeek", owner: "deepseek", sites: { deepseek: "" } },
-  { id: "alibaba", name: "通义千问", owner: "alibaba", sites: { "alibaba-cn": "cn", alibaba: "global" }, own: /^(qwen|qwq|qvq|tongyi)/ },
-  { id: "zhipu", name: "智谱", owner: "zhipuai", sites: { zhipuai: "cn", zai: "global" } },
+  { id: "alibaba", name: tr("通义千问"), owner: "alibaba", sites: { "alibaba-cn": "cn", alibaba: "global" }, own: /^(qwen|qwq|qvq|tongyi)/ },
+  { id: "zhipu", name: tr("智谱"), owner: "zhipuai", sites: { zhipuai: "cn", zai: "global" } },
   { id: "moonshot", name: "Kimi", owner: "moonshotai", sites: { "moonshotai-cn": "cn", moonshotai: "global" } },
-  { id: "bytedance", name: "豆包", owner: "bytedance-seed", sites: { volcengine: "cn" }, own: /^(doubao|seed)/ },
+  { id: "bytedance", name: tr("豆包"), owner: "bytedance-seed", sites: { volcengine: "cn" }, own: /^(doubao|seed)/ },
   { id: "minimax", name: "MiniMax", owner: "minimax", sites: { "minimax-cn": "cn", minimax: "global" }, own: /^minimax/ },
-  { id: "tencent", name: "腾讯混元", owner: "tencent", sites: { "tencent-tokenhub": "cn" }, own: /^(hy|hunyuan)/ },
+  { id: "tencent", name: tr("腾讯混元"), owner: "tencent", sites: { "tencent-tokenhub": "cn" }, own: /^(hy|hunyuan)/ },
   { id: "xai", name: "xAI", owner: "xai", sites: { xai: "" } },
   { id: "meta", name: "Meta", owner: "meta", sites: { meta: "" } },
   { id: "mistral", name: "Mistral", owner: "mistral", sites: { mistral: "" }, own: /^(mistral|magistral|codestral|ministral|devstral|pixtral|open-mi)/ },
-  { id: "stepfun", name: "阶跃星辰", owner: "stepfun", sites: { stepfun: "cn", "stepfun-ai": "global" }, own: /^step/ },
-  { id: "xiaomi", name: "小米", owner: "xiaomi", sites: { xiaomi: "" } },
+  { id: "stepfun", name: tr("阶跃星辰"), owner: "stepfun", sites: { stepfun: "cn", "stepfun-ai": "global" }, own: /^step/ },
+  { id: "xiaomi", name: tr("小米"), owner: "xiaomi", sites: { xiaomi: "" } },
 ];
-const siteNames = { cn: "国内站", global: "国际站", "": "官方" };
+const siteNames = { cn: tr("国内站"), global: tr("国际站"), "": tr("官方") };
 const vendorOf = (id) => VENDORS.find((v) => v.id === id);
 
 const isPlan = (id, name) => /(^|[-\s])plan\b|copilot|subscription/i.test(id + " " + name);
@@ -42,7 +42,7 @@ function priceOf(cost) {
 // context、max、images、retired、offers。报价：provider、name、doc、id、site（官方
 // 才有，否则 null）、价格、tiers（从小到大）、context、retired。
 function arrange(data) {
-  if (!data || typeof data !== "object" || Array.isArray(data)) throw Error("价格数据的格式变了");
+  if (!data || typeof data !== "object" || Array.isArray(data)) throw Error(tr("价格数据的格式变了"));
   const found = [];
   for (const [provider, v] of Object.entries(data)) {
     if (!v || typeof v.models !== "object" || isPlan(provider, String(v.name || ""))) continue;
@@ -189,8 +189,9 @@ function total(usd, rate) {
 function tokens(n) {
   if (!n) return "—";
   // 1048576 和 1000000 都叫 100 万。
-  if (n >= 1e6) return Math.round((n / (n % 1024 ? 1e6 : 1048576)) * 100) + " 万";
-  return n >= 10000 ? trim((n / 10000).toFixed(1)) + " 万" : n.toLocaleString("en-US");
+  if (LANG !== "zh") return n >= 1e6 ? trim((n / (n % 1024 ? 1e6 : 1048576)).toFixed(1)) + "M" : n >= 10000 ? trim((n / 1000).toFixed(1)) + "K" : n.toLocaleString("en-US");
+  if (n >= 1e6) return Math.round((n / (n % 1024 ? 1e6 : 1048576)) * 100) + " 万"; // 原文
+  return n >= 10000 ? trim((n / 10000).toFixed(1)) + " 万" : n.toLocaleString("en-US"); // 原文
 }
 
 // ---- 本机缓存：只留官方报价 ----

@@ -2,6 +2,7 @@
 // 相同的隔离框架中操作。从主仓库根目录运行：
 // node ../plugins/drives/downloads.test.mjs
 import assert from "node:assert/strict";
+import { english } from "../english.mjs";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -130,6 +131,7 @@ try {
   await button("移除").click();
   await v.getByText("还没有自动下载任务。").waitFor();
   assert.equal(existsSync(join(to, "a.mp4")), true);
+  await english(tab, "drives");
   assert.deepEqual(errors, []);
   console.log("drives downloads ok");
 } catch (e) {

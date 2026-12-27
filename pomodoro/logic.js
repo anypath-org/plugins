@@ -8,7 +8,8 @@
 const MINUTE = 60000;
 const DAY_KEEP = 365;
 const SETTINGS = { focus: 25, short: 5, long: 15, every: 4, auto: false };
-const PHASES = { focus: "专注", short: "短休", long: "长休" };
+const STARTS = { focus: tr("开始专注"), short: tr("开始短休"), long: tr("开始长休") };
+const PHASES = { focus: tr("专注"), short: tr("短休"), long: tr("长休") };
 const MAX_REMINDERS = 16;
 const HORIZON = 24 * 60 * MINUTE;
 
@@ -191,9 +192,8 @@ function reminders(state, now, device) {
       out.push({
         id: "end-" + out.length,
         at: cur.endsAt,
-        title: PHASES[cur.phase] + "结束",
-        body: (cur.phase === "focus" ? "休息 " : "专注 ") +
-          s[next.phase] + " 分钟" + (auto ? "，已自动开始" : ""),
+        title: tr("{0}结束", PHASES[cur.phase]),
+        body: (cur.phase === "focus" ? tr("休息 {0} 分钟", s[next.phase]) : tr("专注 {0} 分钟", s[next.phase])) + (auto ? tr("，已自动开始") : ""),
       });
     if (!auto) break;
     cur = { ...cur, ...next, endsAt: cur.endsAt + duration(s, next.phase) };
@@ -215,18 +215,18 @@ function outcome(action, state, now) {
   const name = PHASES[t.phase];
   switch (action) {
     case "start":
-      return { title: "开始" + name, body: s[t.phase] + " 分钟" };
+      return { title: tr("开始{0}", name), body: tr("{0} 分钟", s[t.phase]) };
     case "pause":
-      return { title: "已暂停" + name, body: "剩余 " + clock(remaining(t, now)) };
+      return { title: tr("已暂停{0}", name), body: tr("剩余 {0}", clock(remaining(t, now))) };
     case "resume":
-      return { title: "继续" + name, body: "剩余 " + clock(remaining(t, now)) };
+      return { title: tr("继续{0}", name), body: tr("剩余 {0}", clock(remaining(t, now))) };
     case "skip":
       return {
-        title: "已跳过",
-        body: (t.status === "running" ? "开始" : "接下来") + name + " " + s[t.phase] + " 分钟",
+        title: tr("已跳过"),
+        body: t.status === "running" ? tr("开始{0} {1} 分钟", name, s[t.phase]) : tr("接下来{0} {1} 分钟", name, s[t.phase]),
       };
     default:
-      return { title: "番茄钟", body: "" };
+      return { title: tr("番茄钟"), body: "" };
   }
 }
 
@@ -244,7 +244,7 @@ const PLATFORMS = { windows: "Windows", macos: "macOS", linux: "Linux" };
 // 计时中提醒出现在哪里。
 function reminderPlace(timer) {
   const name = PLATFORMS[timer.byPlatform];
-  return name ? "将在 " + name + " 上提醒" : "不会提醒";
+  return name ? tr("将在 {0} 上提醒", name) : tr("不会提醒");
 }
 
 if (typeof module !== "undefined")

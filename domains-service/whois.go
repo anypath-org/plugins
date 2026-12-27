@@ -67,8 +67,8 @@ func day(text string) string {
 
 var (
 	registrarKeys = []string{"registrar", "sponsoring registrar", "registrar name"}
-	createdKeys   = []string{"registration time", "creation date", "created", "created on", "registered on", "domain name commencement date", "登録年月日", "registered date", "record created on"}
-	expiresKeys   = []string{"expiration time", "registry expiry date", "expiry date", "expiration date", "expire date", "expires", "expires on", "paid-till", "有効期限", "registrar registration expiration date"}
+	createdKeys   = []string{"registration time", "creation date", "created", "created on", "registered on", "domain name commencement date", "登録年月日", "registered date", "record created on"}                   // 原文
+	expiresKeys   = []string{"expiration time", "registry expiry date", "expiry date", "expiration date", "expire date", "expires", "expires on", "paid-till", "有効期限", "registrar registration expiration date"} // 原文
 	statusKeys    = []string{"domain status"}
 	recordExpires = regexp.MustCompile(`(?im)^[ \t]*record (created|expires) on[ \t]+(.+)$`)
 )

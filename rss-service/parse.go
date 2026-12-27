@@ -274,7 +274,7 @@ func (f *Feed) add(base *url.URL, it Item) {
 		}
 	}
 	if len(it.HTML) > maxHTML {
-		it.HTML = strings.ToValidUTF8(it.HTML[:maxHTML], "") + "<p>（内容太长，后面的请看原文）</p>"
+		it.HTML = strings.ToValidUTF8(it.HTML[:maxHTML], "") + "<p>（内容太长，后面的请看原文）</p>" // 原文，界面里再翻译
 	}
 	it.Summary = plain(it.HTML, 120)
 	if it.Title == "" {

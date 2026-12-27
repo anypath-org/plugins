@@ -13,7 +13,7 @@
       ...(value && { headers: { "Content-Type": "application/json" }, body: JSON.stringify(value) }),
     });
     const body = r.body ? JSON.parse(r.body) : null;
-    if (r.status >= 400) throw Error((body && body.error) || "操作失败");
+    if (r.status >= 400) throw Error(said(body && body.error) || tr("操作失败"));
     return body;
   }
 
@@ -39,7 +39,7 @@
       await request(t.id + (path ? "/" + path : ""), method, value);
       if (done) toast(done);
     } catch (e) {
-      toast(e.message, "error");
+      toast(said(e), "error");
     }
     await poll();
   }
@@ -49,28 +49,28 @@
   function ago(ms) {
     if (!ms) return "";
     const s = (Date.now() - ms) / 1000;
-    if (s < 60) return "刚刚";
-    if (s < 3600) return Math.floor(s / 60) + " 分钟前";
+    if (s < 60) return tr("刚刚");
+    if (s < 3600) return tr("{0} 分钟前", Math.floor(s / 60));
     return shortTime(ms);
   }
   // [文字, 是否需要注意]
   function status(t) {
     const c = t.conflicts.length;
-    const also = c && t.state !== "idle" ? " · 冲突 " + c + " 个" : "";
+    const also = c && t.state !== "idle" ? tr(" · 冲突 {0} 个", c) : "";
     switch (t.state) {
       case "paused":
-        return ["已暂停" + also, false];
+        return [tr("已暂停{0}", also), false];
       case "offline":
-        return ["等待对方上线" + also, false];
+        return [tr("等待对方上线{0}", also), false];
       case "space":
-        return ["已暂停：空间不足" + also, true];
+        return [tr("已暂停：空间不足{0}", also), true];
       case "error":
-        return [(t.message || "同步出错") + also, true];
+        return [(t.message || tr("同步出错")) + also, true];
       case "syncing":
-        return [(t.pending ? "正在同步 " + t.pending + " 个" : "正在检查…") + also, false];
+        return [(t.pending ? tr("正在同步 {0} 个", t.pending) : tr("正在检查…")) + also, false];
     }
-    if (c) return ["冲突 " + c + " 个", true];
-    return ["已同步 · " + (ago(t.last) || "刚刚"), false];
+    if (c) return [tr("冲突 {0} 个", c), true];
+    return [tr("已同步 · {0}", (ago(t.last) || tr("刚刚"))), false];
   }
 
   function draw() {
@@ -84,20 +84,20 @@
     const c = t.conflicts.length;
     switch (t.state) {
       case "space":
-        return ["空间不足", true];
+        return [tr("空间不足"), true];
       case "error":
-        return ["同步出错", true];
+        return [tr("同步出错"), true];
     }
-    if (c) return ["冲突 " + c + " 个", true];
+    if (c) return [tr("冲突 {0} 个", c), true];
     switch (t.state) {
       case "paused":
-        return ["已暂停", false];
+        return [tr("已暂停"), false];
       case "offline":
-        return ["等待对方上线", false];
+        return [tr("等待对方上线"), false];
       case "syncing":
-        return ["正在同步", false];
+        return [tr("正在同步"), false];
     }
-    return ["已同步", false];
+    return [tr("已同步"), false];
   }
   function drawNav() {
     const open = $("sync-open");
@@ -106,20 +106,20 @@
     if (tasks.length === 1) [text, bad] = brief(tasks[0]);
     else if (tasks.length) {
       const all = tasks.map(brief);
-      [text, bad] = all.find(([, b]) => b) || all.find(([t]) => t === "正在同步") || [tasks.length + " 个", false];
+      [text, bad] = all.find(([, b]) => b) || all.find(([t]) => t === tr("正在同步")) || [tr("{0} 个", tasks.length), false];
     }
     const note = $("sync-note");
     if (note.textContent !== text) note.textContent = text;
     note.className = "note" + (bad ? " bad" : "");
-    open.setAttribute("aria-label", "同步到本机 · " + (text || "没有任务"));
+    open.setAttribute("aria-label", tr("同步到本机 · {0}", (text || tr("没有任务"))));
   }
 
   // ---- 本机设置页：任务详情 ----
   const rows = new Map(); // 任务 → { key, node, status, bar }
   const kinds = {
-    modified: "两边都改了",
-    exists: "同步前本机已有不同的同名文件",
-    deleted: "对方已删除，本机改过",
+    modified: tr("两边都改了"),
+    exists: tr("同步前本机已有不同的同名文件"),
+    deleted: tr("对方已删除，本机改过"),
   };
   const button = (text, label, onclick, className = "btn") =>
     el("button", { type: "button", className, ariaLabel: label, textContent: text, on: { click: onclick } });
@@ -130,7 +130,7 @@
     const r = old?.key === key ? old : { key };
     if (r !== old) {
       r.status = el("small");
-      r.bar = el("progress", { max: 1, value: 0, ariaLabel: "同步进度" });
+      r.bar = el("progress", { max: 1, value: 0, ariaLabel: tr("同步进度") });
       const name = t.source;
       const conflicts = t.conflicts.map((c) => {
         const file = c.path.split("/").pop();
@@ -139,10 +139,10 @@
           {},
           el("span", { className: "file", textContent: c.path }),
           el("small", { textContent: kinds[c.kind] || "" }),
-          button(c.kind === "deleted" ? "删除本机文件" : "用对方版本", (c.kind === "deleted" ? "删除本机文件 · " : "用对方版本 · ") + file, () =>
+          button(c.kind === "deleted" ? tr("删除本机文件") : tr("用对方版本"), c.kind === "deleted" ? tr("删除本机文件 · {0}", file) : tr("用对方版本 · {0}", file), () =>
             theirs(t, c, file),
           ),
-          button("保留本机", "保留本机 · " + file, () => act(t, "resolve", "POST", "已保留本机版本", { path: c.path, use: "local" })),
+          button(tr("保留本机"), tr("保留本机 · {0}", file), () => act(t, "resolve", "POST", tr("已保留本机版本"), { path: c.path, use: "local" })),
         );
       });
       const paused = t.state === "paused";
@@ -153,15 +153,15 @@
           "div",
           { className: "sync-task-info" },
           el("b", { textContent: folderName(t) }),
-          el("small", { className: "path", textContent: "来自 " + name + " · 保存到 " + t.local }),
+          el("small", { className: "path", textContent: tr("来自 {0} · 保存到 {1}", name, t.local) }),
           r.status,
-          t.poll ? el("small", { textContent: "对方无法实时通知，每分钟检查一次（" + t.poll + "）" }) : null,
+          t.poll ? el("small", { textContent: tr("对方无法实时通知，每分钟检查一次（{0}）", t.poll) }) : null,
           r.bar,
           conflicts.length
             ? el(
                 "details",
                 { open: true },
-                el("summary", { textContent: "冲突 " + conflicts.length + " 个：本机文件保持不变，等你决定" }),
+                el("summary", { textContent: tr("冲突 {0} 个：本机文件保持不变，等你决定", conflicts.length) }),
                 el("ul", { className: "conflicts" }, ...conflicts),
               )
             : null,
@@ -169,8 +169,8 @@
             ? el(
                 "details",
                 {},
-                el("summary", { textContent: t.skipped.length + " 个文件无法保存到本机，已跳过" }),
-                el("ul", {}, ...t.skipped.map((s) => el("li", { textContent: s.path + "：" + s.reason }))),
+                el("summary", { textContent: tr("{0} 个文件无法保存到本机，已跳过", t.skipped.length) }),
+                el("ul", {}, ...t.skipped.map((s) => el("li", { textContent: tr("{0}：{1}", s.path, said(s.reason)) }))),
               )
             : null,
         ),
@@ -178,12 +178,12 @@
           "div",
           { className: "sync-task-actions" },
           paused
-            ? button("继续", "继续 · " + name, () => act(t, "resume", "POST", "已继续"))
-            : iconButton("refresh", "立即检查 · " + name, () => act(t, "check", "POST", "正在检查")),
-          iconButton("more", "更多 · " + name, () =>
-            sheet(folderName(t), "来自 " + name, [
-              paused ? ["play", "继续", () => act(t, "resume", "POST", "已继续")] : ["pause", "暂停", () => act(t, "pause", "POST", "已暂停")],
-              ["trash", "删除任务", () => remove(t), { danger: true }],
+            ? button(tr("继续"), tr("继续 · {0}", name), () => act(t, "resume", "POST", tr("已继续")))
+            : iconButton("refresh", tr("立即检查 · {0}", name), () => act(t, "check", "POST", tr("正在检查"))),
+          iconButton("more", tr("更多 · {0}", name), () =>
+            sheet(folderName(t), tr("来自 {0}", name), [
+              paused ? ["play", tr("继续"), () => act(t, "resume", "POST", tr("已继续"))] : ["pause", tr("暂停"), () => act(t, "pause", "POST", tr("已暂停"))],
+              ["trash", tr("删除任务"), () => remove(t), { danger: true }],
             ]),
           ),
         ),
@@ -211,25 +211,25 @@
   // 本机版本被删除或替换后无法找回，先确认。
   async function theirs(t, c, file) {
     const gone = c.kind === "deleted";
-    const title = gone ? "删除本机文件？" : "用对方版本？";
+    const title = gone ? tr("删除本机文件？") : tr("用对方版本？");
     const ok = await ask(
       title,
       gone
-        ? "对方已删除「" + file + "」，本机改过的这个文件也会被删除，无法找回。"
-        : "本机改过的「" + file + "」会被对方的版本替换，无法找回。",
-      [["取消", false, "plain"], [gone ? "删除" : "用对方版本", true, "danger"]],
+        ? tr("对方已删除「{0}」，本机改过的这个文件也会被删除，无法找回。", file)
+        : tr("本机改过的「{0}」会被对方的版本替换，无法找回。", file),
+      [[tr("取消"), false, "plain"], [gone ? tr("删除") : tr("用对方版本"), true, "danger"]],
     );
-    if (ok) await act(t, "resolve", "POST", gone ? "已删除本机文件" : "正在换成对方的版本", { path: c.path, use: "remote" });
+    if (ok) await act(t, "resolve", "POST", gone ? tr("已删除本机文件") : tr("正在换成对方的版本"), { path: c.path, use: "remote" });
   }
 
   async function remove(t) {
     const ok = await ask(
-      "删除同步任务？",
-      "不再同步「" + t.source + "」。本机文件夹 " + t.local + " 中的文件保持原样。",
-      [["取消", false, "plain"], ["删除任务", true, "danger"]],
+      tr("删除同步任务？"),
+      tr("不再同步「{0}」。本机文件夹 {1} 中的文件保持原样。", t.source, t.local),
+      [[tr("取消"), false, "plain"], [tr("删除任务"), true, "danger"]],
     );
     if (!ok) return;
-    await act(t, "", "DELETE", "已删除同步任务，本机文件保持原样");
+    await act(t, "", "DELETE", tr("已删除同步任务，本机文件保持原样"));
   }
 
   // ---- 浏览时：「同步到本机」 ----
@@ -241,7 +241,7 @@
   let draft = null;
   $("sync-here").onclick = async () => {
     if (!peers) {
-      await ask("需要更新 AnyPath", "同步需要设备程序替「文件」访问其他设备。请先更新 AnyPath 到最新版本，再回来同步。", [["知道了", true]]);
+      await ask(tr("需要更新 AnyPath"), tr("同步需要设备程序替「文件」访问其他设备。请先更新 AnyPath 到最新版本，再回来同步。"), [[tr("知道了"), true]]);
       return;
     }
     draft = {
@@ -269,7 +269,7 @@
         $("sync-error").hidden = true;
       }
     } catch (e) {
-      toast(e.message, "error");
+      toast(said(e), "error");
     }
   };
   let starting = false;
@@ -280,16 +280,16 @@
       $("sync-error").textContent = text;
       $("sync-error").hidden = false;
     };
-    if (!local) return problem("请先选择本机文件夹");
+    if (!local) return problem(tr("请先选择本机文件夹"));
     starting = true;
     $("sync-start").disabled = true;
     try {
       await request("", "POST", { ...draft, local });
       close();
-      toast("已开始同步到 " + local);
+      toast(tr("已开始同步到 {0}", local));
       await poll();
     } catch (e) {
-      problem(e.message);
+      problem(said(e));
     } finally {
       starting = false;
       $("sync-start").disabled = false;

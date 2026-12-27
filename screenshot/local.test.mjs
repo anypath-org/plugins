@@ -2,6 +2,7 @@
 // 中操作；后端是真实的插件程序，带 drive 功能构建，在 Xvfb 里运行。
 // 从主仓库根目录运行：xvfb-run -a node ../plugins/screenshot/local.test.mjs
 import assert from "node:assert/strict";
+import { english } from "../english.mjs";
 import { execFileSync, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -11,6 +12,7 @@ import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { names } from "./build.mjs";
+import { reader } from "../native.mjs";
 
 const host = resolve(process.env.ANYPATH || process.cwd());
 const here = dirname(fileURLToPath(import.meta.url));
@@ -47,7 +49,7 @@ const press = async (button) => {
   await drive({ window: "overlay", input: [["move", x, y], ["down"], ["up"]] });
 };
 
-const read = (name) => readFileSync(join(here, name), "utf8");
+const read = reader(here);
 const page = (ready) => {
   const bridge = `let n = 0; const waiting = new Map();
     addEventListener("message", (e) => { waiting.get(e.data.n)?.(e.data.r); });
@@ -70,10 +72,11 @@ const page = (ready) => {
       pickDirectory: () => Promise.resolve(${JSON.stringify(other)}),
       local: (path, init) => new Promise((done) => { waiting.set(++n, done); parent.postMessage({ n, path, init }, "*"); }),
     };`;
-  assert.deepEqual(names, ["index.html", "main.js", "style.css"]);
+  assert.deepEqual(names, ["index.html", "language.js", "en.js", "main.js", "style.css"]);
   return read("index.html")
     .replace('<link rel="stylesheet" href="style.css" />', () => `<style>${read("style.css")}</style>`)
-    .replace('<script src="main.js"></script>', () => `<script>${bridge}</script><script>${read("main.js")}</script>`);
+    .replace("<script src", () => `<script>${bridge}</script><script src`)
+    .replace(/<script src="([\w.-]+)"><\/script>/g, (_, name) => `<script>${read(name)}</script>`);
 };
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME });
@@ -195,6 +198,7 @@ try {
     assert.ok(await v.locator("html").evaluate((n) => n.scrollWidth <= n.clientWidth), "没有横向滚动");
     await shot(tab, "screenshot-" + name);
   }
+  await english(tab, "screenshot", { data: ["区域截图", "长截图"] });
   assert.deepEqual(errors, []);
   console.log("screenshot local ok");
 } finally {

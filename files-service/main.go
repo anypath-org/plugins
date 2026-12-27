@@ -26,27 +26,27 @@ import (
 func main() {
 	data := os.Getenv("ANYPATH_DATA")
 	if !filepath.IsAbs(data) {
-		fmt.Fprintln(os.Stderr, "请通过 AnyPath 设备程序运行：anypath-agent plugin exec org.anypath.business.files …")
+		fmt.Fprintln(os.Stderr, say("请通过 AnyPath 设备程序运行：anypath-agent plugin exec org.anypath.business.files …"))
 		os.Exit(2)
 	}
 	s := NewService(data, os.Getenv("ANYPATH_TOKEN"))
 	if err := s.store.ImportLegacy(os.Getenv("ANYPATH_LEGACY_SHARES")); err != nil {
-		fmt.Fprintln(os.Stderr, "未能导入旧共享：", err)
+		fmt.Fprintln(os.Stderr, say("未能导入旧共享："+err.Error()))
 	}
 	if len(os.Args) > 1 {
 		if err := command(s, os.Args[1:], os.Stdout); err != nil {
-			fmt.Fprintln(os.Stderr, err)
+			fmt.Fprintln(os.Stderr, say(err.Error()))
 			os.Exit(1)
 		}
 		return
 	}
 	if s.token == "" {
-		fmt.Fprintln(os.Stderr, "缺少 ANYPATH_TOKEN")
+		fmt.Fprintln(os.Stderr, say("缺少 ANYPATH_TOKEN"))
 		os.Exit(2)
 	}
 	ln, err := net.Listen("tcp", os.Getenv("ANYPATH_LISTEN"))
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintln(os.Stderr, say(err.Error()))
 		os.Exit(1)
 	}
 	fmt.Println(ln.Addr().String())
@@ -80,14 +80,14 @@ func command(s *Service, args []string, out io.Writer) error {
 	switch {
 	case len(args) == 2 && args[0] == "share" && args[1] == "list", len(args) == 1 && args[0] == "share":
 		if len(list) == 0 {
-			fmt.Fprintln(out, "尚未共享任何目录")
+			fmt.Fprintln(out, say("尚未共享任何目录"))
 		}
 		for _, sh := range list {
 			mode := "只读"
 			if sh.Mode == "rw" {
 				mode = "读写"
 			}
-			fmt.Fprintf(out, "%s\t%s\t%s\n", sh.Name, mode, sh.Path)
+			fmt.Fprintf(out, "%s\t%s\t%s\n", sh.Name, say(mode), sh.Path)
 		}
 		return nil
 	case len(args) >= 4 && args[0] == "share" && args[1] == "add":
@@ -108,7 +108,7 @@ func command(s *Service, args []string, out io.Writer) error {
 		if err := s.store.Save(append(list, Share{Name: rest[0], Path: path, Mode: mode})); err != nil {
 			return err
 		}
-		fmt.Fprintln(out, "已添加，正在运行的插件程序会立即生效")
+		fmt.Fprintln(out, say("已添加，正在运行的插件程序会立即生效"))
 		return nil
 	case len(args) == 3 && args[0] == "share" && args[1] == "remove":
 		i := find(args[2])
@@ -118,7 +118,7 @@ func command(s *Service, args []string, out io.Writer) error {
 		if err := s.store.Save(append(list[:i], list[i+1:]...)); err != nil {
 			return err
 		}
-		fmt.Fprintln(out, "已移除共享，目录中的文件不受影响")
+		fmt.Fprintln(out, say("已移除共享，目录中的文件不受影响"))
 		return nil
 	case len(args) == 4 && args[0] == "share" && args[1] == "mode" && (args[3] == "ro" || args[3] == "rw"):
 		i := find(args[2])

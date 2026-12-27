@@ -92,7 +92,7 @@ func (winSystem) Shortcut(a App, launcher string) (string, error) {
 	exists := func(p string) bool { _, err := os.Stat(p); return err == nil }
 	out, err := ps(psShortcut,
 		"AP_NAME="+winFileName(a.Name), "AP_TARGET="+launcher, "AP_ARGS=run "+a.ID,
-		"AP_ICON="+winIcon(a, exists), "AP_DESC=经代理启动 "+a.Name)
+		"AP_ICON="+winIcon(a, exists), "AP_DESC="+both("经代理启动 %s", a.Name).said())
 	if err != nil || out == "" {
 		return "", errors.New("无法创建桌面快捷方式")
 	}
@@ -109,7 +109,7 @@ func (winSystem) Icon(a App) ([]byte, error) {
 }
 
 func (winSystem) Unshortcut(path string) error {
-	if !strings.HasSuffix(strings.ToLower(path), "（代理）.lnk") {
+	if name := strings.ToLower(path); !strings.HasSuffix(name, "（代理）.lnk") && !strings.HasSuffix(name, " (proxy).lnk") { // 原文
 		return errors.New("不是本插件创建的快捷方式：" + path)
 	}
 	return os.Remove(path)
@@ -119,7 +119,7 @@ var messageBox = syscall.NewLazyDLL("user32.dll").NewProc("MessageBoxW")
 
 func box(text string, flags uintptr) uintptr {
 	t, _ := syscall.UTF16PtrFromString(text)
-	c, _ := syscall.UTF16PtrFromString("代理启动")
+	c, _ := syscall.UTF16PtrFromString(say("代理启动"))
 	// MB_SETFOREGROUND | MB_TOPMOST
 	r, _, _ := messageBox.Call(0, uintptr(unsafe.Pointer(t)), uintptr(unsafe.Pointer(c)), flags|0x00010000|0x00040000)
 	return r
@@ -128,5 +128,5 @@ func box(text string, flags uintptr) uintptr {
 func (winSystem) Alert(text string) { box(text, 0x30) }
 
 func (winSystem) Confirm(text, ok string) bool {
-	return box(text+"\n\n点「确定」"+ok+"。", 0x30|0x1) == 1
+	return box(both("%s\n\n点「确定」%s。", text, ok).said(), 0x30|0x1) == 1
 }

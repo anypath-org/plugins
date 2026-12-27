@@ -3,13 +3,34 @@
   "view": "native",
   "id": "org.anypath.business.files",
   "name": "文件",
-  "version": "2.4.1",
-  "engines": { "anypath": ">=1.0.10" },
+  "version": "2.5.0",
+  "engines": {
+    "anypath": ">=1.0.12"
+  },
   "description": "浏览账号内设备共享的文件夹，预览、下载和管理文件；在电脑上还能把本机文件夹共享给同账号的其他设备。",
-  "changelog": "「我共享的」一页去掉「只读和读写有什么区别？」，读写的说明只在添加共享时显示。",
+  "changelog": "增加英文界面，随 AnyPath 的语言切换。服务器命令行也有英文。",
   "icon": "folder",
-  "permissions": ["services"],
-  "platforms": ["web", "windows", "macos", "linux", "android"],
-  "replaces": ["org.anypath.business.fileservice"],
-  "services": ["files"]
+  "permissions": [
+    "services"
+  ],
+  "platforms": [
+    "web",
+    "windows",
+    "macos",
+    "linux",
+    "android"
+  ],
+  "replaces": [
+    "org.anypath.business.fileservice"
+  ],
+  "services": [
+    "files"
+  ],
+  "locales": {
+    "en": {
+      "name": "Files",
+      "description": "Browse folders shared by your devices; preview, download and manage files. On a computer you can also share folders with your other devices.",
+      "changelog": "Added an English interface that follows the language of AnyPath. The server command line speaks English too."
+    }
+  }
 }

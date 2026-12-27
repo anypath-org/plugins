@@ -3,14 +3,37 @@
   "view": "native",
   "id": "org.anypath.business.screenshot",
   "name": "截图",
-  "version": "1.0.3",
-  "engines": { "anypath": ">=1.0.11" },
+  "version": "1.1.0",
+  "engines": {
+    "anypath": ">=1.0.12"
+  },
   "description": "用快捷键截取区域、窗口、全屏和长页面，截完直接标注、复制或保存，图片只留在本机。Mac 版为试用：首次使用要允许录屏，插件更新后可能需要重新允许。",
-  "changelog": "可以直接在插件页查看和修改快捷键（需要 AnyPath 1.0.11-beta.10 或更新版本）。",
+  "changelog": "增加英文界面，随 AnyPath 的语言切换。截图窗口和文件名也有英文。",
   "icon": "camera",
-  "permissions": ["hotkeys"],
+  "permissions": [
+    "hotkeys"
+  ],
   "hotkeys": [
-    { "id": "region", "title": "区域截图", "key": "Ctrl+Alt+A" },
-    { "id": "long", "title": "长截图", "key": "Ctrl+Alt+S" }
-  ]
+    {
+      "id": "region",
+      "title": "区域截图",
+      "key": "Ctrl+Alt+A"
+    },
+    {
+      "id": "long",
+      "title": "长截图",
+      "key": "Ctrl+Alt+S"
+    }
+  ],
+  "locales": {
+    "en": {
+      "name": "Screenshot",
+      "description": "Capture a region, window, the full screen or a long page with shortcuts, then mark up, copy or save it. Pictures stay on this computer. The Mac version is a trial: allow screen recording at first use, and perhaps again after updates.",
+      "changelog": "Added an English interface that follows the language of AnyPath. The capture windows and file names too.",
+      "hotkeys": {
+        "region": "Region screenshot",
+        "long": "Long screenshot"
+      }
+    }
+  }
 }

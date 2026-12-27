@@ -3,10 +3,19 @@
   "view": "native",
   "id": "org.anypath.business.launcher",
   "name": "代理启动",
-  "version": "1.0.3",
-  "engines": { "anypath": ">=1.0.10" },
+  "version": "1.1.0",
+  "engines": {
+    "anypath": ">=1.0.12"
+  },
   "description": "让 Codex、Discord 等应用经 HTTP 代理启动，不用开全局代理；还能在桌面创建走代理的快捷方式。只支持 Windows 和 macOS。",
-  "changelog": "更准确地识别 Electron、Chromium 内核的应用（如改过框架名的 Codex）；已添加但没开启动参数的这类应用会提示，可一键加上。",
+  "changelog": "增加英文界面，随 AnyPath 的语言切换。新建的快捷方式和它的提示也有英文。",
   "icon": "rocket",
-  "permissions": []
+  "permissions": [],
+  "locales": {
+    "en": {
+      "name": "Proxy Launcher",
+      "description": "Start apps such as Codex and Discord through an HTTP proxy without a system-wide one, also from desktop shortcuts. Windows and macOS only.",
+      "changelog": "Added an English interface that follows the language of AnyPath. New shortcuts and their dialogs too."
+    }
+  }
 }

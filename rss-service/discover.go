@@ -101,14 +101,17 @@ type Offer struct {
 
 // Search asks Feedly, which has no published terms for this; the catalog in
 // the view works without it. Only the words are sent.
-func (f *fetcher) Search(ctx context.Context, words string) ([]Offer, error) {
+func (f *fetcher) Search(ctx context.Context, words, locale string) ([]Offer, error) {
 	words = strings.TrimSpace(words)
 	if words == "" || len(words) > 200 {
 		return nil, errors.New("请输入要找的内容")
 	}
+	if locale != "en" {
+		locale = "zh"
+	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	req, _ := http.NewRequestWithContext(ctx, "GET", "https://cloud.feedly.com/v3/search/feeds?count=20&locale=zh&query="+url.QueryEscape(words), nil)
+	req, _ := http.NewRequestWithContext(ctx, "GET", "https://cloud.feedly.com/v3/search/feeds?count=20&locale="+locale+"&query="+url.QueryEscape(words), nil)
 	req.Header.Set("User-Agent", agent)
 	resp, err := f.inside.Do(req)
 	if err != nil {

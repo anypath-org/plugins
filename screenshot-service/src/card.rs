@@ -1,5 +1,6 @@
 //! Small floating windows: progress of a long screenshot and notices.
 use crate::img::{Img, Rect};
+use crate::language::say;
 use crate::paint;
 use crate::text::Fonts;
 
@@ -21,7 +22,7 @@ pub struct Card {
     pub preview: Option<Img>,
     pub text: String,
     pub warn: bool,
-    buttons: Vec<(Act, &'static str)>,
+    buttons: Vec<(Act, String)>,
     pointer: Option<(f32, f32)>,
 }
 
@@ -32,12 +33,14 @@ impl Card {
     /// `text` has its final number of lines.
     pub fn new(ui: f32, w: f32, room: f32, text: &str, buttons: Vec<(Act, &'static str)>, fonts: &mut Fonts) -> Self {
         let px = |v: f32| (v * ui).round() as usize;
-        let lines = fonts.measure(text, 13.0 * ui).1 as usize;
+        let text = say(text);
+        let buttons = buttons.into_iter().map(|(a, t)| (a, say(t))).collect();
+        let lines = fonts.measure(&text, 13.0 * ui).1 as usize;
         let mut h = px(12.0) + lines + px(12.0) + px(32.0) + px(12.0);
         if room > 0.0 {
             h += px(room) + px(10.0);
         }
-        Self { ui, w: px(w), h, room: px(room), preview: None, text: text.into(), warn: false, buttons, pointer: None }
+        Self { ui, w: px(w), h, room: px(room), preview: None, text, warn: false, buttons, pointer: None }
     }
     fn px(&self, v: f32) -> i32 {
         (v * self.ui).round() as i32
@@ -46,12 +49,12 @@ impl Card {
     pub fn inner(&self) -> (usize, usize) {
         (self.w - 2 * self.px(12.0) as usize, self.room)
     }
-    fn places(&self) -> Vec<(Rect, Act, &'static str)> {
+    fn places(&self) -> Vec<(Rect, Act, &str)> {
         let (pad, gap, h) = (self.px(12.0), self.px(8.0), self.px(32.0));
         let n = self.buttons.len() as i32;
         let w = (self.w as i32 - 2 * pad - (n - 1) * gap) / n.max(1);
         let y = self.h as i32 - pad - h;
-        self.buttons.iter().enumerate().map(|(i, (a, t))| (Rect::new(pad + i as i32 * (w + gap), y, w, h), *a, *t)).collect()
+        self.buttons.iter().enumerate().map(|(i, (a, t))| (Rect::new(pad + i as i32 * (w + gap), y, w, h), *a, t.as_str())).collect()
     }
     /// True when the picture changes.
     pub fn point(&mut self, p: Option<(f32, f32)>) -> bool {

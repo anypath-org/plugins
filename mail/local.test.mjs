@@ -2,6 +2,7 @@
 // 策略），在 Chromium 中操作；后端是真实的插件程序，邮箱是本机的模拟服务。
 // 从主仓库根目录运行：node ../plugins/mail/local.test.mjs
 import assert from "node:assert/strict";
+import { english } from "../english.mjs";
 import { execFileSync, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -11,6 +12,7 @@ import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { names } from "./build.mjs";
+import { reader } from "../native.mjs";
 
 const host = resolve(process.env.ANYPATH || process.cwd());
 const here = dirname(fileURLToPath(import.meta.url));
@@ -69,7 +71,7 @@ async function until(what, f, ms = 8000) {
   }
 }
 
-const read = (name) => readFileSync(join(here, name), "utf8");
+const read = reader(here);
 // 与宿主相同的处理：加上内容策略，只放行包里的脚本。
 const { prepare } = await import(join(host, "web/src/platform/web/document.ts"));
 const page = (ready, theme) => {
@@ -80,12 +82,12 @@ const page = (ready, theme) => {
       pickDirectory: () => Promise.resolve(${JSON.stringify(saves)}),
       local: (path, init) => new Promise((done) => { waiting.set(++n, done); parent.postMessage({ n, path, init }, "*"); }),
     }; })()`;
-  assert.deepEqual(names, ["index.html", "main.js", "compose.js", "style.css"]);
+  assert.deepEqual(names, ["index.html", "language.js", "en.js", "main.js", "compose.js", "style.css"]);
   let html = read("index.html").replace(
     '<link rel="stylesheet" href="style.css" />',
     () => `<style>${theme || ""}</style><style>${read("style.css")}</style>`,
   );
-  for (const name of ["main.js", "compose.js"]) html = html.replace(`<script src="${name}"></script>`, () => `<script>${read(name)}</script>`);
+  html = html.replace(/<script src="([\w.-]+)"><\/script>/g, (_, name) => `<script>${read(name)}</script>`);
   return prepare(html, bridge);
 };
 const dark =
@@ -376,6 +378,7 @@ try {
   await fits("中等宽度");
   await shot(tab, "mail-medium");
 
+  await english(tab, "mail");
   assert.deepEqual(errors, []);
   console.log("mail local.test 通过");
 } catch (e) {

@@ -3,10 +3,22 @@
   "view": "web",
   "id": "org.anypath.business.devtools",
   "name": "开发工具箱",
-  "version": "1.0.0",
-  "engines": { "anypath": ">=1.0.11" },
+  "version": "1.1.0",
+  "engines": {
+    "anypath": ">=1.0.12"
+  },
   "description": "JSON 格式化、时间戳换算、编码转换与摘要、正则测试和二维码。全部在本机处理，不联网，也不保存输入的内容。",
-  "changelog": "首个版本：JSON、时间、编码、正则和二维码。",
+  "changelog": "增加英文界面，随 AnyPath 的语言切换。",
   "icon": "M8 4H7a2 2 0 0 0-2 2v4a2 2 0 0 1-2 2a2 2 0 0 1 2 2v4a2 2 0 0 0 2 2h1M16 4h1a2 2 0 0 1 2 2v4a2 2 0 0 0 2 2a2 2 0 0 0-2 2v4a2 2 0 0 1-2 2h-1",
-  "permissions": ["storage", "qr.scan"]
+  "permissions": [
+    "storage",
+    "qr.scan"
+  ],
+  "locales": {
+    "en": {
+      "name": "Developer Tools",
+      "description": "Format JSON, convert timestamps, encode, decode and hash text, test regular expressions, make and read QR codes. Everything stays on this device; nothing you enter is sent or saved.",
+      "changelog": "Added an English interface that follows the language of AnyPath."
+    }
+  }
 }

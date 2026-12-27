@@ -61,7 +61,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 	}
 	if err := s.Install(); err != nil {
-		fmt.Fprintln(os.Stderr, "未能更新快捷方式使用的程序：", err)
+		fmt.Fprintln(os.Stderr, say("未能更新快捷方式使用的程序："+err.Error()))
 	}
 	ln, err := net.Listen("tcp", os.Getenv("ANYPATH_LISTEN"))
 	if err != nil {
@@ -75,9 +75,9 @@ func main() {
 // exit reports an error and stops. From a shortcut nobody reads standard
 // error, so it is shown.
 func exit(sys System, dialog bool, err error) {
-	fmt.Fprintln(os.Stderr, err)
+	fmt.Fprintln(os.Stderr, say(err.Error()))
 	if dialog {
-		sys.Alert(err.Error())
+		sys.Alert(say(err.Error()))
 	}
 	os.Exit(1)
 }

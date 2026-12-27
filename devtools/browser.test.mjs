@@ -1,19 +1,18 @@
 // 「开发工具箱」的界面放进与宿主相同的隔离框架，在 Chromium 中操作。
 // 从主仓库根目录运行：node ../plugins/devtools/browser.test.mjs（SHOTS=<目录> 保存截图）
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { english } from "../english.mjs";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join, resolve } from "node:path";
+import { pack as bundle } from "../web.mjs";
 
 const host = resolve(process.env.ANYPATH || process.cwd());
-const here = dirname(fileURLToPath(import.meta.url));
 const { chromium } = createRequire(join(host, "web/package.json"))("playwright");
 const { prepare } = await import(join(host, "web/src/platform/web/document.ts"));
 const out = join(mkdtempSync(join(tmpdir(), "devtools-")), "plugin.json");
-execFileSync(process.execPath, ["--experimental-strip-types", "packages/sdk-js/build.mjs", here, out], { cwd: host });
+bundle("devtools", out);
 const { html } = JSON.parse(readFileSync(out, "utf8"));
 
 const dark = ":root{color-scheme:dark;--anypath-bg:#12171d;--anypath-paper:#1a2129;--anypath-text:#e6ebf0;--anypath-muted:#94a1af;--anypath-line:#2b343e;--anypath-accent:#2fbfa3;--anypath-on-accent:#06231d}";
@@ -156,6 +155,7 @@ try {
     await b.fits();
     await shot(b, "narrow-" + name);
   }
+  await english(a.tab, "devtools");
   assert.deepEqual(asked, []);
   assert.deepEqual(errors, []);
   console.log("Devtools view passed");

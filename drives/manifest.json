@@ -3,12 +3,23 @@
   "view": "native",
   "id": "org.anypath.business.drives",
   "name": "网盘",
-  "version": "1.4.1",
-  "engines": { "anypath": ">=1.0.10" },
+  "version": "1.5.0",
+  "engines": {
+    "anypath": ">=1.0.12"
+  },
   "description": "在电脑上添加 PikPak、S3、SMB 或 WebDAV，浏览、下载和上传文件，也可把网盘目录自动下载到本机文件夹。每台电脑只能使用自己添加的网盘。",
-  "changelog": "随「文件」更新共用界面：本机设置页的顶栏显示「设置 / 本机网盘」，任一对话框打开时暂停自动刷新。",
+  "changelog": "增加英文界面，随 AnyPath 的语言切换。服务器命令行也有英文。",
   "icon": "cloud",
   "network": true,
   "permissions": [],
-  "services": ["drives"]
+  "services": [
+    "drives"
+  ],
+  "locales": {
+    "en": {
+      "name": "Drives",
+      "description": "Add PikPak, S3, SMB or WebDAV on a computer to browse, download and upload files, or download a folder automatically. Each computer uses only the drives added on it.",
+      "changelog": "Added an English interface that follows the language of AnyPath. The server command line speaks English too."
+    }
+  }
 }

@@ -3,17 +3,17 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const providers = [
-    ["Other", "其他（兼容 S3）"],
+    ["Other", tr("其他（兼容 S3）")],
     ["AWS", "Amazon S3"],
     ["Cloudflare", "Cloudflare R2"],
-    ["Alibaba", "阿里云 OSS"],
-    ["TencentCOS", "腾讯云 COS"],
-    ["HuaweiOBS", "华为云 OBS"],
-    ["Qiniu", "七牛云 Kodo"],
+    ["Alibaba", tr("阿里云 OSS")],
+    ["TencentCOS", tr("腾讯云 COS")],
+    ["HuaweiOBS", tr("华为云 OBS")],
+    ["Qiniu", tr("七牛云 Kodo")],
     ["Minio", "MinIO"],
   ];
   const vendors = [
-    ["other", "其他"],
+    ["other", tr("其他")],
     ["nextcloud", "Nextcloud"],
     ["owncloud", "ownCloud"],
   ];
@@ -21,47 +21,47 @@
   const kinds = {
     pikpak: {
       label: "PikPak",
-      about: "网盘账号",
+      about: tr("网盘账号"),
       fields: [
-        { key: "user", label: "账号", hint: "邮箱、手机号（含 +86 等区号）或用户名" },
-        { key: "pass", label: "密码", secret: true },
+        { key: "user", label: tr("账号"), hint: tr("邮箱、手机号（含 +86 等区号）或用户名") },
+        { key: "pass", label: tr("密码"), secret: true },
       ],
-      root: ["起始目录（可不填）", "例如 我的资源/电影"],
+      root: [tr("起始目录（可不填）"), tr("例如 我的资源/电影")],
     },
     s3: {
       label: "S3",
-      about: "对象存储",
+      about: tr("对象存储"),
       fields: [
-        { key: "provider", label: "服务商", options: providers },
-        { key: "endpoint", label: "服务地址（Endpoint）", hint: "例如 oss-cn-hangzhou.aliyuncs.com，Amazon S3 可不填" },
-        { key: "region", label: "地域（可不填）", hint: "例如 us-east-1" },
+        { key: "provider", label: tr("服务商"), options: providers },
+        { key: "endpoint", label: tr("服务地址（Endpoint）"), hint: tr("例如 oss-cn-hangzhou.aliyuncs.com，Amazon S3 可不填") },
+        { key: "region", label: tr("地域（可不填）"), hint: tr("例如 us-east-1") },
         { key: "access_key_id", label: "Access Key ID" },
         { key: "secret_access_key", label: "Secret Access Key", secret: true },
       ],
-      root: ["存储桶与起始目录（可不填）", "例如 my-bucket/photos；密钥只能访问一个桶时必填"],
+      root: [tr("存储桶与起始目录（可不填）"), tr("例如 my-bucket/photos；密钥只能访问一个桶时必填")],
     },
     smb: {
       label: "SMB",
-      about: "NAS 共享",
+      about: tr("NAS 共享"),
       fields: [
-        { key: "host", label: "服务器地址", hint: "例如 192.168.1.10" },
-        { key: "port", label: "端口（可不填）", hint: "445" },
-        { key: "user", label: "用户名", hint: "不填则以访客登录" },
-        { key: "pass", label: "密码", secret: true, optional: true },
-        { key: "domain", label: "域（可不填）", hint: "WORKGROUP" },
+        { key: "host", label: tr("服务器地址"), hint: tr("例如 192.168.1.10") },
+        { key: "port", label: tr("端口（可不填）"), hint: "445" },
+        { key: "user", label: tr("用户名"), hint: tr("不填则以访客登录") },
+        { key: "pass", label: tr("密码"), secret: true, optional: true },
+        { key: "domain", label: tr("域（可不填）"), hint: "WORKGROUP" },
       ],
-      root: ["共享与起始目录（可不填）", "例如 media/电影"],
+      root: [tr("共享与起始目录（可不填）"), tr("例如 media/电影")],
     },
     webdav: {
       label: "WebDAV",
-      about: "Nextcloud、AList 等",
+      about: tr("Nextcloud、AList 等"),
       fields: [
-        { key: "url", label: "地址", hint: "例如 https://nas.example.com/dav" },
-        { key: "vendor", label: "服务类型", options: vendors },
-        { key: "user", label: "用户名（可不填）" },
-        { key: "pass", label: "密码", secret: true, optional: true },
+        { key: "url", label: tr("地址"), hint: tr("例如 https://nas.example.com/dav") },
+        { key: "vendor", label: tr("服务类型"), options: vendors },
+        { key: "user", label: tr("用户名（可不填）") },
+        { key: "pass", label: tr("密码"), secret: true, optional: true },
       ],
-      root: ["起始目录（可不填）", "例如 电影"],
+      root: [tr("起始目录（可不填）"), tr("例如 电影")],
     },
   };
   // 打开表单时收起其他部分；不带参数则恢复列表。
@@ -81,7 +81,7 @@
       ...(value && { headers: { "Content-Type": "application/json" }, body: JSON.stringify(value) }),
     });
     const body = r.body ? JSON.parse(r.body) : null;
-    if (r.status >= 400) throw Error((body && body.error) || "操作失败");
+    if (r.status >= 400) throw Error(said(body && body.error) || tr("操作失败"));
     ({ drives, proxied } = body);
     render();
     window.downloadsPage.load(drives);
@@ -95,7 +95,7 @@
       loadDevices(true);
     } catch (e) {
       render();
-      toast(e.message, "error");
+      toast(said(e), "error");
     }
   }
   const button = (text, label, click, className = "btn") =>
@@ -106,18 +106,18 @@
     return node;
   }
   const modes = [
-    ["ro", "只读"],
-    ["rw", "读写"],
+    ["ro", tr("只读")],
+    ["rw", tr("读写")],
   ];
 
   function render() {
     $("drives-empty").hidden = drives.length > 0;
     $("drives").replaceChildren(
       ...drives.map((d) => {
-        const mode = select("读写方式 · " + d.name, modes, d.mode);
+        const mode = select(tr("读写方式 · {0}", d.name), modes, d.mode);
         mode.onchange = () =>
-          change("drives/" + d.id, "PUT", { name: d.name, mode: mode.value }, mode.value === "rw" ? "已改为读写" : "已改为只读");
-        const about = [kinds[d.type]?.label, d.root, proxied && d.type !== "smb" ? (d.direct ? "不走代理" : "走代理") : ""];
+          change("drives/" + d.id, "PUT", { name: d.name, mode: mode.value }, mode.value === "rw" ? tr("已改为读写") : tr("已改为只读"));
+        const about = [kinds[d.type]?.label, d.root, proxied && d.type !== "smb" ? (d.direct ? tr("不走代理") : tr("走代理")) : ""];
         return el(
           "li",
           {},
@@ -126,11 +126,11 @@
             { className: "drive-name" },
             el("b", { textContent: d.name }),
             el("small", { textContent: about.filter(Boolean).join(" · ") }),
-            d.error ? el("small", { className: "bad", textContent: d.error }) : null,
+            d.error ? el("small", { className: "bad", textContent: said(d.error) }) : null,
           ),
           mode,
-          button("修改", "修改 · " + d.name, () => form(d)),
-          button("移除", "移除 · " + d.name, () => remove(d)),
+          button(tr("修改"), tr("修改 · {0}", d.name), () => form(d)),
+          button(tr("移除"), tr("移除 · {0}", d.name), () => remove(d)),
         );
       }),
     );
@@ -139,12 +139,11 @@
   async function remove(d) {
     const tasks = window.downloadsPage.count(d.id);
     const ok = await ask(
-      "移除「" + d.name + "」？",
-      "这台电脑会删除保存的账号。网盘中的文件不受影响。" +
-        (tasks ? "它的 " + tasks + " 个自动下载任务也会移除，已下载的文件保留。" : ""),
-      [["取消", false, "plain"], ["移除", true, "danger"]],
+      tr("移除「{0}」？", d.name),
+      tr("这台电脑会删除保存的账号。网盘中的文件不受影响。{0}", (tasks ? tr("它的 {0} 个自动下载任务也会移除，已下载的文件保留。", tasks) : "")),
+      [[tr("取消"), false, "plain"], [tr("移除"), true, "danger"]],
     );
-    if (ok) change("drives/" + d.id, "DELETE", undefined, "已移除「" + d.name + "」");
+    if (ok) change("drives/" + d.id, "DELETE", undefined, tr("已移除「{0}」", d.name));
   }
 
   // ---- 添加与修改 ----
@@ -153,9 +152,9 @@
     editing = d || null;
     if (d) type = d.type;
     only("drive-form");
-    $("drive-title").textContent = d ? "修改「" + d.name + "」" : "添加网盘";
+    $("drive-title").textContent = d ? tr("修改「{0}」", d.name) : tr("添加网盘");
     $("drive-kinds").hidden = !!d;
-    $("drive-save").textContent = d ? "验证并保存" : "验证并添加";
+    $("drive-save").textContent = d ? tr("验证并保存") : tr("验证并添加");
     fields(d || { options: {}, mode: "ro" });
   }
   function close() {
@@ -207,18 +206,18 @@
     const list = k.fields.map((f) =>
       f.options
         ? choice(f.key, f.label, f.options, d.options[f.key])
-        : text(f.key, f.label, editing && f.secret ? "留空则沿用原来的" : f.hint, d.options[f.key], f.secret),
+        : text(f.key, f.label, editing && f.secret ? tr("留空则沿用原来的") : f.hint, d.options[f.key], f.secret),
     );
     list.push(text("root", k.root[0], k.root[1], d.root));
-    list.push(text("name", "显示名称", k.label, d.name));
-    list.push(choice("mode", "读写方式", [["ro", "只读：只能查看和下载"], ["rw", "读写：还能上传、改名和删除"]], d.mode));
+    list.push(text("name", tr("显示名称"), k.label, d.name));
+    list.push(choice("mode", tr("读写方式"), [["ro", tr("只读：只能查看和下载")], ["rw", tr("读写：还能上传、改名和删除")]], d.mode));
     if (proxied && type !== "smb") {
       const box = el("input", { type: "checkbox", checked: !!d.direct });
       box.dataset.key = "direct";
-      list.push(el("label", { className: "check" }, box, el("span", { textContent: "不走代理（内网地址一般应勾选）" })));
+      list.push(el("label", { className: "check" }, box, el("span", { textContent: tr("不走代理（内网地址一般应勾选）") })));
     }
     $("drive-fields").replaceChildren(...list);
-    const hint = !proxied && type === "pikpak" ? "部分网络需要代理才能访问 PikPak，可在插件中心打开「网盘」，在「网络」中选择走代理。" : "";
+    const hint = !proxied && type === "pikpak" ? tr("部分网络需要代理才能访问 PikPak，可在插件中心打开「网盘」，在「网络」中选择走代理。") : "";
     $("drive-hint").textContent = hint;
     $("drive-hint").hidden = !hint;
     $("drive-error").hidden = true;
@@ -253,16 +252,16 @@
     const button = $("drive-save");
     const label = button.textContent;
     button.disabled = true;
-    button.textContent = "正在连接…";
+    button.textContent = tr("正在连接…");
     try {
       // 只改名称或读写方式时不重新连接，网盘离线也能改。
       if (editing) await call("drives/" + editing.id, "PUT", same ? { name: value.name, mode: value.mode } : value);
       else await call("drives", "POST", value);
-      toast(editing ? "已保存「" + value.name + "」" : "已添加「" + value.name + "」");
+      toast(editing ? tr("已保存「{0}」", value.name) : tr("已添加「{0}」", value.name));
       close();
       loadDevices(true);
     } catch (e) {
-      problem(e.message);
+      problem(said(e));
     } finally {
       busy = false;
       button.disabled = false;
@@ -282,7 +281,7 @@
       try {
         await call("drives", "GET");
       } catch (e) {
-        toast("本机网盘程序未运行：" + e.message, "error");
+        toast(tr("本机网盘程序未运行：{0}", said(e)), "error");
       }
     },
   };

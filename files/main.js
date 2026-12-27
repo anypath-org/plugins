@@ -23,9 +23,9 @@ const readonly = () => state.platform === "android" || !state.share || state.sha
 const decodeJSON = (r) => JSON.parse(new TextDecoder().decode(r.body));
 function errorOf(r) {
   try {
-    return decodeJSON(r).error || "操作失败（" + r.status + "）";
+    return said(decodeJSON(r).error) || tr("操作失败（{0}）", r.status);
   } catch {
-    return "操作失败（" + r.status + "）";
+    return tr("操作失败（{0}）", r.status);
   }
 }
 function el(tag, props = {}, ...children) {
@@ -60,7 +60,7 @@ function toast(text, kind = "ok") {
     { className: "toast " + kind },
     icon(kind === "error" ? "alert" : "check"),
     el("span", { textContent: text }),
-    iconButton("close", "关闭提示", () => node.remove()),
+    iconButton("close", tr("关闭提示"), () => node.remove()),
   );
   node.setAttribute("role", kind === "error" ? "alert" : "status");
   box.append(node);
@@ -149,7 +149,7 @@ async function loadDevices(quiet) {
     return;
   }
   if (info.mesh === false) {
-    hint.textContent = product.noMesh || "此空间未启用设备组网，无法使用「" + product.name + "」。";
+    hint.textContent = product.noMesh || tr("此空间未启用设备组网，无法使用「{0}」。", product.name);
     hint.hidden = false;
     return;
   }
@@ -159,7 +159,7 @@ async function loadDevices(quiet) {
     if (product.own) list = await product.own(list);
   } catch (e) {
     if (quiet) return;
-    hint.textContent = (product.offline || "无法读取设备") + "：" + e.message;
+    hint.textContent = tr("{0}：{1}", product.offline || tr("无法读取设备"), said(e));
     hint.hidden = false;
     return;
   }
@@ -222,8 +222,8 @@ function drawDevices() {
               // 与本体「我的设备」一致：直连绿点，组网中继或经服务器转发黄点，离线灰点。
               el("small", {
                 className: "state " + (!d.online ? "off" : d.route === "relay" || d.route === "server" ? "slow" : "on"),
-                textContent: d.online ? routeText(d.route) || "在线" : "离线",
-                title: d.online && (d.route === "relay" || d.route === "server") ? "未能直连，速度可能较慢" : "",
+                textContent: d.online ? routeText(d.route) || tr("在线") : tr("离线"),
+                title: d.online && (d.route === "relay" || d.route === "server") ? tr("未能直连，速度可能较慢") : "",
               }),
             ),
         ...(d.online && d.shares
@@ -234,18 +234,18 @@ function drawDevices() {
                   {
                     type: "button",
                     className: "share" + (state.device === d && state.share?.name === s.name ? " on" : ""),
-                    ariaLabel: s.name + (s.mode === "rw" ? " · 读写" : " · 只读"),
+                    ariaLabel: s.name + (s.mode === "rw" ? tr(" · 读写") : tr(" · 只读")),
                     on: { click: () => open(d, s, "") },
                   },
                   icon(product.icon),
                   el("span", { className: "label", textContent: s.name }),
                   // 只读是默认，不另标；读写才标出。
-                  s.mode === "rw" ? el("small", { className: "mode", textContent: "读写" }) : null,
+                  s.mode === "rw" ? el("small", { className: "mode", textContent: tr("读写") }) : null,
                 ),
               )
             : [el("small", { className: "hint", textContent: product.noShares })]
           : d.online
-            ? [el("small", { className: "hint", textContent: "读取中…" })]
+            ? [el("small", { className: "hint", textContent: tr("读取中…") })]
             : product.own
               ? [el("small", { className: "hint", textContent: product.offline })]
               : []),
@@ -257,7 +257,7 @@ function drawDevices() {
 // 设备列表更新后，当前位置跟着变：共享被停止或设备被移除就回到设备列表。
 function follow() {
   if (!state.device) return;
-  if (!state.devices.includes(state.device)) return leave("设备已不在账号内");
+  if (!state.devices.includes(state.device)) return leave(tr("设备已不在账号内"));
   if (!state.device.online) {
     if (state.status !== "offline") {
       state.entries = [];
@@ -341,11 +341,11 @@ async function load(mode = "open") {
     show();
   } catch (e) {
     if (seq !== state.seq || quiet) return;
-    if (mode === "manual") return toast("刷新失败：" + e.message, "error");
+    if (mode === "manual") return toast(tr("刷新失败：{0}", said(e)), "error");
     // 不显示过期内容。
     state.entries = [];
     state.status = "error";
-    state.error = (product.offline || "设备离线或无法访问") + "：" + e.message;
+    state.error = tr("{0}：{1}", product.offline || tr("设备离线或无法访问"), said(e));
     show();
   }
 }
@@ -408,10 +408,10 @@ function show() {
   const route = $("route");
   const via = online && !product.own ? state.device.route : "";
   route.hidden = !via;
-  route.textContent = via === "server" ? "当前经服务器转发" : routeText(via);
+  route.textContent = via === "server" ? tr("当前经服务器转发") : routeText(via);
   route.className = "badge" + (via === "server" ? " server" : "");
   $("mode").hidden = !has;
-  $("mode").textContent = has ? (state.share.mode === "rw" ? "读写" : "只读") : "";
+  $("mode").textContent = has ? (state.share.mode === "rw" ? tr("读写") : tr("只读")) : "";
   $("mode").className = "badge" + (has && state.share.mode === "rw" ? " rw" : "");
   $("actions").hidden = !has;
   $("tools").hidden = !has || readonly() || !online;
@@ -427,33 +427,33 @@ function show() {
   $("message").textContent = !has
     ? product.choose
     : !online
-      ? product.offline || "设备离线"
+      ? product.offline || tr("设备离线")
       : state.status === "loading"
-        ? "读取中…"
+        ? tr("读取中…")
         : state.status === "error"
           ? state.error
           : !state.entries.length
-            ? "文件夹为空"
+            ? tr("文件夹为空")
             : !visible.length
-              ? "只有隐藏文件"
+              ? tr("只有隐藏文件")
               : !list.length
-              ? "没有匹配的文件"
+              ? tr("没有匹配的文件")
               : "";
   $("entries").replaceChildren(...sortEntries(list, state.sort.key, state.sort.desc).map(row));
   const note = $("hidden-note");
   note.hidden = !online || state.status !== "ready" || !hiddenCount;
-  note.firstChild.textContent = hiddenCount + (state.hidden ? " 个隐藏文件已显示" : " 个隐藏文件未显示");
-  note.lastChild.textContent = state.hidden ? "不显示隐藏文件" : "显示隐藏文件";
+  note.firstChild.textContent = state.hidden ? tr("{0} 个隐藏文件已显示", hiddenCount) : tr("{0} 个隐藏文件未显示", hiddenCount);
+  note.lastChild.textContent = state.hidden ? tr("不显示隐藏文件") : tr("显示隐藏文件");
   // 「文件」的 sync.js 在这里更新「同步到本机」。
   window.afterShow?.();
 }
 
 function actionsOf(e) {
   const items = [];
-  if (!e.dir && canPlay(e)) items.push(["play", "播放", () => play(e)]);
-  if (!e.dir) items.push(["download", "下载", () => download(e)]);
-  if (!e.dir && kind(e.name) && e.size <= PREVIEW_LIMIT) items.push(["eye", "预览", () => preview(e)]);
-  if (!readonly()) items.push(["edit", "改名", () => rename(e)], ["trash", "删除", () => remove(e), { danger: true }]);
+  if (!e.dir && canPlay(e)) items.push(["play", tr("播放"), () => play(e)]);
+  if (!e.dir) items.push(["download", tr("下载"), () => download(e)]);
+  if (!e.dir && kind(e.name) && e.size <= PREVIEW_LIMIT) items.push(["eye", tr("预览"), () => preview(e)]);
+  if (!readonly()) items.push(["edit", tr("改名"), () => rename(e)], ["trash", tr("删除"), () => remove(e), { danger: true }]);
   return items;
 }
 
@@ -479,7 +479,7 @@ function row(e) {
         "span",
         { className: "text" },
         el("span", { className: "label", textContent: e.name }),
-        el("small", { className: "sub", textContent: [e.dir ? "文件夹" : size, time].filter(Boolean).join(" · ") }),
+        el("small", { className: "sub", textContent: [e.dir ? tr("文件夹") : size, time].filter(Boolean).join(" · ") }),
       ),
     ),
     el("span", { className: "meta", textContent: size }),
@@ -492,15 +492,15 @@ function row(e) {
     acts.length
       ? iconButton(
           "more",
-          "更多 " + e.name,
-          () => sheet(e.name, [e.dir ? "文件夹" : size, formatTime(e.modified)].filter(Boolean).join(" · "), acts),
+          tr("更多 {0}", e.name),
+          () => sheet(e.name, [e.dir ? tr("文件夹") : size, formatTime(e.modified)].filter(Boolean).join(" · "), acts),
           "icon more",
         )
       : el("span", { className: "more" }),
   );
 }
 
-const sorts = [["name", "名称"], ["size", "大小"], ["modified", "修改时间"]];
+const sorts = [["name", tr("名称")], ["size", tr("大小")], ["modified", tr("修改时间")]];
 function sortBy(key) {
   state.sort = { key, desc: state.sort.key === key ? !state.sort.desc : false };
   show();
@@ -508,8 +508,8 @@ function sortBy(key) {
 for (const b of document.querySelectorAll("#head button")) b.addEventListener("click", () => sortBy(b.dataset.sort));
 $("sort").onclick = () =>
   sheet(
-    "排序",
-    "再点一次当前项可反转顺序",
+    tr("排序"),
+    tr("再点一次当前项可反转顺序"),
     sorts.map(([key, label]) => [
       "sort",
       label + (state.sort.key === key ? (state.sort.desc ? " ↓" : " ↑") : ""),
@@ -588,7 +588,7 @@ async function play(e) {
   try {
     await anypath.play(state.device.id, product.service, servicePath(state.share.name, joinPath(state.path, e.name)), e.name);
   } catch (err) {
-    toast("无法播放：" + err.message, "error");
+    toast(tr("无法播放：{0}", said(err)), "error");
   }
 }
 async function preview(e) {
@@ -609,7 +609,7 @@ async function preview(e) {
     $("preview-name").textContent = e.name;
     $("preview").hidden = false;
   } catch (err) {
-    toast("无法预览：" + err.message, "error");
+    toast(tr("无法预览：{0}", said(err)), "error");
   }
 }
 $("preview-close").onclick = () => {
@@ -630,10 +630,10 @@ function tray() {
   document.body.classList.toggle("has-tray", all.length > 0);
   $("tray-toggle").setAttribute("aria-expanded", String(box.classList.contains("open")));
   $("tray-summary").textContent = running.length
-    ? "正在传输 " + running.length + " 项"
+    ? tr("正在传输 {0} 项", running.length)
     : failed.length
-      ? failed.length + " 项失败"
-      : "传输完成 · " + all.length + " 项";
+      ? tr("{0} 项失败", failed.length)
+      : tr("传输完成 · {0} 项", all.length);
   const bar = $("tray-progress");
   bar.hidden = !running.length;
   if (running.length) bar.value = running.reduce((n, j) => n + j.done, 0) / running.length;
@@ -649,7 +649,7 @@ $("tray-clear").onclick = () => {
 
 function job(label, direction) {
   const bar = el("progress", { max: 1, value: 0 });
-  const text = el("small", { textContent: "等待" });
+  const text = el("small", { textContent: tr("等待") });
   const mark = el("span", { className: "mark" }, icon(direction));
   const li = el(
     "li",
@@ -668,7 +668,7 @@ function job(label, direction) {
         bar.max = total || 1;
         bar.value = written;
         j.done = total ? written / total : 1;
-        text.textContent = "正在写入网盘 " + formatSize(written) + " / " + formatSize(total);
+        text.textContent = tr("正在写入网盘 {0} / {1}", formatSize(written), formatSize(total));
       } else if (total) {
         bar.max = total;
         bar.value = done;
@@ -699,7 +699,7 @@ function job(label, direction) {
           el("button", {
             type: "button",
             className: "btn",
-            textContent: "续传",
+            textContent: tr("续传"),
             on: {
               click: () => {
                 j.drop();
@@ -731,21 +731,21 @@ async function download(e) {
     if (!saved) return j.drop();
     const where =
       state.platform === "android"
-        ? "已保存到手机的「下载」文件夹"
+        ? tr("已保存到手机的「下载」文件夹")
         : state.platform === "web"
-          ? "已交给浏览器下载"
-          : "已保存";
-    j.end(where + (saved.name === e.name ? "" : "：" + saved.name));
-    toast(where + "：" + saved.name);
+          ? tr("已交给浏览器下载")
+          : tr("已保存");
+    j.end(saved.name === e.name ? where : tr("{0}：{1}", where, saved.name));
+    toast(tr("{0}：{1}", where, saved.name));
   } catch (err) {
-    j.fail("下载失败：" + err.message);
-    toast("下载失败：" + e.name + "（" + err.message + "）", "error");
+    j.fail(tr("下载失败：{0}", said(err)));
+    toast(tr("下载失败：{0}（{1}）", e.name, said(err)), "error");
   }
 }
 
 // ---- 写操作（读写共享，Android 除外） ----
 // 服务回答 202：还没做完，正在后台继续。
-const SLOW = "需要较长时间，正在后台继续，稍后刷新查看";
+const SLOW = tr("需要较长时间，正在后台继续，稍后刷新查看");
 const call = (path, init) => anypath.call(state.device.id, product.service, path, init);
 async function upload(files) {
   if (readonly() || !files.length) return;
@@ -758,14 +758,14 @@ async function upload(files) {
     if (result === "done") done++;
     else if (result === "failed") failed++;
   }
-  if (done) toast(done === 1 && files.length === 1 ? "已上传 " + files[0].name : "已上传 " + done + " 个文件");
-  if (failed) toast(failed + " 个文件上传失败，可在传输面板续传", "error");
+  if (done) toast(done === 1 && files.length === 1 ? tr("已上传 {0}", files[0].name) : tr("已上传 {0} 个文件", done));
+  if (failed) toast(tr("{0} 个文件上传失败，可在传输面板续传", failed), "error");
   if (state.device === where.device && state.share === where.share && state.path === where.path) load("manual");
 }
 
 async function uploadOne(where, file, taken, overwrite, resume, name = file.name) {
   if (!validName(name)) {
-    job(name, "upload").fail("文件名无效：不能含有 \\ / : * ? \" < > | 等字符");
+    job(name, "upload").fail(tr("文件名无效：不能含有 \\ / : * ? \" < > | 等字符"));
     return "failed";
   }
   const j = job(name, "upload");
@@ -781,10 +781,10 @@ async function uploadOne(where, file, taken, overwrite, resume, name = file.name
     });
     if (result === "exists") {
       j.drop();
-      const choice = await ask("「" + name + "」已存在", product.overwrite(where.share), [
-        ["跳过", "skip", "plain"],
-        ["保留两者", "both", "plain"],
-        ["覆盖", "overwrite"],
+      const choice = await ask(tr("「{0}」已存在", name), product.overwrite(where.share), [
+        [tr("跳过"), "skip", "plain"],
+        [tr("保留两者"), "both", "plain"],
+        [tr("覆盖"), "overwrite"],
       ]);
       if (choice === "overwrite") return uploadOne(where, file, taken, true, false, name);
       if (choice === "both") {
@@ -795,13 +795,13 @@ async function uploadOne(where, file, taken, overwrite, resume, name = file.name
       return "skipped";
     }
     taken.add(name);
-    j.end(where.device.route === "server" ? "已上传（经服务器转发）" : "已上传");
+    j.end(where.device.route === "server" ? tr("已上传（经服务器转发）") : tr("已上传"));
     return "done";
   } catch (err) {
-    j.fail("上传中断：" + err.message, async () => {
+    j.fail(tr("上传中断：{0}", said(err)), async () => {
       const again = await uploadOne(where, file, taken, overwrite, true, name);
       if (again === "done") {
-        toast("已上传 " + name);
+        toast(tr("已上传 {0}", name));
         if (state.device === where.device && state.share === where.share && state.path === where.path) load("manual");
       }
     });
@@ -830,22 +830,22 @@ main.addEventListener("drop", (e) => {
 });
 
 $("mkdir").onclick = async () => {
-  const name = await ask("新建文件夹", "", [["取消", "", "plain"], ["新建", "ok"]], "新建文件夹");
+  const name = await ask(tr("新建文件夹"), "", [[tr("取消"), "", "plain"], [tr("新建"), "ok"]], tr("新建文件夹"));
   if (!name) return;
-  if (!validName(name)) return toast("文件夹名称无效", "error");
+  if (!validName(name)) return toast(tr("文件夹名称无效"), "error");
   const r = await call(servicePath(state.share.name, joinPath(state.path, name), "op=mkdir"), { method: "POST" });
-  if (r.status === 412) return toast("已有同名文件或文件夹", "error");
+  if (r.status === 412) return toast(tr("已有同名文件或文件夹"), "error");
   if (r.status >= 400) return toast(errorOf(r), "error");
   load("manual");
 };
 
 async function rename(e) {
-  const name = await ask("改名", "", [["取消", "", "plain"], ["确定", "ok"]], e.name);
+  const name = await ask(tr("改名"), "", [[tr("取消"), "", "plain"], [tr("确定"), "ok"]], e.name);
   if (!name || name === e.name) return;
-  if (!validName(name)) return toast("名称无效：不能含有 \\ / : * ? \" < > | 等字符", "error");
+  if (!validName(name)) return toast(tr("名称无效：不能含有 \\ / : * ? \" < > | 等字符"), "error");
   const to = encodeURIComponent(joinPath(state.path, name));
   const r = await call(servicePath(state.share.name, joinPath(state.path, e.name), "op=move&to=" + to), { method: "POST" });
-  if (r.status === 412) return toast("已有同名文件或文件夹", "error");
+  if (r.status === 412) return toast(tr("已有同名文件或文件夹"), "error");
   if (r.status >= 400) return toast(errorOf(r), "error");
   if (r.status === 202) return toast(SLOW);
   load("manual");
@@ -854,9 +854,9 @@ async function rename(e) {
 async function remove(e) {
   const { device, share } = state;
   const ok = await ask(
-    "删除「" + e.name + "」？",
+    tr("删除「{0}」？", e.name),
     product.remove(e, share, device),
-    [["取消", false, "plain"], ["删除", true, "danger"]],
+    [[tr("取消"), false, "plain"], [tr("删除"), true, "danger"]],
   );
   if (!ok) return;
   const r = await call(servicePath(state.share.name, joinPath(state.path, e.name)), { method: "DELETE" });

@@ -3,13 +3,13 @@
   "view": "web",
   "id": "org.anypath.business.pomodoro",
   "name": "番茄钟",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "engines": {
-    "anypath": ">=1.0.11"
+    "anypath": ">=1.0.12"
   },
   "description": "专注与休息交替计时。账号内的设备看到同一个计时并都能操作，电脑上可用全局快捷键控制，到点由最后操作的电脑提醒。",
   "icon": "timer",
-  "changelog": "首个版本：专注与休息计时，全端同步，电脑上全局快捷键和到点提醒",
+  "changelog": "增加英文界面，随 AnyPath 的语言切换。",
   "permissions": [
     "sync",
     "background",
@@ -27,5 +27,16 @@
       "title": "跳过",
       "key": "Ctrl+Alt+O"
     }
-  ]
+  ],
+  "locales": {
+    "en": {
+      "name": "Pomodoro",
+      "description": "Focus and breaks in turn. All your devices see and control the same timer, with global shortcuts on computers. The computer used last notifies you.",
+      "changelog": "Added an English interface that follows the language of AnyPath.",
+      "hotkeys": {
+        "toggle": "Start or pause",
+        "skip": "Skip"
+      }
+    }
+  }
 }

@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["files-service/**", "drives-service/**", "mail-service/**", "terminal-service/**", "clouds-service/**", "domains-service/**", "nettools-service/**", "rss-service/**", "forward-service/**", ".github/workflows/native.yml"]
+    paths: ["files-service/**", "drives-service/**", "mail-service/**", "terminal-service/**", "clouds-service/**", "domains-service/**", "nettools-service/**", "rss-service/**", "forward-service/**", "launcher-service/**", ".github/workflows/native.yml"]
 
 permissions:
   contents: read
@@ -59,4 +59,8 @@ jobs:
       - name: forward-service
         if: ${{ !cancelled() }}
         working-directory: forward-service
+        run: go vet ./... && go test -count=1 ./...
+      - name: launcher-service
+        if: ${{ !cancelled() }}
+        working-directory: launcher-service
         run: go vet ./... && go test -count=1 ./...

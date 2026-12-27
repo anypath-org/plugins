@@ -25,7 +25,7 @@ type Service struct {
 	store  *Store
 	broken error // the account list could not be read
 	proxy  *httpproxy.Config
-	notify func(id, title, body string)
+	notify func(id string, title, body bilingual)
 	now    func() time.Time
 
 	mu     sync.Mutex
@@ -43,7 +43,7 @@ func takeProxy() *httpproxy.Config {
 	return c
 }
 
-func NewService(data, token string, proxy *httpproxy.Config, notify func(id, title, body string)) *Service {
+func NewService(data, token string, proxy *httpproxy.Config, notify func(id string, title, body bilingual)) *Service {
 	store, err := NewStore(data)
 	return &Service{token: token, store: store, broken: err, proxy: proxy, notify: notify, now: time.Now, clouds: map[string]*cloud{}}
 }
@@ -376,6 +376,7 @@ func (s *Service) operation(ctx context.Context, name string, body []byte) (any,
 var errUnknown = errors.New("没有这个操作")
 
 func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	hear(r)
 	name, local := strings.CutPrefix(r.URL.Path, "/local/")
 	if !local || subtle.ConstantTimeCompare([]byte(r.Header.Get("X-AnyPath-Token")), []byte(s.token)) != 1 {
 		http.Error(w, "forbidden", 403)

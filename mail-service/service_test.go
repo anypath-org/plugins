@@ -66,10 +66,10 @@ func newRig(t *testing.T, proxy *httpproxy.Config, caps ...imap.Cap) *rig {
 }
 
 func (r *rig) start(proxy *httpproxy.Config) {
-	r.Service = NewService(r.data, "tok", proxy, func(id, title, body string) {
+	r.Service = NewService(r.data, "tok", proxy, func(id string, title, body bilingual) {
 		r.nmu.Lock()
 		defer r.nmu.Unlock()
-		r.notices = append(r.notices, title+"|"+body)
+		r.notices = append(r.notices, title.zh+"|"+body.zh)
 	})
 	r.Start()
 }

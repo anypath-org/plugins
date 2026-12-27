@@ -1,17 +1,17 @@
 // 在 AnyPath 宿主里按规范场景走一遍。从主仓库根目录运行，需先构建 web/dist：
 //   node ../plugins/currency/browser.test.mjs
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { english } from "../english.mjs";
 import { generateKeyPairSync } from "node:crypto";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { join, resolve } from "node:path";
+import { pack as bundle } from "../web.mjs";
+import { pathToFileURL } from "node:url";
 // The confirm button names what happens: 安装, 升级到 x, 重新安装 or 降级到 x.
 const confirmInstall = /^(安装|重新安装|[升降]级到 \S+)$/;
 const host = resolve(process.env.ANYPATH || process.cwd());
-const here = dirname(fileURLToPath(import.meta.url));
 const { chromium } = createRequire(join(host, "web/package.json"))("playwright");
 const { pack } = await import(
   pathToFileURL(join(host, "packages/sdk-js/sign.mjs"))
@@ -20,11 +20,7 @@ const { serveSpace, browserSlot } = await import(
   pathToFileURL(join(host, "web/test-space.mjs"))
 );
 const out = join(mkdtempSync(join(tmpdir(), "currency-")), "plugin.json");
-execFileSync(
-  process.execPath,
-  ["--experimental-strip-types", "packages/sdk-js/build.mjs", here, out],
-  { cwd: host },
-);
+bundle("currency", out);
 // 官方命名空间只接受官方密钥，测试换一个标识用临时密钥签名。
 const manifest = {
   ...JSON.parse(readFileSync(out, "utf8")),
@@ -34,7 +30,7 @@ const key = generateKeyPairSync("ec", { namedCurve: "prime256v1" }).privateKey;
 const live = !!process.env.LIVE;
 const browser = await chromium.launch({ executablePath: process.env.CHROME });
 try {
-  const p = await browser.newPage({ viewport: { width: 390, height: 820 } });
+  const p = await browser.newPage({ locale: "zh-CN", viewport: { width: 390, height: 820 } });
   p.setDefaultTimeout(6000);
   let online = true,
     calls = 0;
@@ -257,6 +253,18 @@ try {
     await view.getByLabel("搜索币种").fill("元");
     await p.screenshot({ path: process.env.SHOT + "-picker.png" });
   }
+  // 宿主换成英文，插件跟着换。
+  await p.evaluate(() => localStorage.setItem("anypath-language", "en"));
+  online = true;
+  await english(p, "currency", {
+    view: view.locator("body"),
+    load: async () => {
+      await p.reload();
+      await p.getByRole("button", { name: "Open navigation" }).first().click({ timeout: 1500 }).catch(() => {});
+      await p.getByRole("button", { name: "Currency Converter", exact: true }).first().click();
+      await view.locator(".card").first().waitFor();
+    },
+  });
   console.log("currency browser ok");
 } finally {
   await browser.close();

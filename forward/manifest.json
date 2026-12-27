@@ -3,11 +3,24 @@
   "view": "native",
   "id": "org.anypath.business.forward",
   "name": "端口转发",
-  "version": "1.0.0",
-  "engines": { "anypath": ">=1.0.11" },
+  "version": "1.1.0",
+  "engines": {
+    "anypath": ">=1.0.12"
+  },
   "description": "在这台电脑上打开另一台设备里的网页或服务，比如家里服务器的管理后台、数据库和 SSH，不用暴露到公网。每台设备自己指定开放哪些端口，默认都不开放。",
-  "changelog": "首个版本：开放端口、在其他设备上使用，重启后自动恢复。",
+  "changelog": "增加英文界面，随 AnyPath 的语言切换。服务器命令行也有英文。",
   "icon": "M3 5h6v14H3zM15 5h6v14h-6zM9 12h6M12.5 9.5 15 12l-2.5 2.5",
-  "permissions": ["services"],
-  "services": ["forward"]
+  "permissions": [
+    "services"
+  ],
+  "services": [
+    "forward"
+  ],
+  "locales": {
+    "en": {
+      "name": "Port Forwarding",
+      "description": "Open web pages and services of another device on this computer, such as a home server's admin page, database or SSH, without exposing them to the internet. Each device chooses its open ports; none by default.",
+      "changelog": "Added an English interface that follows the language of AnyPath. The server command line speaks English too."
+    }
+  }
 }

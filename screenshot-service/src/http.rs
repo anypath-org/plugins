@@ -17,6 +17,9 @@ pub fn serve(server: Server, token: String, app: Proxy) {
         let (status, body) = if !given.is_some_and(|g| same(&g, &token)) {
             (401, json!({ "error": "凭据无效" }))
         } else {
+            if let Some(h) = r.headers().iter().find(|h| h.field.equiv("Accept-Language")) {
+                crate::language::hear(h.value.as_str());
+            }
             match parse(&mut r) {
                 Err(status) => (status, json!({ "error": if status == 404 { "没有这个接口" } else { "请求无效" } })),
                 Ok(ask) => {

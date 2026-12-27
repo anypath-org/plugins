@@ -13,7 +13,7 @@ const button = (text, run, style = "", label) => {
 };
 const show = (id, on) => ($(id).hidden = !on);
 
-const roles = { inbox: "收件箱", sent: "已发送", drafts: "草稿箱", trash: "已删除", junk: "垃圾邮件", archive: "归档", all: "所有邮件" };
+const roles = { inbox: tr("收件箱"), sent: tr("已发送"), drafts: tr("草稿箱"), trash: tr("已删除"), junk: tr("垃圾邮件"), archive: tr("归档"), all: tr("所有邮件") };
 let state = { accounts: [], providers: [], dir: "", proxied: false, outlook: false };
 const folders = new Map(); // 账号编号 → 文件夹
 let at = { account: "", folder: "" }; // 正在看的文件夹
@@ -43,7 +43,7 @@ function ask(title, text, ...choices) {
     $("ask-title").textContent = title;
     $("ask-text").textContent = text;
     $("ask-buttons").replaceChildren(
-      button("取消", () => close(-1)),
+      button(tr("取消"), () => close(-1)),
       ...choices.map(([name, style], i) => button(name, () => close(i), style)),
     );
     box.oncancel = () => done(-1);
@@ -60,15 +60,15 @@ async function call(name, value = {}) {
     try {
       body = JSON.parse(r.body);
     } catch {
-      throw Error("操作失败");
+      throw Error(tr("操作失败"));
     }
     if (r.status !== 202) break;
     r = await post("wait", { job: body.job });
   }
-  if (r.status !== 200) throw Error(body.error || "操作失败");
+  if (r.status !== 200) throw Error(said(body.error) || tr("操作失败"));
   return body;
 }
-const failed = (e) => toast(e.message || "操作失败", "error");
+const failed = (e) => toast(said(e) || tr("操作失败"), "error");
 
 const account = (id) => state.accounts.find((a) => a.id === id);
 const folderName = (f) => roles[f.role] || f.name;
@@ -82,7 +82,7 @@ function when(ms) {
   const d = new Date(ms),
     now = new Date();
   if (day(d) === day(now)) return time(d);
-  return d.getFullYear() === now.getFullYear() ? `${d.getMonth() + 1}月${d.getDate()}日` : day(d);
+  return d.getFullYear() === now.getFullYear() ? d.toLocaleDateString(LOCALE, { month: LANG === "zh" ? "long" : "short", day: "numeric" }) : day(d);
 }
 const screen = (name) => ($("app").dataset.screen = name);
 
@@ -91,7 +91,7 @@ const screen = (name) => ($("app").dataset.screen = name);
 async function load() {
   const r = await anypath.local("state");
   const next = JSON.parse(r.body);
-  if (r.status !== 200) throw Error(next.error || "读取失败");
+  if (r.status !== 200) throw Error(said(next.error) || tr("读取失败"));
   const before = new Map(state.accounts.map((a) => [a.id, a]));
   state = next;
   for (const id of folders.keys()) if (!account(id)) folders.delete(id);
@@ -116,8 +116,8 @@ function drawTree() {
       const head = el("button", { type: "button", className: "account", onclick: () => openAccount(a.id) }, el("span", { textContent: a.email }));
       head.setAttribute("aria-expanded", open);
       if (a.state === "error") {
-        head.title = a.error;
-        head.append(el("em", { textContent: a.login ? "需要重新登录" : "连接失败" }));
+        head.title = said(a.error);
+        head.append(el("em", { textContent: a.login ? tr("需要重新登录") : tr("连接失败") }));
       }
       const list = el("ul");
       if (open)
@@ -125,7 +125,7 @@ function drawTree() {
           if (f.closed) continue;
           const b = el("button", { type: "button", onclick: () => openFolder(a.id, f.path) }, el("span", { textContent: folderName(f) }));
           if (f.unseen && f.role !== "trash" && f.role !== "junk")
-            b.append(el("b", { textContent: f.unseen > 999 ? "999+" : f.unseen, title: `${f.unseen} 封未读` }));
+            b.append(el("b", { textContent: f.unseen > 999 ? "999+" : f.unseen, title: tr("{0} 封未读", f.unseen) }));
           if (f.path === at.folder) b.setAttribute("aria-current", "true");
           list.append(el("li", {}, b));
         }
@@ -155,7 +155,7 @@ function openFolder(id, path) {
   closeMail();
   screen("list");
   drawTree();
-  drawRows("正在加载…");
+  drawRows(tr("正在加载…"));
   return refresh();
 }
 
@@ -174,7 +174,7 @@ async function refresh(quiet) {
   } catch (e) {
     if (mine !== turn || quiet) return;
     drawRows(" ");
-    $("list-error").textContent = e.message;
+    $("list-error").textContent = said(e);
     show("list-error", true);
   }
 }
@@ -197,15 +197,15 @@ async function more() {
 
 function drawRows(hint = "") {
   const f = here();
-  $("folder-name").textContent = f ? folderName(f) : "收件箱";
+  $("folder-name").textContent = f ? folderName(f) : tr("收件箱");
   show("list-error", false);
   const outgoing = f?.role === "sent" || f?.role === "drafts";
   $("rows").replaceChildren(
     ...items.map((m) => {
-      const who = (outgoing ? m.to : m.from).map(person).join("、") || (outgoing ? "（没有收件人）" : "（未知发件人）");
-      const subject = m.subject || "（无主题）";
+      const who = (outgoing ? m.to : m.from).map(person).join(tr("、")) || (outgoing ? tr("（没有收件人）") : tr("（未知发件人）"));
+      const subject = m.subject || tr("（无主题）");
       const box = el("input", { type: "checkbox", checked: picked.has(m.uid), onchange: () => pick(m.uid, box.checked) });
-      box.setAttribute("aria-label", "选择 · " + subject);
+      box.setAttribute("aria-label", tr("选择 · {0}", subject));
       const open = el(
         "button",
         { type: "button", onclick: () => openMail(m) },
@@ -214,13 +214,13 @@ function drawRows(hint = "") {
         el("span", { className: "subject", textContent: subject }),
         el("span", { className: "marks", textContent: (m.attached ? "📎" : "") + (m.answered ? "↩" : "") + (m.flagged ? "★" : "") }),
       );
-      if (!m.seen) open.setAttribute("aria-label", `未读 · ${who} · ${subject}`);
+      if (!m.seen) open.setAttribute("aria-label", tr("未读 · {0} · {1}", who, subject));
       const row = el("li", { className: m.seen ? "" : "unseen" }, box, open);
       if (mail && mail.uid === m.uid && mail.folder === at.folder && mail.account === at.account) row.setAttribute("aria-current", "true");
       return row;
     }),
   );
-  $("list-hint").textContent = hint || (items.length ? "" : query ? "没有找到邮件。" : "没有邮件。");
+  $("list-hint").textContent = hint || (items.length ? "" : query ? tr("没有找到邮件。") : tr("没有邮件。"));
   show("list-hint", $("list-hint").textContent.trim());
   show("more", items.length < total);
   drawPicked();
@@ -235,13 +235,13 @@ function pick(uid, on) {
 function drawPicked() {
   show("pick-bar", picked.size > 0);
   show("list-bar", picked.size === 0);
-  $("pick-count").textContent = `已选 ${picked.size} 封`;
+  $("pick-count").textContent = tr("已选 {0} 封", picked.size);
   if (picked.size) fillMove($("pick-move"), at.account, at.folder);
 }
 
 function fillMove(select, id, folder) {
   select.replaceChildren(
-    new Option("移到…", ""),
+    new Option(tr("移到…"), ""),
     ...(folders.get(id) || []).filter((f) => !f.closed && f.path !== folder && f.role !== "all").map((f) => new Option(folderName(f), f.path)),
   );
 }
@@ -278,7 +278,7 @@ async function flag(where, uids, name, on) {
 async function move(where, uids, target) {
   try {
     await call("move", { ...where, uids, target });
-    toast("已移动");
+    toast(tr("已移动"));
     gone(where, uids);
     loadFolders(where.account).catch(() => {});
   } catch (e) {
@@ -291,12 +291,12 @@ async function remove(where, uids) {
   const trash = list.find((f) => f.role === "trash");
   const forever = !trash || trash.path === where.folder;
   if (forever) {
-    const text = (trash ? "" : "这个邮箱没有「已删除」文件夹。") + "删除后无法恢复。";
-    if ((await ask(`永久删除 ${uids.length} 封邮件？`, text, ["永久删除", "danger"])) !== 0) return;
+    const text = tr("{0}删除后无法恢复。", (trash ? "" : tr("这个邮箱没有「已删除」文件夹。")));
+    if ((await ask(tr("永久删除 {0} 封邮件？", uids.length), text, [tr("永久删除"), "danger"])) !== 0) return;
   }
   try {
     await call("delete", { ...where, uids, forever });
-    toast(forever ? "已永久删除" : "已移到「已删除」");
+    toast(forever ? tr("已永久删除") : tr("已移到「已删除」"));
     gone(where, uids);
     loadFolders(where.account).catch(() => {});
   } catch (e) {
@@ -311,7 +311,7 @@ function closeMail() {
   reading++;
   show("mail", false);
   show("read-error", false);
-  $("read-empty").textContent = "选择一封邮件查看";
+  $("read-empty").textContent = tr("选择一封邮件查看");
   show("read-empty", true);
   if ($("app").dataset.screen === "mail") screen("list");
 }
@@ -322,7 +322,7 @@ async function openMail(m) {
   closeMail();
   const mine = reading;
   mail = { ...where, uid: m.uid };
-  $("read-empty").textContent = "正在加载…";
+  $("read-empty").textContent = tr("正在加载…");
   screen("mail");
   drawRows();
   try {
@@ -335,12 +335,12 @@ async function openMail(m) {
     if (mine !== reading) return;
     mail = null;
     show("read-empty", false);
-    $("read-error").textContent = e.message;
+    $("read-error").textContent = said(e);
     show("read-error", true);
     // 窄屏上没有打开的邮件，也要能回到列表。
     $("read-error").append(
       " ",
-      button("返回列表", () => (closeMail(), screen("list")), "link"),
+      button(tr("返回列表"), () => (closeMail(), screen("list")), "link"),
     );
   }
 }
@@ -351,22 +351,22 @@ function drawMail() {
   show("mail", true);
   show("edit-draft", role === "drafts");
   for (const id of ["reply", "reply-all", "forward"]) show(id, role !== "drafts");
-  $("subject").textContent = mail.subject || "（无主题）";
-  const line = (name, list) => (list.length ? [el("dt", { textContent: name }), el("dd", { textContent: list.map(full).join("，") })] : []);
+  $("subject").textContent = mail.subject || tr("（无主题）");
+  const line = (name, list) => (list.length ? [el("dt", { textContent: name }), el("dd", { textContent: list.map(full).join(tr("，")) })] : []);
   const d = new Date(mail.date);
   $("people").replaceChildren(
-    ...line("发件人", mail.from),
-    ...line("收件人", mail.to),
-    ...line("抄送", mail.cc),
-    ...line("密送", mail.bcc),
-    el("dt", { textContent: "时间" }),
+    ...line(tr("发件人"), mail.from),
+    ...line(tr("收件人"), mail.to),
+    ...line(tr("抄送"), mail.cc),
+    ...line(tr("密送"), mail.bcc),
+    el("dt", { textContent: tr("时间") }),
     el("dd", { textContent: `${day(d)} ${time(d)}` }),
   );
   drawStar();
   fillMove($("move"), mail.account, mail.folder);
   $("files").replaceChildren(
     ...mail.attachments.map((a) => {
-      const b = button("保存", () => saveFile(b, a), "", "保存 · " + a.name);
+      const b = button(tr("保存"), () => saveFile(b, a), "", tr("保存 · {0}", a.name));
       return el("li", {}, el("span", { className: "name", textContent: a.name }), el("small", { textContent: size(a.size) }), b);
     }),
   );
@@ -377,7 +377,7 @@ function drawMail() {
 }
 
 function drawStar() {
-  $("star").textContent = mail.flagged ? "取消星标" : "加星标";
+  $("star").textContent = mail.flagged ? tr("取消星标") : tr("加星标");
 }
 
 // 邮件的 HTML 已由程序清理，这里再隔开样式：影子树加上绘制范围，
@@ -427,9 +427,9 @@ async function saveFile(b, a) {
   try {
     const r = await call("save", { account: mail.account, folder: mail.folder, uid: mail.uid, part: a.part });
     toast(
-      `已保存「${r.name}」`,
+      tr("已保存「{0}」", r.name),
       "ok",
-      button("打开所在文件夹", () => call("reveal", { path: r.path }).catch(failed), "link"),
+      button(tr("打开所在文件夹"), () => call("reveal", { path: r.path }).catch(failed), "link"),
     );
   } catch (e) {
     failed(e);
@@ -441,7 +441,7 @@ async function saveFile(b, a) {
 // ---- 账号与设置 ----
 
 function drawSettings() {
-  $("broken").textContent = state.error || "";
+  $("broken").textContent = said(state.error) || "";
   show("broken", state.error);
   show("no-accounts", !state.accounts.length && !state.error);
   show("settings-close", state.accounts.length);
@@ -449,7 +449,7 @@ function drawSettings() {
   $("accounts").replaceChildren(
     ...state.accounts.map((a) => {
       const p = state.providers.find((x) => x.id === a.provider);
-      const notes = [p?.name, a.quiet ? "不提醒" : "", state.proxied && a.direct ? "不走代理" : ""].filter(Boolean).join(" · ");
+      const notes = [p?.name, a.quiet ? tr("不提醒") : "", state.proxied && a.direct ? tr("不走代理") : ""].filter(Boolean).join(" · ");
       return el(
         "li",
         {},
@@ -458,11 +458,11 @@ function drawSettings() {
           { className: "name" },
           el("strong", { textContent: a.email }),
           el("small", { textContent: notes }),
-          a.state === "error" ? el("small", { className: "error", textContent: a.error }) : null,
+          a.state === "error" ? el("small", { className: "error", textContent: said(a.error) }) : null,
         ),
-        a.provider === "outlook" && a.login ? button("重新登录", () => signInAgain(a), "primary", "重新登录 · " + a.email) : null,
-        button("修改", () => openForm(a), "", "修改 · " + a.email),
-        button("移除", () => dropAccount(a), "", "移除 · " + a.email),
+        a.provider === "outlook" && a.login ? button(tr("重新登录"), () => signInAgain(a), "primary", tr("重新登录 · {0}", a.email)) : null,
+        button(tr("修改"), () => openForm(a), "", tr("修改 · {0}", a.email)),
+        button(tr("移除"), () => dropAccount(a), "", tr("移除 · {0}", a.email)),
       );
     }),
   );
@@ -474,7 +474,7 @@ function openSettings() {
 }
 
 async function dropAccount(a) {
-  if ((await ask(`移除 ${a.email}？`, "这台电脑上保存的账号信息会删除，邮箱里的邮件不变。", ["移除", "danger"])) !== 0) return;
+  if ((await ask(tr("移除 {0}？", a.email), tr("这台电脑上保存的账号信息会删除，邮箱里的邮件不变。"), [tr("移除"), "danger"])) !== 0) return;
   try {
     await call("account/remove", { id: a.id });
     await load();
@@ -489,7 +489,7 @@ async function dropAccount(a) {
     }
     drawTree();
     drawSettings();
-    toast("已移除");
+    toast(tr("已移除"));
   } catch (e) {
     failed(e);
   }
@@ -503,7 +503,7 @@ let flow = null; // 正在进行的微软登录
 function openForm(a) {
   editing = a;
   manual = false;
-  $("form-title").textContent = a ? "修改 " + a.email : "添加邮箱";
+  $("form-title").textContent = a ? tr("修改 {0}", a.email) : tr("添加邮箱");
   $("f-email").value = a?.email || "";
   $("f-password").value = "";
   $("f-name").value = a?.name || "";
@@ -541,15 +541,15 @@ function choose(id) {
   for (const r of $("kinds").querySelectorAll("input")) r.checked = r.value === id;
   $("form-help").replaceChildren(
     ...(closed
-      ? ["Outlook 暂时不可用：微软要求先登记应用，登记完成后会在新版本里开放。"]
+      ? [tr("Outlook 暂时不可用：微软要求先登记应用，登记完成后会在新版本里开放。")]
       : outlook
-        ? ["会打开浏览器，在微软的页面登录并同意；AnyPath 不会接触你的微软密码。"]
-        : [p.help || "", p.link ? button("打开网页", () => call("open", { url: p.link }).catch(failed), "link") : ""]),
+        ? [tr("会打开浏览器，在微软的页面登录并同意；AnyPath 不会接触你的微软密码。")]
+        : [p.help || "", p.link ? button(tr("打开网页"), () => call("open", { url: p.link }).catch(failed), "link") : ""]),
   );
-  $("f-secret").textContent = (p.secret || "密码") + (editing ? "（不改就留空）" : "");
+  $("f-secret").textContent = (p.secret || tr("密码")) + (editing ? tr("（不改就留空）") : "");
   show("l-password", !outlook);
   show("servers", id === "other");
-  $("form-save").textContent = outlook && !editing ? "用微软账号登录" : editing ? "保存" : "验证并添加";
+  $("form-save").textContent = outlook && !editing ? tr("用微软账号登录") : editing ? tr("保存") : tr("验证并添加");
   $("form-save").disabled = closed;
   show("form-error", false);
 }
@@ -588,13 +588,13 @@ async function saveForm() {
     let id = editing?.id;
     if (outlook) id = await signIn(input);
     else {
-      wait("正在连接邮箱服务器…");
+      wait(tr("正在连接邮箱服务器…"));
       id = (await call(editing ? "account/edit" : "account/add", input)).id || id;
     }
     await load();
     $("f-password").value = "";
     show("form", false);
-    toast(editing ? "已保存" : `已添加 ${input.email}`);
+    toast(editing ? tr("已保存") : tr("已添加 {0}", input.email));
     if (!editing) {
       show("settings", false);
       openAccount(id);
@@ -604,7 +604,7 @@ async function saveForm() {
     }
   } catch (e) {
     if (e.silent) return;
-    $("form-error").textContent = e.message;
+    $("form-error").textContent = said(e);
     show("form-error", true);
   } finally {
     wait("");
@@ -613,10 +613,10 @@ async function saveForm() {
 
 async function signIn(input) {
   const f = (flow = await call("signin", input));
-  wait("请在浏览器里完成登录…", true);
+  wait(tr("请在浏览器里完成登录…"), true);
   for (;;) {
     await new Promise((done) => setTimeout(done, 1000));
-    if (flow !== f) throw Object.assign(Error("已取消"), { silent: true });
+    if (flow !== f) throw Object.assign(Error(tr("已取消")), { silent: true });
     if ((await call("signin/status", { id: f.id })).done) break;
   }
   flow = null;
@@ -630,13 +630,13 @@ function cancelSignIn() {
 }
 
 async function signInAgain(a) {
-  toast("请在浏览器里完成登录");
+  toast(tr("请在浏览器里完成登录"));
   try {
     await signIn({ id: a.id });
     await load();
     drawSettings();
     drawTree();
-    toast("已重新登录 " + a.email);
+    toast(tr("已重新登录 {0}", a.email));
   } catch (e) {
     if (!e.silent) failed(e);
   }
@@ -668,7 +668,7 @@ $("dir-pick").onclick = async () => {
     await call("settings", { dir });
     await load();
     drawSettings();
-    toast("已更改");
+    toast(tr("已更改"));
   } catch (e) {
     failed(e);
   }
@@ -690,7 +690,7 @@ function search() {
   query = next;
   items = [];
   total = 0;
-  drawRows("正在搜索…");
+  drawRows(tr("正在搜索…"));
   refresh();
 }
 $("more").onclick = more;
@@ -751,15 +751,15 @@ async function poll() {
   const ready = await anypath.ready;
   if (!ready.local) {
     $("unsupported").textContent = /windows|macos|linux/.test(ready.platform || "")
-      ? "插件程序还没有就绪，请稍后重新打开；一直不行时在插件详情里重新启用。"
-      : "「邮箱」只能在 Windows、macOS 或 Linux 电脑上使用。";
+      ? tr("插件程序还没有就绪，请稍后重新打开；一直不行时在插件详情里重新启用。")
+      : tr("「邮箱」只能在 Windows、macOS 或 Linux 电脑上使用。");
     show("unsupported", true);
     return;
   }
   try {
     await load();
   } catch (e) {
-    $("unsupported").textContent = e.message;
+    $("unsupported").textContent = said(e);
     show("unsupported", true);
     return;
   }

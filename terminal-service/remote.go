@@ -104,7 +104,7 @@ func (h Host) arguments(slot int) []string {
 		// Without double quotes, which Windows would need escaped; sh, as the
 		// account may have any shell. -u: the locale may not say UTF-8.
 		args = append(args, "exec sh -c 'command -v tmux >/dev/null 2>&1 && exec tmux -u new-session -A -s "+keepName(slot)+
-			"; echo 服务器上没有 tmux，无法保持会话，断线后任务会中断。; exec ${SHELL:-sh} -l'")
+			"; echo "+say("服务器上没有 tmux，无法保持会话，断线后任务会中断。")+"; exec ${SHELL:-sh} -l'")
 	}
 	return args
 }

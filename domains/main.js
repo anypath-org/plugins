@@ -22,7 +22,7 @@ function toast(text, type = "ok") {
   while ($("toasts").children.length > 3) $("toasts").firstChild.remove();
   setTimeout(() => node.remove(), type === "error" ? 9000 : 4000);
 }
-const failed = (e) => toast(e.message || "操作失败", "error");
+const failed = (e) => toast(said(e) || tr("操作失败"), "error");
 
 async function call(name, value = {}) {
   const r = await anypath.local(name, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(value) });
@@ -30,9 +30,9 @@ async function call(name, value = {}) {
   try {
     body = JSON.parse(r.body);
   } catch {
-    throw Error("操作失败");
+    throw Error(tr("操作失败"));
   }
-  if (r.status !== 200) throw Error(body.error || "操作失败");
+  if (r.status !== 200) throw Error(said(body.error) || tr("操作失败"));
   return body;
 }
 
@@ -44,7 +44,7 @@ function copy(text) {
   const done = document.execCommand("copy");
   area.remove();
   before?.focus();
-  toast(done ? "已复制" : "没能复制，请手动选中", done ? "ok" : "error");
+  toast(done ? tr("已复制") : tr("没能复制，请手动选中"), done ? "ok" : "error");
 }
 
 // 对话框。draw(close) 返回内容；关闭后以 close 的参数完成。
@@ -78,7 +78,7 @@ const resultOf = (n) => results.get(n.ascii) || (favorite(n.ascii)?.result.at ? 
 async function load() {
   const r = await anypath.local("state");
   const next = JSON.parse(r.body);
-  if (r.status !== 200 || next.error) throw Error(next.error || "读取失败");
+  if (r.status !== 200 || next.error) throw Error(said(next.error) || tr("读取失败"));
   state = next;
 }
 
@@ -86,7 +86,7 @@ async function readPrices(suffix, again) {
   if (prices.has(suffix) && !(again && prices.get(suffix)?.error)) return;
   prices.set(suffix, null);
   soon();
-  prices.set(suffix, await call("prices", { suffix }).catch((e) => ({ error: e.message })));
+  prices.set(suffix, await call("prices", { suffix }).catch((e) => ({ error: said(e) })));
   soon();
 }
 
@@ -97,7 +97,7 @@ async function lookUp(kind, list, again) {
   const rest = [...list];
   const worker = async () => {
     for (let n; (n = rest.shift()) && round === rounds[kind];) {
-      const r = await call("check", { text: n.ascii, again }).catch((e) => ({ status: "unknown", error: e.message, at: 0 }));
+      const r = await call("check", { text: n.ascii, again }).catch((e) => ({ status: "unknown", error: said(e), at: 0 }));
       // 收藏更新失败时保留上次的结果。
       if (r.status === "unknown" && favorite(n.ascii)?.result.at && favorite(n.ascii).result.status !== "unknown") (results.delete(n.ascii), missed.add(n.ascii));
       else (results.set(n.ascii, r), missed.delete(n.ascii));
@@ -136,7 +136,7 @@ async function star(n, on) {
 
 // ---- 显示 ----
 
-const yuan = (n) => "¥" + new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 2 }).format(n);
+const yuan = (n) => "¥" + new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 2 }).format(n);
 const pad = (n) => String(n).padStart(2, "0");
 const clock = (ms) => {
   const d = new Date(ms);
@@ -145,31 +145,31 @@ const clock = (ms) => {
 const daysTo = (day) => Math.round((new Date(day + "T00:00:00") - new Date(new Date().toDateString())) / 86400000);
 const until = (day) => {
   const n = daysTo(day);
-  return n < 0 ? `已过期 ${-n} 天` : n === 0 ? "今天到期" : n <= 90 ? `还有 ${n} 天` : "";
+  return n < 0 ? tr("已过期 {0} 天", -n) : n === 0 ? tr("今天到期") : n <= 90 ? tr("还有 {0} 天", n) : "";
 };
 const states = {
-  redemptionperiod: "赎回期",
-  pendingdelete: "等待删除",
-  autorenewperiod: "到期宽限期",
-  clienthold: "已暂停解析",
-  serverhold: "已暂停解析",
-  clienttransferprohibited: "注册商禁止转移",
-  servertransferprohibited: "注册局禁止转移",
-  clientdeleteprohibited: "注册商禁止删除",
-  serverdeleteprohibited: "注册局禁止删除",
-  clientupdateprohibited: "注册商禁止修改",
-  serverupdateprohibited: "注册局禁止修改",
-  clientrenewprohibited: "注册商禁止续费",
-  serverrenewprohibited: "注册局禁止续费",
-  pendingtransfer: "正在转移",
-  addperiod: "刚注册",
+  redemptionperiod: tr("赎回期"),
+  pendingdelete: tr("等待删除"),
+  autorenewperiod: tr("到期宽限期"),
+  clienthold: tr("已暂停解析"),
+  serverhold: tr("已暂停解析"),
+  clienttransferprohibited: tr("注册商禁止转移"),
+  servertransferprohibited: tr("注册局禁止转移"),
+  clientdeleteprohibited: tr("注册商禁止删除"),
+  serverdeleteprohibited: tr("注册局禁止删除"),
+  clientupdateprohibited: tr("注册商禁止修改"),
+  serverupdateprohibited: tr("注册局禁止修改"),
+  clientrenewprohibited: tr("注册商禁止续费"),
+  serverrenewprohibited: tr("注册局禁止续费"),
+  pendingtransfer: tr("正在转移"),
+  addperiod: tr("刚注册"),
 };
 const stateNames = (r) => [...new Set((r.states || []).map((s) => states[s.replaceAll(" ", "").toLowerCase()]).filter(Boolean))];
 
 function statusOf(r) {
-  if (!r) return el("span", { className: "status busy", textContent: "查询中…" });
-  const going = r.status === "taken" && stateNames(r).find((s) => ["赎回期", "等待删除"].includes(s));
-  const text = going || { free: "可注册", taken: "已注册", reserved: "不能直接注册", unknown: "没查到" }[r.status];
+  if (!r) return el("span", { className: "status busy", textContent: tr("查询中…") });
+  const going = r.status === "taken" && stateNames(r).find((s) => [tr("赎回期"), tr("等待删除")].includes(s));
+  const text = going || { free: tr("可注册"), taken: tr("已注册"), reserved: tr("不能直接注册"), unknown: tr("没查到") }[r.status];
   return el("span", { className: "status " + (going ? "going" : r.status), textContent: text });
 }
 const cheapest = (quotes, kind) => quotes.filter((q) => q[kind].cny != null).sort((a, b) => a[kind].cny - b[kind].cny)[0];
@@ -177,37 +177,37 @@ const couponOf = (quotes, kind) => quotes.filter((q) => q[kind].coupon != null).
 
 function priceCells(n) {
   const p = prices.get(n.suffix);
-  if (!p) return [el("div", { className: "cell wide hint", textContent: "正在读价格…" })];
+  if (!p) return [el("div", { className: "cell wide hint", textContent: tr("正在读价格…") })];
   if (p.error)
     return [
       el(
         "div",
         { className: "cell wide hint" },
         p.error + " ",
-        button("重试", () => readPrices(n.suffix, true), "link", `重新读取 .${n.suffix} 的价格`),
+        button(tr("重试"), () => readPrices(n.suffix, true), "link", tr("重新读取 .{0} 的价格", n.suffix)),
       ),
     ];
   const first = cheapest(p.quotes, "register"),
     renew = cheapest(p.quotes, "renew");
-  if (!first && !renew) return [el("div", { className: "cell wide hint", textContent: "没有收录价格" })];
+  if (!first && !renew) return [el("div", { className: "cell wide hint", textContent: tr("没有收录价格") })];
   const coupon = couponOf(p.quotes, "register");
   const steep = first && first.renew.cny >= 2 * first.register.cny;
   return [
     el(
       "div",
       { className: "cell" },
-      el("span", { className: "label", textContent: "首年最低" }),
+      el("span", { className: "label", textContent: tr("首年最低") }),
       first ? el("b", { textContent: yuan(first.register.cny) }) : "—",
-      coupon && first && coupon.register.coupon < first.register.cny && el("span", { className: "coupon", textContent: `用券 ${yuan(coupon.register.coupon)}` }),
-      first && el("small", {}, first.name, steep && el("span", { className: "warn", textContent: `，续费 ${yuan(first.renew.cny)}` })),
+      coupon && first && coupon.register.coupon < first.register.cny && el("span", { className: "coupon", textContent: tr("用券 {0}", yuan(coupon.register.coupon)) }),
+      first && el("small", {}, first.name, steep && el("span", { className: "warn", textContent: tr("，续费 {0}", yuan(first.renew.cny)) })),
     ),
-    el("div", { className: "cell" }, el("span", { className: "label", textContent: "续费最低" }), renew ? el("b", { textContent: yuan(renew.renew.cny) }) : "—", renew && el("small", { textContent: renew.name })),
+    el("div", { className: "cell" }, el("span", { className: "label", textContent: tr("续费最低") }), renew ? el("b", { textContent: yuan(renew.renew.cny) }) : "—", renew && el("small", { textContent: renew.name })),
   ];
 }
 
 function starButton(n) {
   const on = !!favorite(n.ascii);
-  const b = button(on ? "★" : "☆", () => star(n, !on), "icon star" + (on ? " on" : ""), (on ? "取消收藏 " : "收藏 ") + n.domain);
+  const b = button(on ? "★" : "☆", () => star(n, !on), "icon star" + (on ? " on" : ""), on ? tr("取消收藏 {0}", n.domain) : tr("收藏 {0}", n.domain));
   b.setAttribute("aria-pressed", on);
   return b;
 }
@@ -222,8 +222,8 @@ function row(n) {
         "div",
         { className: "cell wide" },
         r.expires
-          ? el("span", {}, `${r.expires} 到期`, until(r.expires) && el("span", { className: daysTo(r.expires) <= 30 ? "warn" : "hint", textContent: `，${until(r.expires)}` }))
-          : el("span", { className: "hint", textContent: "注册局不公开到期时间" }),
+          ? el("span", {}, tr("{0} 到期", r.expires), until(r.expires) && el("span", { className: daysTo(r.expires) <= 30 ? "warn" : "hint", textContent: tr("，") + until(r.expires) }))
+          : el("span", { className: "hint", textContent: tr("注册局不公开到期时间") }),
         r.registrar && el("small", { textContent: r.registrar }),
       ),
     ];
@@ -232,23 +232,23 @@ function row(n) {
       el(
         "div",
         { className: "cell wide hint" },
-        (r.error || "还没有查过") + " ",
-        button("重试", () => (results.delete(n.ascii), draw(), lookOne(n)), "link", "重新查询 " + n.domain),
+        (said(r.error) || tr("还没有查过")) + " ",
+        button(tr("重试"), () => (results.delete(n.ascii), draw(), lookOne(n)), "link", tr("重新查询 {0}", n.domain)),
       ),
     ];
-  else if (r.status === "reserved") middle = [el("div", { className: "cell wide hint", textContent: "注册局保留，要向注册商咨询" })];
+  else if (r.status === "reserved") middle = [el("div", { className: "cell wide hint", textContent: tr("注册局保留，要向注册商咨询") })];
   else middle = priceCells(n);
   const name = el("button", { type: "button", className: "name", onclick: () => show(n) }, n.label, el("span", { textContent: "." + n.suffix }));
   return el(
     "li",
     { className: "item", onclick: (e) => !e.target.closest("button") && getSelection().isCollapsed && show(n) },
-    el("div", { className: "title" }, name, statusOf(r), missed.has(n.ascii) && r?.at ? el("small", { textContent: `没能更新，这是 ${clock(r.at)} 的结果` }) : null),
+    el("div", { className: "title" }, name, statusOf(r), missed.has(n.ascii) && r?.at ? el("small", { textContent: tr("没能更新，这是 {0} 的结果", clock(r.at)) }) : null),
     ...middle,
     starButton(n),
   );
 }
 async function lookOne(n) {
-  const r = await call("check", { text: n.ascii, again: true }).catch((e) => ({ status: "unknown", error: e.message, at: 0 }));
+  const r = await call("check", { text: n.ascii, again: true }).catch((e) => ({ status: "unknown", error: said(e), at: 0 }));
   results.set(n.ascii, r);
   missed.delete(n.ascii);
   if (favorite(n.ascii) && r.status !== "unknown") favorite(n.ascii).result = r;
@@ -257,14 +257,14 @@ async function lookOne(n) {
 }
 
 function drawSearch() {
-  $("suffixes").textContent = `后缀（${state.suffixes.length}）`;
+  $("suffixes").textContent = tr("后缀（{0}）", state.suffixes.length);
   $("bar").hidden = !found.length;
   const known = found.map((n) => results.get(n.ascii));
   const waiting = known.filter((r) => !r).length;
   const free = known.filter((r) => r?.status === "free").length;
-  $("progress").textContent = waiting ? `已查 ${found.length - waiting} / ${found.length}` : `${found.length} 个中 ${free} 个可注册`;
+  $("progress").textContent = waiting ? tr("已查 {0} / {1}", found.length - waiting, found.length) : tr("{0} 个中 {1} 个可注册", found.length, free);
   const list = $("only").checked ? found.filter((n) => results.get(n.ascii)?.status === "free") : found;
-  $("results").replaceChildren(!found.length ? hint("输入一个名字，按回车，一次查完所选的后缀。") : list.length ? el("ul", { className: "card items" }, ...list.map(row)) : hint(waiting ? "还没有查到可注册的" : "没有可注册的"));
+  $("results").replaceChildren(!found.length ? hint(tr("输入一个名字，按回车，一次查完所选的后缀。")) : list.length ? el("ul", { className: "card items" }, ...list.map(row)) : hint(waiting ? tr("还没有查到可注册的") : tr("没有可注册的")));
 }
 
 function drawFavorites() {
@@ -274,7 +274,7 @@ function drawFavorites() {
     return r?.status === "free" ? "0" : r?.expires || "9";
   };
   const list = state.favorites.toSorted((a, b) => rank(a).localeCompare(rank(b)) || a.ascii.localeCompare(b.ascii));
-  $("favorites").replaceChildren(list.length ? el("ul", { className: "card items" }, ...list.map(row)) : hint("还没有收藏。查询后点域名右侧的 ☆，以后在这里看它的状态和到期时间。"));
+  $("favorites").replaceChildren(list.length ? el("ul", { className: "card items" }, ...list.map(row)) : hint(tr("还没有收藏。查询后点域名右侧的 ☆，以后在这里看它的状态和到期时间。")));
 }
 
 // ---- 详情 ----
@@ -303,26 +303,26 @@ function drawDetail() {
   const title = el("h2", { id: "detail-title", tabIndex: -1, textContent: n.domain });
   const facts = [];
   if (r?.status === "taken") {
-    const line = (k, v, note) => v && facts.push(el("div", {}, el("span", { textContent: k }), el("div", {}, v, note && el("span", { className: "hint", textContent: "，" + note }))));
-    line("注册商", r.registrar);
-    line("注册时间", r.created);
-    line("到期时间", r.expires || "注册局不公开", r.expires && until(r.expires));
-    line("状态", stateNames(r).join("、"));
+    const line = (k, v, note) => v && facts.push(el("div", {}, el("span", { textContent: k }), el("div", {}, v, note && el("span", { className: "hint", textContent: tr("，") + note }))));
+    line(tr("注册商"), r.registrar);
+    line(tr("注册时间"), r.created);
+    line(tr("到期时间"), r.expires || tr("注册局不公开"), r.expires && until(r.expires));
+    line(tr("状态"), stateNames(r).join(tr("、")));
   }
   const note = {
-    reserved: "注册局保留了这个域名，不能在网上直接注册，要向注册商咨询。",
-    unknown: r?.error,
-    free: "热门词可能是溢价域名，价格会比下面高得多，下单前看清注册商结算页。",
+    reserved: tr("注册局保留了这个域名，不能在网上直接注册，要向注册商咨询。"),
+    unknown: said(r?.error),
+    free: tr("热门词可能是溢价域名，价格会比下面高得多，下单前看清注册商结算页。"),
   }[r?.status];
   $("detail").replaceChildren(
     el(
       "div",
       { className: "head" },
-      button("‹", back, "icon", "返回"),
+      button("‹", back, "icon", tr("返回")),
       title,
       statusOf(r),
       el("span", { className: "grow" }),
-      button("复制", () => copy(n.domain)),
+      button(tr("复制"), () => copy(n.domain)),
       starButton(n),
     ),
     ...(facts.length ? [el("div", { className: "card facts" }, ...facts)] : []),
@@ -335,11 +335,11 @@ function drawDetail() {
       ?.focus();
 }
 
-const orders = { register: "首年", renew: "续费", transfer: "转入" };
+const orders = { register: tr("首年"), renew: tr("续费"), transfer: tr("转入") };
 function drawPrices(n) {
   const p = prices.get(n.suffix);
-  const title = el("h3", { textContent: `.${n.suffix} 各家价格` });
-  if (!p) return el("div", { className: "card" }, title, hint("正在读价格…"));
+  const title = el("h3", { textContent: tr(".{0} 各家价格", n.suffix) });
+  if (!p) return el("div", { className: "card" }, title, hint(tr("正在读价格…")));
   if (p.error)
     return el(
       "div",
@@ -347,25 +347,25 @@ function drawPrices(n) {
       title,
       hint(
         p.error + " ",
-        button("重试", () => readPrices(n.suffix, true).then(soon), "link"),
+        button(tr("重试"), () => readPrices(n.suffix, true).then(soon), "link"),
       ),
     );
   const quotes = p.quotes.filter((q) => Object.keys(orders).some((k) => q[k].cny != null)).sort((a, b) => (a[order].cny ?? Infinity) - (b[order].cny ?? Infinity) || a.name.localeCompare(b.name));
-  if (!quotes.length) return el("div", { className: "card" }, title, hint("没有收录这个后缀的价格"));
+  if (!quotes.length) return el("div", { className: "card" }, title, hint(tr("没有收录这个后缀的价格")));
   const seg = el(
     "div",
     { className: "seg" },
     ...Object.entries(orders).map(([k, text]) => el("label", {}, el("input", { type: "radio", name: "order", checked: k === order, dataset: { key: k }, onchange: () => ((order = k), draw()) }), el("span", { textContent: text }))),
   );
   seg.setAttribute("role", "radiogroup");
-  seg.setAttribute("aria-label", "按哪种价格排序");
+  seg.setAttribute("aria-label", tr("按哪种价格排序"));
   const cell = (q, k) =>
     el(
       "td",
       { className: "num" + (k === order ? " by" : "") },
       el("span", { className: "label", textContent: orders[k] }),
       q[k].cny == null ? "—" : el("span", { textContent: yuan(q[k].cny) }),
-      q[k].coupon != null && button(`券 ${yuan(q[k].coupon)}`, () => coupons(n, q, k), "coupon", `${q.name} ${orders[k]}优惠，用券后 ${yuan(q[k].coupon)}`),
+      q[k].coupon != null && button(tr("券 {0}", yuan(q[k].coupon)), () => coupons(n, q, k), "coupon", tr("{0} {1}优惠，用券后 {2}", q.name, orders[k], yuan(q[k].coupon))),
       q[k].text && el("small", { textContent: q[k].text }),
     );
   const shown = all ? quotes : quotes.slice(0, 15);
@@ -377,11 +377,11 @@ function drawPrices(n) {
     "div",
     { className: "card" },
     el("div", { className: "row between" }, title, seg),
-    p.stale && el("p", { className: "warn", textContent: `${p.stale}，这是 ${clock(p.at)} 读到的价格` }),
+    p.stale && el("p", { className: "warn", textContent: tr("{0}，这是 {1} 读到的价格", p.stale, clock(p.at)) }),
     el(
       "table",
       { className: "prices" },
-      el("thead", {}, el("tr", {}, el("th", { textContent: "注册商" }), ...Object.values(orders).map((t) => el("th", { className: "num", textContent: t })), el("th"))),
+      el("thead", {}, el("tr", {}, el("th", { textContent: tr("注册商") }), ...Object.values(orders).map((t) => el("th", { className: "num", textContent: t })), el("th"))),
       el(
         "tbody",
         {},
@@ -394,14 +394,14 @@ function drawPrices(n) {
             el(
               "td",
               { className: "go" },
-              button("官网", () => call("open", { suffix: n.suffix, registrar: q.key }).catch(failed), "", `打开${q.name}官网`),
+              button(tr("官网"), () => call("open", { suffix: n.suffix, registrar: q.key }).catch(failed), "", tr("打开{0}官网", q.name)),
             ),
           ),
         ),
       ),
     ),
-    shown.length < quotes.length && button(`显示全部 ${quotes.length} 家`, () => ((all = true), draw()), "more"),
-    el("p", { className: "hint source", textContent: `按一年计，外币已折成人民币。价格和官网链接来自哪煮米（nazhumi.com），链接可能是推广链接；价格更新于 ${updated}，以注册商结算页为准。` }),
+    shown.length < quotes.length && button(tr("显示全部 {0} 家", quotes.length), () => ((all = true), draw()), "more"),
+    el("p", { className: "hint source", textContent: tr("按一年计，外币已折成人民币。价格和官网链接来自哪煮米（nazhumi.com），链接可能是推广链接；价格更新于 {0}，以注册商结算页为准。", updated) }),
   );
 }
 
@@ -412,7 +412,7 @@ async function coupons(n, q, kind) {
   } catch (e) {
     return failed(e);
   }
-  dialog(`${q.name} · .${n.suffix} ${orders[kind]}优惠`, (close) =>
+  dialog(tr("{0} · .{1} {2}优惠", q.name, n.suffix, orders[kind]), (close) =>
     el(
       "div",
       { className: "body" },
@@ -422,7 +422,7 @@ async function coupons(n, q, kind) {
             { className: "coupons" },
             // 有的注册商没有优惠码，把说明写在了码的位置。
             ...list
-              .map((c) => (/^[!-~]*$/.test(c.code) ? c : { ...c, code: "", note: [c.code, c.note].filter(Boolean).join("；") }))
+              .map((c) => (/^[!-~]*$/.test(c.code) ? c : { ...c, code: "", note: [c.code, c.note].filter(Boolean).join(tr("；")) }))
               .map((c) =>
                 el(
                   "li",
@@ -431,18 +431,18 @@ async function coupons(n, q, kind) {
                     "div",
                     { className: "row" },
                     el("b", { textContent: yuan(c.cny) }),
-                    c.code ? el("code", { textContent: c.code }) : el("span", { className: "hint", textContent: "不需要优惠码" }),
-                    c.code && button("复制", () => copy(c.code), "", "复制优惠码 " + c.code),
+                    c.code ? el("code", { textContent: c.code }) : el("span", { className: "hint", textContent: tr("不需要优惠码") }),
+                    c.code && button(tr("复制"), () => copy(c.code), "", tr("复制优惠码 {0}", c.code)),
                   ),
-                  el("small", { textContent: [c.newUser && "仅限新用户", c.limit > 0 && `限用 ${c.limit} 次`, c.until && `截止 ${c.until}`, c.note].filter(Boolean).join("；") }),
+                  el("small", { textContent: [c.newUser && tr("仅限新用户"), c.limit > 0 && tr("限用 {0} 次", c.limit), c.until && tr("截止 {0}", c.until), c.note].filter(Boolean).join(tr("；")) }),
                 ),
               ),
           )
-        : hint("优惠已经没有了"),
+        : hint(tr("优惠已经没有了")),
       el(
         "div",
         { className: "row end" },
-        button("关闭", () => close(), "primary"),
+        button(tr("关闭"), () => close(), "primary"),
       ),
     ),
   );
@@ -457,7 +457,7 @@ const common = [
   "net",
   "org",
   "net.cn",
-  "中国",
+  "中国", // 原文
   "ai",
   "io",
   "dev",
@@ -490,7 +490,7 @@ const common = [
 function chooseSuffixes() {
   const chosen = new Set(state.suffixes);
   const offered = [...new Set([...state.suffixes, ...common])];
-  dialog("要查的后缀", (close) => {
+  dialog(tr("要查的后缀"), (close) => {
     const chips = el("div", { className: "chips" });
     const error = el("p", { className: "error", hidden: true });
     const chip = (s) => {
@@ -498,8 +498,8 @@ function chooseSuffixes() {
       return el("label", {}, box, el("span", { textContent: "." + s }));
     };
     chips.append(...offered.map(chip));
-    const other = el("input", { type: "text", placeholder: "其他后缀，如 co.uk", autocomplete: "off", spellcheck: false });
-    other.setAttribute("aria-label", "其他后缀");
+    const other = el("input", { type: "text", placeholder: tr("其他后缀，如 co.uk"), autocomplete: "off", spellcheck: false });
+    other.setAttribute("aria-label", tr("其他后缀"));
     const add = () => {
       const list = other.value
         .split(/[\s,，、]+/)
@@ -521,7 +521,7 @@ function chooseSuffixes() {
         close();
         draw();
       } catch (e) {
-        error.textContent = e.message;
+        error.textContent = said(e);
         error.hidden = false;
       }
     };
@@ -529,13 +529,13 @@ function chooseSuffixes() {
       "div",
       { className: "body" },
       chips,
-      el("div", { className: "row" }, other, button("添加", add)),
+      el("div", { className: "row" }, other, button(tr("添加"), add)),
       error,
       el(
         "div",
         { className: "row end" },
-        button("取消", () => close()),
-        button("保存", save, "primary"),
+        button(tr("取消"), () => close()),
+        button(tr("保存"), save, "primary"),
       ),
     );
   });
@@ -543,6 +543,8 @@ function chooseSuffixes() {
 
 // ---- 页面 ----
 
+// 收藏按钮按过以后名称会变，比较时去掉「收藏」「取消收藏」。
+const bare = (label) => [tr("取消收藏 {0}", ""), tr("收藏 {0}", "")].reduce((s, word) => (s.startsWith(word) ? s.slice(word.length) : s), label);
 function draw() {
   $("search").hidden = !!opened || tab !== "search";
   $("favorites").hidden = !!opened || tab !== "favorites";
@@ -554,7 +556,7 @@ function draw() {
   else (tab === "search" ? drawSearch : drawFavorites)();
   if (label && document.activeElement === document.body)
     [...document.querySelectorAll("section:not([hidden]) li button, .head button, .head h2")]
-      .find((b) => (b.getAttribute("aria-label") || b.textContent) === label.replace(/^(取消)?收藏/, (s) => (s === "收藏" ? "取消收藏" : "收藏")) || (b.getAttribute("aria-label") || b.textContent) === label)
+      .find((b) => bare(b.getAttribute("aria-label") || b.textContent) === bare(label))
       ?.focus();
 }
 // 结果陆续到达时每帧最多重画一次；鼠标按着时等松开，否则那次点击会落空。
@@ -615,12 +617,12 @@ new MutationObserver(titleBar).observe(document.documentElement, { attributeFilt
 async function begin() {
   const ready = await anypath.ready;
   let problem = "";
-  if (!ready.local) problem = /windows|macos|linux/.test(ready.platform || "") ? "插件程序还没有就绪，请稍后重新打开；一直不行时在插件详情里重新启用。" : "「域名」只能在 Windows、macOS 或 Linux 电脑上使用。";
+  if (!ready.local) problem = /windows|macos|linux/.test(ready.platform || "") ? tr("插件程序还没有就绪，请稍后重新打开；一直不行时在插件详情里重新启用。") : tr("「域名」只能在 Windows、macOS 或 Linux 电脑上使用。");
   else
     try {
       await load();
     } catch (e) {
-      problem = e.message;
+      problem = said(e);
     }
   $("unsupported").textContent = problem;
   $("unsupported").hidden = !problem;

@@ -1,6 +1,7 @@
 // 番茄钟状态逻辑：node pomodoro/test.mjs
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
+import "../language.js";
 const require = createRequire(import.meta.url);
 const L = require("./logic.js");
 const { MINUTE } = L;

@@ -51,7 +51,7 @@ function qrCode(text, level = "M") {
   let v = 1;
   const need = (v) => 4 + (v < 10 ? 8 : 16) + bytes.length * 8;
   while (v <= 40 && need(v) > qrData(v, level) * 8) v++;
-  if (v > 40) throw Error(`内容太长：${bytes.length} 字节，这个纠错等级最多 ${qrLimit(level)} 字节`);
+  if (v > 40) throw Error(tr("内容太长：{0} 字节，这个纠错等级最多 {1} 字节", bytes.length, qrLimit(level)));
   const bits = [];
   const put = (n, len) => {
     for (let i = len - 1; i >= 0; i--) bits.push((n >>> i) & 1);

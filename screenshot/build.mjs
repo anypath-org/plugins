@@ -2,14 +2,14 @@
 // 用法见 ../native.mjs；程序用 Rust 写，macOS 的两个只能在 macOS 上构建
 // （GitHub 的 Screenshot 工作流），Windows 的在 Linux 上用 MinGW 交叉编译。
 import { execFileSync } from "node:child_process";
-import { copyFileSync, readFileSync } from "node:fs";
+import { copyFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { build } from "../native.mjs";
+import { build, reader } from "../native.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const read = (name) => readFileSync(join(here, name), "utf8");
-export const names = ["index.html", "main.js", "style.css"];
+const read = reader(here);
+export const names = ["index.html", "language.js", "en.js", "main.js", "style.css"];
 const program = join(here, "../screenshot-service");
 // 只发部分平台时用 TARGETS 列出，例如 TARGETS=windows-x64。
 const triples = {

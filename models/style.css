@@ -327,6 +327,9 @@ p.error {
   grid-template-columns: 64px 1fr;
   gap: 10px;
 }
+:root:lang(en) .facts > div {
+  grid-template-columns: 84px 1fr;
+}
 .facts > div > span {
   color: var(--muted);
 }

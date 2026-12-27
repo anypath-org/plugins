@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import "../language.js";
 import { sample } from "./sample.mjs";
 const { arrange, main, officials, list, estimate, ranking, usageOf, price, total, tokens, pack, unpack, favorites } = createRequire(import.meta.url)("./logic.js");
 

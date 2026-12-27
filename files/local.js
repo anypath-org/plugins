@@ -8,7 +8,7 @@
   async function call(path, init) {
     const r = await anypath.local(path, init);
     const body = r.body ? JSON.parse(r.body) : null;
-    if (r.status >= 400) throw Error((body && body.error) || "操作失败");
+    if (r.status >= 400) throw Error(said(body && body.error) || tr("操作失败"));
     return body;
   }
   const json = (method, value) => ({
@@ -25,7 +25,7 @@
       toast(done);
       return "";
     } catch (e) {
-      return e.message;
+      return said(e);
     }
   }
   async function change(next, done) {
@@ -35,7 +35,7 @@
 
   function render() {
     $("shares-empty").hidden = shares.length > 0;
-    $("local-note").textContent = shares.length ? shares.length + " 个" : "";
+    $("local-note").textContent = shares.length ? tr("{0} 个", shares.length) : "";
     $("shares").replaceChildren(
       ...shares.map((s) => {
         const rw = s.mode === "rw";
@@ -43,25 +43,25 @@
           "li",
           {},
           el("div", { className: "info" }, el("b", { textContent: s.name }), el("small", { className: "path", textContent: s.path })),
-          rw ? el("span", { className: "badge rw", textContent: "读写" }) : null,
-          iconButton("more", "更多 · " + s.name, () =>
+          rw ? el("span", { className: "badge rw", textContent: tr("读写") }) : null,
+          iconButton("more", tr("更多 · {0}", s.name), () =>
             sheet(s.name, s.path, [
               [
                 "edit",
-                rw ? "改为只读" : "改为读写",
+                rw ? tr("改为只读") : tr("改为读写"),
                 () =>
                   change(
                     shares.map((x) => (x === s ? { ...s, mode: rw ? "ro" : "rw" } : x)),
-                    rw ? "已改为只读" : "已改为读写",
+                    rw ? tr("已改为只读") : tr("已改为读写"),
                   ),
               ],
               [
                 "close",
-                "停止共享",
+                tr("停止共享"),
                 () =>
                   change(
                     shares.filter((x) => x !== s),
-                    "已停止共享，文件夹中的文件不受影响",
+                    tr("已停止共享，文件夹中的文件不受影响"),
                   ),
                 { danger: true },
               ],
@@ -94,7 +94,7 @@
       problem("");
       if (!$("name").value) $("name").value = dir.split(/[\\/]/).filter(Boolean).pop() || "";
     } catch (e) {
-      problem(e.message);
+      problem(said(e));
     }
   };
   // 宿主的隔离框架没有 allow-forms：Chromium（Windows 上的 WebView2）在那里
@@ -103,12 +103,12 @@
   async function add() {
     const name = $("name").value.trim(),
       path = $("path").value.trim();
-    if (!path) return problem("请先选择或填写文件夹");
-    if (!name) return problem("请填写共享名称");
+    if (!path) return problem(tr("请先选择或填写文件夹"));
+    if (!name) return problem(tr("请填写共享名称"));
     if (adding) return;
     adding = true;
     const mode = document.querySelector('input[name="share-mode"]:checked').value;
-    const error = await save([...shares, { name, path, mode }], "已共享");
+    const error = await save([...shares, { name, path, mode }], tr("已共享"));
     adding = false;
     if (error) problem(error);
     else close();
@@ -131,7 +131,7 @@
       }
       render();
     } catch (e) {
-      if (!quiet) toast("本机文件共享未运行：" + e.message, "error");
+      if (!quiet) toast(tr("本机文件共享未运行：{0}", said(e)), "error");
     }
   }
   window.localPage = { load: () => load(false) };

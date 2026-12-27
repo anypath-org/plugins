@@ -14,6 +14,7 @@ mod card;
 mod editor;
 mod http;
 mod img;
+mod language;
 mod paint;
 mod stitch;
 mod store;
@@ -40,6 +41,7 @@ fn main() {
         let _ = std::io::stdout().write_all(include_bytes!("../licenses.txt"));
         return;
     }
+    language::hear(&std::env::var(language::VARIABLE).unwrap_or_default());
     let data = std::env::var("ANYPATH_DATA").unwrap_or_default();
     let token = std::env::var("ANYPATH_TOKEN").unwrap_or_default();
     if !Path::new(&data).is_absolute() || token.is_empty() {
@@ -65,7 +67,7 @@ pub fn restart() {
     use std::os::unix::process::CommandExt;
     let (Ok(exe), Some(address)) = (std::env::current_exe(), ADDRESS.get()) else { return };
     let mut c = std::process::Command::new(exe);
-    c.env("ANYPATH_LISTEN", address);
+    c.env("ANYPATH_LISTEN", address).env(language::VARIABLE, language::code());
     match app::asked() {
         Some(action) => c.env(RESUME, action),
         None => c.env_remove(RESUME),

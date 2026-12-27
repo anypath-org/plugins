@@ -3,11 +3,22 @@
   "view": "native",
   "id": "org.anypath.business.mail",
   "name": "邮箱",
-  "version": "1.0.0",
-  "engines": { "anypath": ">=1.0.11" },
+  "version": "1.1.0",
+  "engines": {
+    "anypath": ">=1.0.12"
+  },
   "description": "在电脑上收发多个邮箱：QQ、163、126、Gmail、iCloud 和其他支持 IMAP 的邮箱。有新邮件时提醒；邮件和密码只在这台电脑与邮箱服务器之间传输，不经过 AnyPath 服务器。",
-  "changelog": "首个版本：收信、写信、附件、草稿、搜索和新邮件提醒。Outlook 登录还没有开放。",
+  "changelog": "增加英文界面，随 AnyPath 的语言切换。新邮件提醒也有英文。",
   "icon": "mail",
   "network": true,
-  "permissions": ["notifications"]
+  "permissions": [
+    "notifications"
+  ],
+  "locales": {
+    "en": {
+      "name": "Mail",
+      "description": "Mail for several accounts on your computer: QQ, 163, 126, Gmail, iCloud and others with IMAP, with notifications of new mail. Messages and passwords travel only between this computer and the mail servers, never through AnyPath.",
+      "changelog": "Added an English interface that follows the language of AnyPath. Notifications too."
+    }
+  }
 }

@@ -71,8 +71,7 @@ export async function openLocal(tab, local, directory = null) {
   const parts = files();
   const page = (hasLocal) => {
     let html = parts["index.html"].replace('<link rel="stylesheet" href="style.css" />', () => `<style>${parts["style.css"]}</style>`);
-    for (const name of ["logic.js", "product.js", "main.js", "local.js", "downloads.js"])
-      html = html.replace(`<script src="${name}"></script>`, () => `<script>${parts[name]}</script>`);
+    html = html.replace(/<script src="([\w.-]+)"><\/script>/g, (_, name) => `<script>${parts[name]}</script>`);
     const bridge = `let n = 0; const waiting = new Map();
       addEventListener("message", (e) => { waiting.get(e.data.n)?.(e.data.r); });
       window.anypath = {

@@ -37,7 +37,7 @@ const CATALOG = [
   ["云风的 BLOG","https://blog.codingnow.com/atom.xml","游戏引擎和编程思考",0.6,2],
   ["唐巧的博客","https://blog.devtang.com/atom.xml","iOS 开发和成长",0.4,2],
   ["张鑫旭","https://www.zhangxinxu.com/wordpress/feed/","前端，CSS 尤其详细",1.2,2],
-  ["Hacker News 热帖","https://hnrss.org/newest?points=100","100 分以上的技术讨论",140,5],
+  ["Hacker News","https://hnrss.org/newest?points=100","100 分以上的技术讨论",140,5],
   ["Lobsters","https://lobste.rs/rss","编程讨论社区",66.7,1],
   ["GitHub Blog","https://github.blog/feed/","GitHub 的产品和工程",4,3],
   ["Cloudflare Blog","https://blog.cloudflare.com/rss/","网络和基础设施技术",7.5,3],

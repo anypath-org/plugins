@@ -156,14 +156,14 @@ func syncCommand(m *syncManager, args []string, out io.Writer) error {
 	case len(args) == 1 && args[0] == "list":
 		list := m.tasks.List()
 		if len(list) == 0 {
-			fmt.Fprintln(out, "没有同步任务")
+			fmt.Fprintln(out, say("没有同步任务"))
 		}
 		for _, t := range list {
 			state := "同步中"
 			if t.Paused {
 				state = "已暂停"
 			}
-			fmt.Fprintf(out, "%s\t%s\t%s\t%s\n", t.ID, state, t.Source(), t.Local)
+			fmt.Fprintf(out, "%s\t%s\t%s\t%s\n", t.ID, say(state), t.Source(), t.Local)
 		}
 		return nil
 	case len(args) == 4 && args[0] == "add":
@@ -176,19 +176,19 @@ func syncCommand(m *syncManager, args []string, out io.Writer) error {
 		if err != nil {
 			return err
 		}
-		fmt.Fprintln(out, "已添加同步任务", t.ID)
+		fmt.Fprintln(out, say("已添加同步任务"), t.ID)
 		return nil
 	case len(args) == 2 && (args[0] == "pause" || args[0] == "resume"):
 		if err := m.Pause(args[1], args[0] == "pause"); err != nil {
 			return err
 		}
-		fmt.Fprintln(out, map[bool]string{true: "已暂停", false: "已继续"}[args[0] == "pause"])
+		fmt.Fprintln(out, say(map[bool]string{true: "已暂停", false: "已继续"}[args[0] == "pause"]))
 		return nil
 	case len(args) == 2 && args[0] == "remove":
 		if err := m.Remove(args[1]); err != nil {
 			return err
 		}
-		fmt.Fprintln(out, "已删除同步任务，本机文件夹中的文件不受影响")
+		fmt.Fprintln(out, say("已删除同步任务，本机文件夹中的文件不受影响"))
 		return nil
 	}
 	return errors.New(syncUsage)

@@ -131,13 +131,13 @@ func (s *Service) Run(id string) {
 	err := s.Launch(id, false)
 	if errors.Is(err, errRunning) {
 		a, _ := s.store.App(id)
-		if !s.sys.Confirm("「"+a.Name+"」已在运行，需要退出后重新打开才会走代理。未保存的内容可能丢失。", "退出并重新打开") {
+		if !s.sys.Confirm(both("「%s」已在运行，需要退出后重新打开才会走代理。未保存的内容可能丢失。", a.Name).said(), say("退出并重新打开")) {
 			return
 		}
 		err = s.Launch(id, true)
 	}
 	if err != nil {
-		s.sys.Alert(err.Error())
+		s.sys.Alert(say(err.Error()))
 	}
 }
 
@@ -218,6 +218,10 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	path, ok := strings.CutPrefix(r.URL.Path, "/local/")
 	if !ok {
 		http.NotFound(w, r)
+		return
+	}
+	if err := s.store.Hear(r); err != nil {
+		fail(w, 500, err)
 		return
 	}
 	var in struct {

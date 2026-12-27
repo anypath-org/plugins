@@ -8,8 +8,8 @@ function base64(bytes) {
 }
 function unbase64(text) {
   const s = text.replace(/\s+/g, "").replace(/^data:[^,]*;base64,/i, "").replaceAll("-", "+").replaceAll("_", "/").replace(/=+$/, "");
-  if (/[^A-Za-z0-9+/]/.test(s)) throw Error("含有 Base64 以外的字符");
-  if (s.length % 4 === 1) throw Error("长度不对，内容可能不完整");
+  if (/[^A-Za-z0-9+/]/.test(s)) throw Error(tr("含有 Base64 以外的字符"));
+  if (s.length % 4 === 1) throw Error(tr("长度不对，内容可能不完整"));
   return Uint8Array.from(atob(s + "=".repeat((4 - (s.length % 4)) % 4)), (c) => c.charCodeAt(0));
 }
 // 解码出的字节：是文字就给文字，不是就给十六进制。
@@ -19,7 +19,7 @@ function readable(bytes) {
     if (!/[\0-\x08\x0e-\x1a\x1c-\x1f]/.test(text)) return { text };
   } catch {}
   const shown = bytes.subarray(0, 4096);
-  return { text: toHex(shown, " "), note: `内容不是文字（共 ${bytes.length} 字节），下面是十六进制${shown.length < bytes.length ? "的前 4096 字节" : ""}` };
+  return { text: toHex(shown, " "), note: tr("内容不是文字（共 {0} 字节），下面是十六进制{1}", bytes.length, shown.length < bytes.length ? tr("的前 4096 字节") : "") };
 }
 const ENTITIES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const CODECS = {
@@ -29,21 +29,21 @@ const CODECS = {
     decode: (t) => readable(unbase64(t)),
   },
   base64url: {
-    name: "Base64（网址用）",
+    name: tr("Base64（网址用）"),
     encode: (t) => ({ text: base64(utf8(t)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "") }),
     decode: (t) => readable(unbase64(t)),
   },
   url: {
-    name: "网址",
+    name: tr("网址"),
     encode: (t) => {
-      if (!t.isWellFormed?.() && /[\ud800-\udfff]/.test(t.replace(/[\ud800-\udbff][\udc00-\udfff]/g, ""))) throw Error("含有不完整的字符");
+      if (!t.isWellFormed?.() && /[\ud800-\udfff]/.test(t.replace(/[\ud800-\udbff][\udc00-\udfff]/g, ""))) throw Error(tr("含有不完整的字符"));
       return { text: encodeURIComponent(t) };
     },
     decode: (t) => {
       try {
         return { text: decodeURIComponent(t) };
       } catch {
-        throw Error("百分号编码有误，或者原文不是 UTF-8");
+        throw Error(tr("百分号编码有误，或者原文不是 UTF-8"));
       }
     },
   },
@@ -59,7 +59,7 @@ const CODECS = {
     },
   },
   unicode: {
-    name: "Unicode 转义",
+    name: tr("Unicode 转义"),
     encode: (t) => ({ text: t.replace(/[^\n\r\t -~]/g, (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0")) }),
     decode: (t) => ({
       text: t.replace(/\\u\{([0-9a-f]{1,6})\}|\\u([0-9a-f]{4})|\\x([0-9a-f]{2})/gi, (all, a, b, c) => {
@@ -69,24 +69,24 @@ const CODECS = {
     }),
   },
   hex: {
-    name: "十六进制",
+    name: tr("十六进制"),
     encode: (t) => ({ text: toHex(utf8(t), " ") }),
     decode: (t) => {
       const s = t.replace(/0x|\\x|[\s,:-]/gi, "");
-      if (/[^0-9a-f]/i.test(s)) throw Error("含有十六进制以外的字符");
-      if (s.length % 2) throw Error("位数是单数，内容可能不完整");
+      if (/[^0-9a-f]/i.test(s)) throw Error(tr("含有十六进制以外的字符"));
+      if (s.length % 2) throw Error(tr("位数是单数，内容可能不完整"));
       return readable(Uint8Array.from(s.match(/../g) || [], (x) => parseInt(x, 16)));
     },
   },
 };
 function readJwt(text) {
   const parts = text.trim().replace(/^Bearer\s+/i, "").split(".");
-  if (parts.length !== 3) throw Error(parts.length === 5 ? "这是加密的 JWT，没有密钥读不出内容" : "JWT 由两个点分成三段");
+  if (parts.length !== 3) throw Error(parts.length === 5 ? tr("这是加密的 JWT，没有密钥读不出内容") : tr("JWT 由两个点分成三段"));
   const [header, payload] = parts.slice(0, 2).map((p, i) => {
     try {
       return new TextDecoder("utf-8", { fatal: true }).decode(unbase64(p));
     } catch {
-      throw Error(`第 ${i + 1} 段不是有效的内容`);
+      throw Error(tr("第 {0} 段不是有效的内容", i + 1));
     }
   });
   return { header, payload };

@@ -55,7 +55,7 @@ function toast(text, type = "ok") {
   while ($("toasts").children.length > 3) $("toasts").firstChild.remove();
   setTimeout(() => node.remove(), type === "error" ? 8000 : 4500);
 }
-const failed = (e) => toast(e.message || "操作失败", "error");
+const failed = (e) => toast(said(e) || tr("操作失败"), "error");
 
 async function call(name, value = {}) {
   const r = await anypath.local(name, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(value) });
@@ -63,9 +63,9 @@ async function call(name, value = {}) {
   try {
     body = JSON.parse(r.body);
   } catch {
-    throw Error("操作失败");
+    throw Error(tr("操作失败"));
   }
-  if (r.status !== 200) throw Object.assign(Error(body.error || "操作失败"), { answered: true });
+  if (r.status !== 200) throw Object.assign(Error(said(body.error) || tr("操作失败")), { answered: true });
   return body;
 }
 
@@ -223,7 +223,7 @@ class Term {
     for (const a of [this.fitter, this.finder, new Xterm.Unicode11Addon(), new Xterm.WebLinksAddon((e, uri) => follow(e, uri))]) this.x.loadAddon(a);
     this.x.unicode.activeVersion = "11";
     this.finder.onDidChangeResults(({ resultIndex: i, resultCount: n }) => {
-      if (active() === this) $("find-count").textContent = n ? `${i + 1}/${n}` : $("find-text").value ? "没有" : "";
+      if (active() === this) $("find-count").textContent = n ? `${i + 1}/${n}` : $("find-text").value ? tr("没有") : "";
     });
     this.x.onData((d) => this.replay || this.type(d));
     this.x.onTitleChange((t) => {
@@ -343,11 +343,11 @@ class Term {
     const cut = this.info.remote && code === 255; // ssh 自己出错
     // 服务器上的退出代码是最后一条命令的，Ubuntu 默认还总是 1：用过就算正常退出。
     if (code === 0 || (this.info.remote && !cut && this.used)) return removePane(this.info.id);
-    const again = button(cut ? "重新连接" : "重新打开", () => reopen(this));
+    const again = button(cut ? tr("重新连接") : tr("重新打开"), () => reopen(this));
     this.ended.replaceChildren(
-      el("span", { textContent: cut ? "没有连上，或连接已断开" : `已退出，代码 ${code}` }),
+      el("span", { textContent: cut ? tr("没有连上，或连接已断开") : tr("已退出，代码 {0}", code) }),
       again,
-      button("关闭", () => removePane(this.info.id)),
+      button(tr("关闭"), () => removePane(this.info.id)),
     );
     this.ended.hidden = false;
     // 正在用它：按回车就重新连接。
@@ -391,14 +391,14 @@ class Term {
     box.remove();
     this.x.focus();
     if (ok) this.x.clearSelection();
-    else toast("没能复制", "error");
+    else toast(tr("没能复制"), "error");
   }
 
   async paste() {
     try {
       const { text } = await call("clipboard");
       if (text) this.x.paste(text);
-      else toast("剪贴板里没有文字");
+      else toast(tr("剪贴板里没有文字"));
     } catch (e) {
       failed(e);
     }
@@ -415,19 +415,19 @@ class Term {
     const name = this.x.getSelection().trim().replace(/^(['"])(.*)\1$/, "$2");
     const one = name && name.length <= 1000 && !/[\r\n]/.test(name);
     menu(e.clientX, e.clientY, [
-      { text: "复制", key: c + "C", off: !this.x.hasSelection(), run: () => this.copy() },
-      { text: "粘贴", key: c + "V", run: () => this.paste() },
-      { text: "全选", run: () => (this.x.focus(), this.x.selectAll()) },
-      { text: "搜索", key: c + "F", run: openFind },
-      { text: "清屏", key: mac() ? "⌘K" : "", run: () => this.x.clear() },
+      { text: tr("复制"), key: c + "C", off: !this.x.hasSelection(), run: () => this.copy() },
+      { text: tr("粘贴"), key: c + "V", run: () => this.paste() },
+      { text: tr("全选"), run: () => (this.x.focus(), this.x.selectAll()) },
+      { text: tr("搜索"), key: c + "F", run: openFind },
+      { text: tr("清屏"), key: mac() ? "⌘K" : "", run: () => this.x.clear() },
       ...(canMove(this)
-        ? ["-", ...(one ? [{ text: `下载「${name.length > 24 ? "…" + name.slice(-23) : name}」`, run: () => openFiles({ path: name }) }] : []), { text: "传文件…", run: () => openFiles() }]
+        ? ["-", ...(one ? [{ text: tr("下载「{0}」", name.length > 24 ? "…" + name.slice(-23) : name), run: () => openFiles({ path: name }) }] : []), { text: tr("传文件…"), run: () => openFiles() }]
         : []),
       "-",
       ...splitItems(),
       "-",
-      { text: "重命名", run: () => rename(this) },
-      { text: "关闭", key: c + "W", run: () => closePane(this.info.id) },
+      { text: tr("重命名"), run: () => rename(this) },
+      { text: tr("关闭"), key: c + "W", run: () => closePane(this.info.id) },
     ]);
   }
 
@@ -440,7 +440,7 @@ class Term {
 
 function follow(e, uri) {
   if (mac() ? e.metaKey : e.ctrlKey) call("url", { url: uri }).catch(failed);
-  else toast(`按住 ${mac() ? "⌘" : "Ctrl"} 点击才打开链接`);
+  else toast(tr("按住 {0} 点击才打开链接", mac() ? "⌘" : "Ctrl"));
 }
 
 // ---- 标签和分屏 ----
@@ -467,7 +467,7 @@ function draw(tab) {
     box.dataset.dir = n.dir;
     line.setAttribute("role", "separator");
     line.setAttribute("aria-orientation", n.dir === "row" ? "vertical" : "horizontal");
-    line.setAttribute("aria-label", "调整分屏大小");
+    line.setAttribute("aria-label", tr("调整分屏大小"));
     const set = (ratio) => {
       n.ratio = Math.min(0.9, Math.max(0.1, ratio));
       a.style.flex = `${n.ratio} 1 0`;
@@ -504,12 +504,12 @@ function drawTabs() {
     ...tabs.map((t) => {
       const term = terms.get(t.active);
       const text = term.label();
-      const pick = el("button", { type: "button", className: "label", title: about(term), onclick: () => select(t) }, term.info.remote ? el("i", { className: term.over ? "dot off" : "dot" }) : icon("prompt"), term.info.proxy ? el("small", { textContent: "代理" }) : null, text);
+      const pick = el("button", { type: "button", className: "label", title: about(term), onclick: () => select(t) }, term.info.remote ? el("i", { className: term.over ? "dot off" : "dot" }) : icon("prompt"), term.info.proxy ? el("small", { textContent: tr("代理") }) : null, text);
       pick.setAttribute("role", "tab");
       pick.setAttribute("aria-selected", t === current);
       pick.ondblclick = () => rename(term);
       const shut = el("button", { type: "button", className: "shut", textContent: "✕", onclick: () => closeTab(t) });
-      shut.setAttribute("aria-label", "关闭 · " + text);
+      shut.setAttribute("aria-label", tr("关闭 · {0}", text));
       const box = el("div", { className: "tab", onauxclick: (e) => e.button === 1 && closeTab(t) }, pick, shut);
       if (t === current) box.dataset.current = "";
       if (t.bell) box.dataset.bell = "";
@@ -530,7 +530,7 @@ function drawTools() {
 function about(term) {
   const { remote, address, kept } = term.info;
   if (!remote) return term.label();
-  return [term.label(), address, kept && "保持会话 · " + kept, term.over && "已断开"].filter((x, i, all) => x && all.indexOf(x) === i).join("\n");
+  return [term.label(), address, kept && tr("保持会话 · {0}", kept), term.over && tr("已断开")].filter((x, i, all) => x && all.indexOf(x) === i).join("\n");
 }
 
 function select(tab) {
@@ -642,8 +642,8 @@ function addTab(term) {
   select(tab);
 }
 const splitItems = () => [
-  { text: "向右分屏", key: mac() ? "⌘D" : "Ctrl+Shift+D", run: () => split("row") },
-  { text: "向下分屏", key: mac() ? "⇧⌘D" : "Ctrl+Shift+E", run: () => split("col") },
+  { text: tr("向右分屏"), key: mac() ? "⌘D" : "Ctrl+Shift+D", run: () => split("row") },
+  { text: tr("向下分屏"), key: mac() ? "⇧⌘D" : "Ctrl+Shift+E", run: () => split("col") },
 ];
 
 async function reopen(old) {
@@ -688,17 +688,17 @@ function removePane(id) {
 // 程序说没有这个会话了：设备程序重启过。
 function lost(term) {
   if (!terms.has(term.info.id)) return;
-  toast(`「${term.label()}」已结束`, "error");
+  toast(tr("「{0}」已结束", term.label()), "error");
   removePane(term.info.id);
 }
 
 async function mayClose(ids) {
   const busy = await Promise.all(ids.map((id) => (terms.get(id)?.over ? { busy: false } : call("busy", { id }).catch(() => ({ busy: false })))));
   const n = busy.filter((b) => b.busy).length;
-  if (busy.some((b) => b.moving)) return (await ask("正在传文件，仍要关闭？", "没有传完的文件会中断。", "关闭", { danger: true })) !== null;
+  if (busy.some((b) => b.moving)) return (await ask(tr("正在传文件，仍要关闭？"), tr("没有传完的文件会中断。"), tr("关闭"), { danger: true })) !== null;
   if (n === 1 && terms.get(ids[busy.findIndex((b) => b.busy)])?.info.remote)
-    return (await ask("断开与服务器的连接？", "里面正在运行的命令可能会结束。", "断开", { danger: true })) !== null;
-  return !n || (await ask(n > 1 ? `关闭 ${n} 个正在运行命令的终端？` : "关闭正在运行命令的终端？", "里面的命令会结束。", "关闭", { danger: true })) !== null;
+    return (await ask(tr("断开与服务器的连接？"), tr("里面正在运行的命令可能会结束。"), tr("断开"), { danger: true })) !== null;
+  return !n || (await ask(n > 1 ? tr("关闭 {0} 个正在运行命令的终端？", n) : tr("关闭正在运行命令的终端？"), tr("里面的命令会结束。"), tr("关闭"), { danger: true })) !== null;
 }
 async function closePane(id) {
   if (await mayClose([id])) removePane(id);
@@ -709,7 +709,7 @@ async function closeTab(tab) {
 }
 
 async function rename(term) {
-  const name = await ask("终端名称", "", "确定", { value: term.info.name || "" });
+  const name = await ask(tr("终端名称"), "", tr("确定"), { value: term.info.name || "" });
   if (name === null) return term.x.focus();
   term.info.name = name.trim();
   drawTabs();
@@ -752,7 +752,7 @@ $("find-close").onclick = () => closeFind();
 function useCommand(c) {
   if (c.mode === "tab") return openTab({ command: c.command, dir: c.dir || "", proxy: !!c.proxy, name: c.name });
   const t = active();
-  if (!t || t.over) return toast("请先打开一个终端", "error");
+  if (!t || t.over) return toast(tr("请先打开一个终端"), "error");
   t.x.focus();
   t.x.paste(c.command);
   if (c.mode === "run") t.type("\r");
@@ -761,9 +761,9 @@ function useCommand(c) {
 // ---- 首页 ----
 
 const hostItems = () => [
-  ...state.settings.hosts.map((h) => ({ name: h.name || h.address, more: [h.name && h.address, h.port && "端口 " + h.port].filter(Boolean).join(" · "), shell: "host:" + h.id, saved: h })),
+  ...state.settings.hosts.map((h) => ({ name: h.name || h.address, more: [h.name && h.address, h.port && tr("端口 {0}", h.port)].filter(Boolean).join(" · "), shell: "host:" + h.id, saved: h })),
   // 配置里的主机，已经另外保存的不重复列。
-  ...(state.known || []).filter((k) => !state.settings.hosts.some((h) => h.address === k)).map((k) => ({ name: k, more: "来自 ~/.ssh/config", shell: "ssh:" + k })),
+  ...(state.known || []).filter((k) => !state.settings.hosts.some((h) => h.address === k)).map((k) => ({ name: k, more: tr("来自 ~/.ssh/config"), shell: "ssh:" + k })),
 ];
 function shellItems() {
   const first = state.shells.find((s) => s.id === state.settings.shell) || state.shells[0];
@@ -788,24 +788,24 @@ async function saveHosts(hosts) {
 function hostMenu(b, h) {
   const rest = () => state.settings.hosts.filter((x) => x.id !== h.saved.id);
   under(b, [
-    { text: sessionOf(h.shell) ? "再开一个" : "连接", run: () => openTab({ shell: h.shell }) },
+    { text: sessionOf(h.shell) ? tr("再开一个") : tr("连接"), run: () => openTab({ shell: h.shell }) },
     ...(h.saved
       ? [
-          { text: "修改…", run: () => editHost("保存", (n) => saveHosts(state.settings.hosts.map((x) => (x.id === h.saved.id ? n : x))), h.saved) },
+          { text: tr("修改…"), run: () => editHost(tr("保存"), (n) => saveHosts(state.settings.hosts.map((x) => (x.id === h.saved.id ? n : x))), h.saved) },
           {
-            text: "删除",
+            text: tr("删除"),
             run: async () => {
-              if ((await ask(`删除「${h.name}」？`, "只从列表里删除，已打开的连接不受影响。", "删除", { danger: true })) !== null) saveHosts(rest()).catch(failed);
+              if ((await ask(tr("删除「{0}」？", h.name), tr("只从列表里删除，已打开的连接不受影响。"), tr("删除"), { danger: true })) !== null) saveHosts(rest()).catch(failed);
             },
           },
         ]
-      : [{ text: "保存到列表…", run: () => editHost("保存", (n) => saveHosts([...state.settings.hosts, n]), { address: h.name }) }]),
+      : [{ text: tr("保存到列表…"), run: () => editHost(tr("保存"), (n) => saveHosts([...state.settings.hosts, n]), { address: h.name }) }]),
   ]);
 }
 
 let homeShown = "";
 function drawHome() {
-  const hosts = hostItems().map((h) => ({ ...h, live: sessionOf(h.shell) ? (sessionOf(h.shell).over ? "已断开" : "已打开") : "" }));
+  const hosts = hostItems().map((h) => ({ ...h, live: sessionOf(h.shell) ? (sessionOf(h.shell).over ? tr("已断开") : tr("已打开")) : "" }));
   const shells = shellItems();
   // 没有变化就不重画，免得换掉正要点的按钮。
   const now = JSON.stringify([hosts, shells]);
@@ -818,19 +818,19 @@ function drawHome() {
     return b;
   };
   $("home-shells").replaceChildren(
-    ...shells.map((s) => local(s.name, "prompt", () => openTab({ shell: s.id }), "", s.first && "默认")),
-    local("指定目录…", "folder", openIn, "minor"),
-    local("走代理", "globe", () => openTab({ proxy: true }), "minor"),
+    ...shells.map((s) => local(s.name, "prompt", () => openTab({ shell: s.id }), "", s.first && tr("默认"))),
+    local(tr("指定目录…"), "folder", openIn, "minor"),
+    local(tr("走代理"), "globe", () => openTab({ proxy: true }), "minor"),
   );
   $("home-hosts").replaceChildren(
     ...hosts.map((h) => {
-      const tags = [h.live && el("span", { className: h.live === "已打开" ? "tag live" : "tag", textContent: h.live }), h.saved?.keep && el("span", { className: "tag plan", textContent: "保持会话" })].filter(Boolean);
+      const tags = [h.live && el("span", { className: h.live === tr("已打开") ? "tag live" : "tag", textContent: h.live }), h.saved?.keep && el("span", { className: "tag plan", textContent: tr("保持会话") })].filter(Boolean);
       const open = hostButton(h.name, h.more, () => goHost(h.shell), ...tags);
       const more = el("button", { type: "button", className: "tool", onclick: () => hostMenu(more, h) }, icon("more"));
-      more.setAttribute("aria-label", "更多 · " + h.name);
+      more.setAttribute("aria-label", tr("更多 · {0}", h.name));
       return el("div", { className: "host" }, open, more);
     }),
-    ...(hosts.length ? [] : [el("p", { className: "hint", textContent: "还没有服务器。添加后点一下就能连接。" })]),
+    ...(hosts.length ? [] : [el("p", { className: "hint", textContent: tr("还没有服务器。添加后点一下就能连接。") })]),
   );
   filterHome();
   if (had) focusHome();
@@ -852,7 +852,7 @@ function filterHome() {
   // 没有保存过的地址：直接连接，不保存。
   if (text && !/\s/.test(text) && !hostItems().some((h) => h.name.toLowerCase() === text || h.saved?.address.toLowerCase() === text)) {
     const address = typedAddress();
-    const row = el("div", { className: "host direct" }, hostButton("连接 " + address, "不保存到列表", () => openTab({ shell: "ssh:" + address })));
+    const row = el("div", { className: "host direct" }, hostButton(tr("连接 {0}", address), tr("不保存到列表"), () => openTab({ shell: "ssh:" + address })));
     if (text.includes("@")) list.prepend(row);
     else list.append(row);
   }
@@ -907,24 +907,24 @@ $("new").onclick = async () => {
   const { known } = await call("known").catch(() => state);
   state.known = known;
   const hosts = hostItems();
-  const open = (h) => ({ text: h.name, key: h.saved?.keep ? "保持会话" : "", run: () => openTab({ shell: h.shell }) });
+  const open = (h) => ({ text: h.name, key: h.saved?.keep ? tr("保持会话") : "", run: () => openTab({ shell: h.shell }) });
   const [saved, others] = [hosts.filter((h) => h.saved), hosts.filter((h) => !h.saved)];
   under($("new"), [
     ...shellItems().map((s) => ({ text: s.name, key: s.first ? (mac() ? "⌘T" : "Ctrl+Shift+T") : "", run: () => openTab({ shell: s.id }) })),
-    { text: "走代理的终端", run: () => openTab({ proxy: true }) },
-    { text: "在指定目录打开…", run: openIn },
+    { text: tr("走代理的终端"), run: () => openTab({ proxy: true }) },
+    { text: tr("在指定目录打开…"), run: openIn },
     "-",
-    ...(saved.length ? ["远程服务器", ...saved.map(open)] : []),
-    ...(others.length ? ["来自 ~/.ssh/config", ...others.map(open)] : []),
-    { text: "添加服务器…", run: addHost },
-    { text: "管理服务器", run: () => openSettings("s-hosts") },
+    ...(saved.length ? [tr("远程服务器"), ...saved.map(open)] : []),
+    ...(others.length ? [tr("来自 ~/.ssh/config"), ...others.map(open)] : []),
+    { text: tr("添加服务器…"), run: addHost },
+    { text: tr("管理服务器"), run: () => openSettings("s-hosts") },
   ]);
 };
 $("commands").onclick = () =>
   under($("commands"), [
-    ...state.settings.commands.map((c) => ({ text: c.name || c.command, key: { type: "填入", tab: "新标签" }[c.mode] || "", run: () => useCommand(c) })),
-    state.settings.commands.length ? "-" : "还没有常用命令。",
-    { text: "管理常用命令", run: () => openSettings("s-commands") },
+    ...state.settings.commands.map((c) => ({ text: c.name || c.command, key: { type: tr("填入"), tab: tr("新标签") }[c.mode] || "", run: () => useCommand(c) })),
+    state.settings.commands.length ? "-" : tr("还没有常用命令。"),
+    { text: tr("管理常用命令"), run: () => openSettings("s-commands") },
   ]);
 $("split").onclick = () => under($("split"), splitItems());
 
@@ -983,17 +983,17 @@ for (const n of [document.querySelector(".space"), $("tabs"), $("settings")]) mo
   platform = ready.platform || "";
   if (!ready.local) {
     $("unsupported").textContent = /windows|macos|linux/.test(platform)
-      ? "插件程序还没有就绪，请稍后重新打开；一直不行时在插件详情里重新启用。"
-      : "「终端」只能在 Windows、macOS 或 Linux 电脑上使用。";
+      ? tr("插件程序还没有就绪，请稍后重新打开；一直不行时在插件详情里重新启用。")
+      : tr("「终端」只能在 Windows、macOS 或 Linux 电脑上使用。");
     return show("unsupported", true);
   }
   try {
     const r = await anypath.local("state");
     const s = JSON.parse(r.body);
-    if (r.status !== 200) throw Error(s.error || "读取失败");
+    if (r.status !== 200) throw Error(said(s.error) || tr("读取失败"));
     state = s;
   } catch (e) {
-    $("unsupported").textContent = e.message;
+    $("unsupported").textContent = said(e);
     return show("unsupported", true);
   }
   anypath.onTheme(paint);

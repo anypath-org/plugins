@@ -1,3 +1,4 @@
+const english = LANG === "zh" ? null : new Intl.DisplayNames(LOCALE, { type: "currency" });
 // 代码|中文名|国家或地区（搜索用）。只列常见流通货币，汇率数据里没有的不显示。
 const CURRENCIES = `CNY|人民币|中国
 USD|美元|美国
@@ -97,6 +98,7 @@ CUP|古巴比索|古巴`
   .split("\n")
   .map((line) => {
     const [code, name, places] = line.split("|");
-    return { code, name, places };
+    if (LANG === "zh") return { code, name, places };
+    return { code, name: english.of(code), places: places.split(" ").map((p) => tr(p)).join(", ") };
   });
 if (typeof module !== "undefined") module.exports = { CURRENCIES };

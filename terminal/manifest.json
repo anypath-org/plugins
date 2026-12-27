@@ -3,10 +3,21 @@
   "view": "native",
   "id": "org.anypath.business.terminal",
   "name": "终端",
-  "version": "1.6.1",
-  "engines": { "anypath": ">=1.0.11" },
+  "version": "1.7.0",
+  "engines": {
+    "anypath": ">=1.0.12"
+  },
   "description": "在 AnyPath 里使用这台电脑的终端：多标签和分屏，可选 PowerShell、WSL、Git Bash 或 zsh 等；可保存服务器一键 SSH 连接、断线重连、互传文件；支持常用命令和走代理，命令跑完时提醒。切到别的页面后继续运行，退出 AnyPath 时结束。",
-  "changelog": "去掉底部状态栏，终端多显示一些内容；服务器地址改为鼠标停在标签上时显示，行列数只在改变大小时出现。",
+  "changelog": "增加英文界面，随 AnyPath 的语言切换。提醒也有英文。",
   "icon": "terminal",
-  "permissions": ["notifications"]
+  "permissions": [
+    "notifications"
+  ],
+  "locales": {
+    "en": {
+      "name": "Terminal",
+      "description": "This computer's terminal in AnyPath: tabs and splits with PowerShell, WSL, Git Bash or zsh. Save servers for one-click SSH, reconnect and transfer files; saved commands, proxy, and a notification when a command ends. Runs on until AnyPath quits.",
+      "changelog": "Added an English interface that follows the language of AnyPath. Notifications too."
+    }
+  }
 }

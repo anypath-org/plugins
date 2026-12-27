@@ -3,10 +3,22 @@
   "view": "web",
   "id": "org.anypath.business.models",
   "name": "模型价格",
-  "version": "1.0.0",
-  "engines": { "anypath": ">=1.0.11" },
+  "version": "1.1.0",
+  "engines": {
+    "anypath": ">=1.0.12"
+  },
   "description": "查大模型的价格：主要厂商的官方价、同一模型在各平台的报价，并按你的用量估算每月费用。收藏在自己的设备间同步。数据来自社区维护的 models.dev，以厂商价格页为准。",
-  "changelog": "首个版本：价格查询、平台比较、费用估算和收藏。",
+  "changelog": "增加英文界面，随 AnyPath 的语言切换。",
   "icon": "M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9zM7.5 7.5h.01",
-  "permissions": ["storage", "sync"]
+  "permissions": [
+    "storage",
+    "sync"
+  ],
+  "locales": {
+    "en": {
+      "name": "Model Prices",
+      "description": "Prices of large language models: official prices, offers of other platforms and monthly costs for your usage. Starred models sync across your devices. Data from the community's models.dev; the maker's price page is what counts.",
+      "changelog": "Added an English interface that follows the language of AnyPath."
+    }
+  }
 }

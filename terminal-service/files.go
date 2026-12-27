@@ -152,7 +152,7 @@ func (s *Service) files(x *session) (*link, error) {
 		return nil, errors.New("无法启动 ssh：" + err.Error())
 	}
 	l := &link{in: in, out: out, ready: make(chan struct{}), gone: make(chan struct{})}
-	l.prompt = newSession(sh, home, false, t, func(*session, string) {}, s.after)
+	l.prompt = newSession(sh, home, false, t, func(*session, bilingual) {}, s.after)
 	go l.begin()
 	s.mu.Lock()
 	open := slices.Contains(s.sessions, x)

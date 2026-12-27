@@ -22,7 +22,7 @@ async function read() {
     take(await anypath.sync.get());
     unsupported = "";
   } catch (e) {
-    unsupported = e.message || "无法读取计时";
+    unsupported = said(e) || tr("无法读取计时");
   }
 }
 
@@ -32,7 +32,7 @@ async function act(action, settings) {
   let d = await anypath.sync.get();
   if (d.offline) {
     take(d);
-    throw Error("无法连接空间，计时未改变");
+    throw Error(tr("无法连接空间，计时未改变"));
   }
   let concrete;
   for (let i = 0; i < 4; i++) {
@@ -49,7 +49,7 @@ async function act(action, settings) {
     }
     d = r;
   }
-  throw Error("多台设备同时操作，请重试");
+  throw Error(tr("多台设备同时操作，请重试"));
 }
 const who = () => ({ device: info.device || "", platform: info.platform || "web" });
 
@@ -77,11 +77,11 @@ function runBackground() {
     try {
       const r = await act(action);
       const shown = view(state, serverNow());
-      const n = r.applied ? outcome(r.action, shown, serverNow()) : { title: "番茄钟", body: "计时没有变化" };
+      const n = r.applied ? outcome(r.action, shown, serverNow()) : { title: tr("番茄钟"), body: tr("计时没有变化") };
       await anypath.notify({ title: n.title, body: n.body });
       await schedule();
     } catch (e) {
-      await anypath.notify({ title: "番茄钟", body: e.message || "操作失败" }).catch(() => {});
+      await anypath.notify({ title: tr("番茄钟"), body: said(e) || tr("操作失败") }).catch(() => {});
     }
   });
   void read().then(schedule);
@@ -102,12 +102,12 @@ function render() {
   $("time").textContent = clock(left);
   $("state").textContent =
     t.status === "running"
-      ? "计时中"
+      ? tr("计时中")
       : t.status === "paused"
-        ? "已暂停"
+        ? tr("已暂停")
         : t.phase === "focus"
-          ? "等待开始"
-          : "专注已完成";
+          ? tr("等待开始")
+          : tr("专注已完成");
   document.body.dataset.phase = t.phase;
   document.body.dataset.status = t.status;
   const total = s[t.phase] * MINUTE;
@@ -115,12 +115,12 @@ function render() {
   $("arc").style.strokeDashoffset = CIRCLE * (1 - Math.min(1, left / total));
   $("round").textContent =
     t.phase === "focus"
-      ? "第 " + (t.round + 1) + " / " + s.every + " 个专注"
+      ? tr("第 {0} / {1} 个专注", (t.round + 1), s.every)
       : t.phase === "long"
-        ? "长休 · 已完成 " + s.every + " 个专注"
-        : "短休 · 已完成 " + t.round + " / " + s.every + " 个专注";
+        ? tr("长休 · 已完成 {0} 个专注", s.every)
+        : tr("短休 · 已完成 {0} / {1} 个专注", t.round, s.every);
   $("main").textContent =
-    t.status === "running" ? "暂停" : t.status === "paused" ? "继续" : "开始" + PHASES[t.phase];
+    t.status === "running" ? tr("暂停") : t.status === "paused" ? tr("继续") : STARTS[t.phase];
   $("where").textContent = t.status === "running" ? reminderPlace(t) : "";
   const blocked = busy || offline || !!unsupported;
   for (const id of ["main", "skip", "reset", "save"]) $(id).disabled = blocked;
@@ -129,7 +129,7 @@ function render() {
   banner.textContent = unsupported
     ? unsupported
     : offline
-      ? "离线 · 显示上次同步的计时，无法连接空间，暂时不能操作"
+      ? tr("离线 · 显示上次同步的计时，无法连接空间，暂时不能操作")
       : "";
   $("today").textContent = v.done[day(Date.now())] || 0;
   const week = recent(v.done, Date.now());
@@ -149,8 +149,8 @@ function render() {
     const col = bars.children[i];
     col.querySelector(".n").textContent = d.count || "";
     col.querySelector("i").style.height = (d.count / most) * 100 + "%";
-    col.querySelector(".d").textContent = i === week.length - 1 ? "今天" : d.day.slice(8).replace(/^0/, "") + "日";
-    col.title = d.day + "：" + d.count + " 个";
+    col.querySelector(".d").textContent = i === week.length - 1 ? tr("今天") : d.day.slice(8).replace(/^0/, "") + (LANG === "zh" ? "日" : "") /* 原文 */;
+    col.title = tr("{0}：{1} 个", d.day, d.count);
   });
 }
 function fillSettings() {
@@ -165,10 +165,10 @@ async function run(action, settings) {
   render();
   try {
     const r = await act(action, settings);
-    if (!r.applied && action !== "settings") $("hint").textContent = "计时已被其他设备改变";
+    if (!r.applied && action !== "settings") $("hint").textContent = tr("计时已被其他设备改变");
     return r;
   } catch (e) {
-    $("hint").textContent = e.message || "操作失败";
+    $("hint").textContent = said(e) || tr("操作失败");
   } finally {
     busy = false;
     render();
@@ -192,7 +192,7 @@ function runPage() {
     });
     if (r) {
       fillSettings();
-      $("saved").textContent = r.applied ? "已保存" : "没有变化";
+      $("saved").textContent = r.applied ? tr("已保存") : tr("没有变化");
     }
   };
   anypath.sync.onChange((d) => {

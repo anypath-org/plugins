@@ -165,11 +165,11 @@ func macShortcut(a App, launcher string, icon bool) map[string]string {
 	}
 	plist += "</dict></plist>\n"
 	script := "#!/bin/sh\nif [ -x " + shQuote(launcher) + " ]; then\n  exec " + shQuote(launcher) + " run " + shQuote(a.ID) +
-		"\nfi\nexec /usr/bin/osascript -e 'display alert \"无法启动\" message \"AnyPath 的「代理启动」插件已卸载，这个快捷方式可以删除。\"'\n"
+		"\nfi\nexec /usr/bin/osascript -e 'display alert \"" + say("无法启动") + "\" message \"" + say("AnyPath 的「代理启动」插件已卸载，这个快捷方式可以删除。") + "\"'\n"
 	return map[string]string{"Contents/Info.plist": plist, "Contents/MacOS/run": script}
 }
 
 // macFileName makes a name safe for a file on the desktop.
 func macFileName(name string) string {
-	return strings.TrimLeft(strings.NewReplacer("/", "", ":", "").Replace(name), ".") + "（代理）"
+	return both("%s（代理）", strings.TrimLeft(strings.NewReplacer("/", "", ":", "").Replace(name), ".")).said()
 }

@@ -3,7 +3,7 @@
   "id": "org.anypath.business.shortcuts",
   "name": "按键重映射",
   "description": "管理 Windows 全局快捷键。",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "view": "page",
   "icon": "keys",
   "permissions": [
@@ -19,8 +19,15 @@
   "platforms": [
     "windows"
   ],
-  "changelog": "统一 API 1，声明支持的平台和客户端版本。",
+  "changelog": "增加英文名称和说明。",
   "engines": {
-    "anypath": ">=1.0.7"
+    "anypath": ">=1.0.12"
+  },
+  "locales": {
+    "en": {
+      "name": "Key Remapping",
+      "description": "Manage global shortcuts and remap keys on Windows.",
+      "changelog": "Added an English name and description."
+    }
   }
 }
