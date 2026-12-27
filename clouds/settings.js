@@ -104,7 +104,7 @@ function editAccount(kind, a) {
           save.textContent = tr("正在验证…");
           error.hidden = true;
           try {
-            await call("account/save", { kind, id: a?.id || "", name: name.input.value, direct: direct.checked, ...values() });
+            await call("account/save", { kind, id: a?.id || "", name: name.input.value.trim() || cloud, direct: direct.checked, ...values() });
             close(true);
             await load();
             syncNow();
