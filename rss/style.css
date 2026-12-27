@@ -355,8 +355,14 @@ main {
   min-width: 40px;
   align-self: stretch;
 }
-#top .primary {
-  margin-left: 6px;
+#add {
+  display: inline-flex;
+  align-items: center;
+  color: var(--accent);
+  font-weight: 600;
+}
+#add svg {
+  margin-right: 5px;
 }
 #notice {
   padding: 0 var(--pad) 8px;
