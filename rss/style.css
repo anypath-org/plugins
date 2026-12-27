@@ -653,19 +653,89 @@ main[data-pane="discover"] #article {
 #elsewhere .offers {
   width: 100%;
 }
-.peek {
-  display: grid;
-  gap: 8px;
-  min-height: 120px;
-  align-content: start;
+/* 预览：高度固定，读到文章时不跳动 */
+dialog.peek[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  width: min(600px, calc(100vw - 32px));
+  height: min(640px, calc(100vh - 48px));
+  padding: 0;
+  overflow: hidden;
+}
+.peek > h3 {
+  padding: 18px 22px 0;
+  font-size: 18px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+#box.peek .body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+.peek header {
+  padding: 2px 22px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.peek header small {
+  min-height: 1.5em;
+  margin-top: 4px;
+}
+.peek .scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 22px;
+}
+.peek .scroll:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.peek .scroll > p {
+  padding: 20px 0;
+  text-align: center;
+}
+#box.peek ul {
+  gap: 0;
+}
+.peek li {
+  padding: 13px 0;
 }
 .peek li + li {
-  padding-top: 8px;
   border-top: 1px solid var(--line);
 }
+.peek li div {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+}
+.peek li b {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.peek li small {
+  flex: none;
+  font-size: 12px;
+}
 .peek li p {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin-top: 4px;
   color: var(--muted);
   font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.peek .row.end {
+  padding: 12px 22px;
+  border-top: 1px solid var(--line);
 }
 /* 两栏：文章打开时盖住列表 */
 @media (max-width: 980px) {

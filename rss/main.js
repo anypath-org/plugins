@@ -37,7 +37,7 @@ function copy(text) {
 }
 
 // 对话框。draw(close) 返回内容；关闭后以 close 的参数完成。
-function dialog(title, draw) {
+function dialog(title, draw, style = "") {
   return new Promise((done) => {
     const box = $("box");
     const close = (value) => {
@@ -45,6 +45,7 @@ function dialog(title, draw) {
       box.replaceChildren();
       done(value);
     };
+    box.className = style;
     box.replaceChildren(el("h3", { id: "box-title", textContent: title }), draw(close));
     box.oncancel = () => done();
     box.showModal();
@@ -618,21 +619,27 @@ $("words").onkeydown = (e) => {
 };
 $("discover-back").onclick = () => pane("feeds");
 
+// 标题和按钮固定，只有文章列表滚动。
 function preview(c) {
-  return dialog(c.name, (close) => {
-    const body = el("div", { className: "peek" }, hint("正在读取…"));
+  const draw = (close) => {
+    const facts = el("small");
+    const list = el("div", { className: "scroll", tabIndex: 0 }, hint("正在读取…"));
+    list.setAttribute("role", "region");
+    list.setAttribute("aria-label", "最近的文章");
     call("peek", { url: c.url }).then(
-      (r) =>
-        body.replaceChildren(
-          hint([pace(r.perWeek), r.full ? "有全文" : "只有摘要，要去网站看全文"].filter(Boolean).join(" · ")),
-          el("ul", {}, ...r.items.map((i) => el("li", {}, el("b", { textContent: i.title }), i.time && !i.undated && el("small", { textContent: when(i.time) }), i.summary && i.summary !== i.title && el("p", { textContent: i.summary })))),
-        ),
-      (e) => body.replaceChildren(el("p", { className: "error", textContent: e.message })),
+      (r) => {
+        facts.textContent = [pace(r.perWeek), r.full ? "有全文" : "只有摘要，要去网站看全文"].filter(Boolean).join(" · ");
+        list.replaceChildren(
+          el("ul", {}, ...r.items.map((i) => el("li", {}, el("div", {}, el("b", { textContent: i.title }), i.time && !i.undated && el("small", { textContent: when(i.time) })), i.summary && i.summary !== i.title && el("p", { textContent: i.summary })))),
+        );
+      },
+      (e) => list.replaceChildren(el("p", { className: "error", textContent: e.message })),
     );
     const ok = followButton(c, close);
     ok.dataset.first = "";
-    return el("div", { className: "body" }, c.about && el("p", { textContent: c.about }), body, el("div", { className: "row end" }, button("关闭", () => close()), ok));
-  });
+    return el("div", { className: "body" }, el("header", {}, c.about && el("p", { textContent: c.about }), facts), list, el("div", { className: "row end" }, button("关闭", () => close()), ok));
+  };
+  return dialog(c.name, draw, "peek");
 }
 
 $("feed-edit").onclick = () => {

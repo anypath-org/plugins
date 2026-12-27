@@ -46,7 +46,7 @@ await web({
   "https://news.example/a": feed("新闻要闻", post(11, "新闻一", "x", 0.2), post(12, "新闻二", "x", 5)),
   "https://news.example/b": feed("新闻评论", post(21, "评论一", "x", 6)),
   "https://none.example": "<html>nothing</html>",
-  "https://sspai.com/feed": feed("少数派官方", post(41, "派文一", "<p>" + "全文".repeat(400) + "</p>", 5), post(42, "派文二", "<p>" + "全文".repeat(400) + "</p>", 30)),
+  "https://sspai.com/feed": feed("少数派官方", post(41, "派文一", "<p>" + "全文".repeat(400) + "</p>", 5), post(42, "派文二", "<p>" + "全文".repeat(400) + "</p>", 30), ...Array.from({ length: 10 }, (_, i) => post(60 + i, "较早的派文，标题长到需要换行才能放得下，用来检查日期的位置 " + i, "<p>" + "全文".repeat(400) + "</p>", 60 + i * 24))),
   "https://cloud.feedly.com/v3/search/feeds?count=20&locale=zh&query=%E5%81%9A%E9%A5%AD": JSON.stringify({ results: [{ feedId: "feed/https://cook.example/rss", title: "厨房", description: "每天一道菜", subscribers: 12345, velocity: 21, lastUpdated: now }] }),
   "https://cook.example/rss": feed("厨房", post(51, "红烧肉", "x", 3)),
   "http://nas.lan/feed": feed("家里的", post(31, "内网文章", "x", 7)),
@@ -151,6 +151,12 @@ try {
   await a.click("预览 少数派");
   await a.sees("派文一");
   await a.sees(/每周约 \d+ 篇 · 有全文|每天约 \d+ 篇 · 有全文/);
+  // 文章再多，订阅按钮也一直看得到
+  const seen = await a.view.locator("#box").evaluate((box) => {
+    const list = box.querySelector(".scroll"), edge = box.getBoundingClientRect(), foot = box.querySelector(".row.end").getBoundingClientRect();
+    return { scrolls: list.scrollHeight > list.clientHeight, whole: box.scrollHeight <= box.clientHeight, foot: foot.bottom <= edge.bottom && foot.top >= list.getBoundingClientRect().bottom - 1 };
+  });
+  assert.deepEqual(seen, { scrolls: true, whole: true, foot: true });
   await shot(a, "peek");
   await a.click("订阅 少数派", a.view.locator("#box"));
   await a.sees("已订阅，放在「科技」分组");
