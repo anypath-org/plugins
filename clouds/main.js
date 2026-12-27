@@ -387,7 +387,8 @@ function lines(title, load, list, form, scale, detailed) {
   const x = (t) => ((t - load.from) / (load.to - load.from)) * 100;
   const y = (v) => 100 - (v / max) * 100;
   const path = (points) => points.map((p, i) => (i && p[0] - points[i - 1][0] <= load.step * 2.5 ? "L" : "M") + x(p[0]).toFixed(2) + " " + y(p[1]).toFixed(2)).join("");
-  const cross = el("i", { className: "cross", hidden: true });
+  const time = el("small");
+  const cross = el("div", { className: "cross", hidden: true }, time);
   const plot = el("div", { className: "plot" }, svg("svg", { viewBox: "0 0 100 100", preserveAspectRatio: "none", "aria-hidden": "true" }, ...list.map((s) => svg("path", { d: path(s.points), class: "line" + s.slot }))), cross, el("span", { textContent: form(max) }));
   const values = list.map(() => el("b"));
   const key = (s) => (list.length > 1 ? el("i", { className: "key line" + s.slot }) : null);
@@ -414,8 +415,14 @@ function lines(title, load, list, form, scale, detailed) {
   // at 为空时显示最新值；某一刻没有数据时显示横线。
   const show = (at) => {
     cross.hidden = at == null;
-    if (at != null) cross.style.left = x(at) + "%";
-    moment.textContent = at == null ? "当前" : clock(at).slice(load.to - load.from > 86400000 ? 5 : 11);
+    node.classList.toggle("pointed", at != null); // 那一刻的时间写在竖线下，代替两端的时间
+    const text = at == null ? "" : clock(at).slice(load.to - load.from > 86400000 ? 5 : 11);
+    if (at != null) {
+      cross.style.left = x(at) + "%";
+      time.style.transform = `translateX(-${x(at)}%)`;
+    }
+    time.textContent = text;
+    moment.textContent = text || "当前";
     list.forEach((s, i) => {
       const p = at == null ? s.points.at(-1) : s.points.reduce((a, b) => (Math.abs(b[0] - at) < Math.abs(a[0] - at) ? b : a));
       values[i].textContent = at == null || Math.abs(p[0] - at) <= load.step * 1.5 ? form(p[1]) : "—";
@@ -440,6 +447,8 @@ function loadCard(s) {
   let turn = 0;
   let next = 0; // 自动刷新的时间
   let pointed = false; // 正在看某一刻的数值
+  let mouse = [],
+    rest;
   const draw = (load) => {
     const detailed = group !== "overview";
     // 每条线的颜色按它在图里的位置固定，缺了别的线也不变。
@@ -481,7 +490,7 @@ function loadCard(s) {
     const latest = Math.max(...load.series.flatMap((x) => x.points.at(-1)[0]));
     const show = (at) => {
       pointed = at != null;
-      when.textContent = at == null ? (load.series.length ? "最新 " + day(latest) : "") : day(at);
+      when.textContent = load.series.length ? "最新 " + day(latest) : "";
       for (const c of charts) c.show(at);
     };
     let at = null;
@@ -489,16 +498,25 @@ function loadCard(s) {
     const grid = el("div", { className: "metrics", tabIndex: charts.length ? 0 : -1 }, ...charts.map((c) => c.node));
     grid.setAttribute("role", "group");
     grid.setAttribute("aria-label", "监控曲线，左右键查看各个时刻");
+    // 鼠标停着不动时回到最新，不然数值一直是那一刻的，也不会自动刷新。
     for (const c of charts)
       c.plot.onpointermove = (e) => {
+        if (e.screenX === mouse[0] && e.screenY === mouse[1]) return; // 换图时浏览器补发的
+        mouse = [e.screenX, e.screenY];
+        clearTimeout(rest);
+        rest = setTimeout(() => move(null), 8000);
         const r = c.plot.getBoundingClientRect();
         move(load.from + ((e.clientX - r.left) / r.width) * (load.to - load.from));
       };
-    grid.onpointerleave = grid.onblur = () => move(null);
+    grid.onpointerleave = grid.onblur = () => {
+      clearTimeout(rest);
+      move(null);
+    };
     grid.onkeydown = (e) => {
       const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
       if (!step) return;
       e.preventDefault();
+      clearTimeout(rest);
       move(at == null ? latest : at + step * load.step);
     };
     // 图是单数时，磁盘空间放在最后一张图旁边。
@@ -800,10 +818,11 @@ function drawProblems() {
   );
 }
 
+// 这是读取服务器列表和费用的时间；详情页里监控另有自己的时间，不在这里显示。
 function drawUpdated() {
   const busy = state.accounts.some((a) => a.result.busy);
   const checked = Math.min(...state.accounts.map((a) => a.result.checked || 0));
-  $("updated").textContent = !state.accounts.length ? "" : busy ? "正在读取…" : checked ? ago(checked) + "更新" : "";
+  $("updated").textContent = !state.accounts.length ? "" : busy ? "正在读取…" : checked && !opened ? ago(checked) + "更新" : "";
   $("refresh").hidden = !state.accounts.length;
   $("refresh").disabled = busy;
 }

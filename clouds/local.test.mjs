@@ -209,6 +209,10 @@ try {
   await shot(a, "server");
   await metric(a, "CPU").locator(".plot").hover({ position: { x: 60, y: 40 } });
   assert.equal(await a.view.locator(".cross:visible").count(), 5);
+  // 数值是哪一刻的写在竖线下，标题旁始终是最新数据的时间
+  assert.match(await metric(a, "CPU").locator(".cross").textContent(), /^\d\d:\d\d$/);
+  await a.view.getByText(/^最新/).waitFor();
+  assert.equal(await a.view.locator("#updated").textContent(), "");
   await shot(a, "server-hover");
   // 分组：基本信息只在概览里；每组的图、平均和最高
   const show = async (w, name, titles) => {
@@ -464,8 +468,13 @@ try {
   await b.tab.waitForTimeout(1500);
   assert.equal(reads(), first + 1);
   await shot(b, "narrow-auto");
-  await b.tab.mouse.move(5, 5);
+  // 鼠标停着不动也不会一直挡住刷新，之后仍显示最新的
+  await b.view.locator(".cross:visible").first().waitFor({ state: "detached", timeout: 9000 });
   await until(first + 2);
+  await b.tab.waitForTimeout(500);
+  assert.equal(await b.view.locator(".cross:visible").count(), 0);
+  await b.tab.mouse.move(200, 640);
+  await b.tab.mouse.move(5, 5);
   await metric(b, "磁盘读写").waitFor();
   // 重新打开页面后还是打开的
   const c = await open(p2);
@@ -477,6 +486,7 @@ try {
   await c.view.getByRole("checkbox", { name: "自动刷新" }).uncheck();
   await c.tab.close();
   // 一直停在同一页、数据也没有变化时，更新时间照样在走。
+  await a.click("返回服务器列表");
   await a.view.locator("body").evaluate(() => {
     const now = Date.now;
     Date.now = () => now() + 180000;

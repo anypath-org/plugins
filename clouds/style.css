@@ -975,6 +975,17 @@ div.field {
   border-left: 1px solid var(--muted);
   pointer-events: none;
 }
+.cross small {
+  position: absolute;
+  top: calc(100% + 1px);
+  left: 0;
+  font-size: 11px;
+  white-space: nowrap;
+  color: var(--text);
+}
+.pointed .ends {
+  visibility: hidden;
+}
 .disks {
   display: grid;
   font-size: 13px;
