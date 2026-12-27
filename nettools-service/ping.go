@@ -7,7 +7,6 @@ import (
 	"net/netip"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -100,7 +99,7 @@ func ping(ctx context.Context, text string) (*Pong, error) {
 	out.MS = took.Seconds() * 1000
 	out.Error = reason(err)
 	// A refusal is an answer: the host is there, the port is not open.
-	if errors.Is(err, syscall.ECONNREFUSED) {
+	if out.Error == "拒绝连接" {
 		out.Error = "端口没有开放"
 	}
 	return out, nil
