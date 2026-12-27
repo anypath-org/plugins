@@ -47,7 +47,8 @@ func TestPingThisComputer(t *testing.T) {
 	}
 	t.Logf("%+v", *r)
 	if r.Way == "ICMP" {
-		if r.Error != "" || r.MS <= 0 || r.MS > 1000 {
+		// Windows measures in steps, so a reply from this computer may take 0.
+		if r.Error != "" || r.MS < 0 || r.MS > 1000 {
 			t.Fatalf("%+v", *r)
 		}
 	} else if os.Getenv("RUNNER_OS") == "Windows" || os.Getenv("RUNNER_OS") == "macOS" {
