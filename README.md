@@ -98,3 +98,14 @@ PikPak、本地文件、下载任务、数据看板、文件同步、设备概�
 测试：`cd clouds-service && go test ./...`（含阿里云签名的官方示例），另用 `GOOS=windows go vet ./...`、`GOOS=darwin go vet ./...` 检查两个平台的代码；在主仓库根目录运行 `node ../plugins/clouds/local.test.mjs`（以 `-tags fake` 构建程序，两家云是本机的模拟服务 `fakecloud`）。真实账号的权限、账单口径、系统通知和钥匙串只能在真机上验证。
 
 改动依赖后运行 `node clouds-service/licenses.mjs` 更新许可清单，它会拒绝 GPL/LGPL 依赖。构建步骤与「文件」相同，命令换成 `../plugins/clouds/build.mjs`。
+
+## 域名（AnyPath 1.0.11 起）
+
+官方原生插件「域名」（`org.anypath.business.domains`），需求与取舍见主仓库 `openspec/changes/domains-plugin`。在电脑上查域名能不能注册、比较各注册商的价格、收藏域名。不申请权限；图标是清单自带的图形，需要 1.0.11-beta.16 及以上的客户端。
+
+- [domains](domains/)：界面，查询、详情和收藏都在 `main.js`。
+- [domains-service](domains-service/)：程序，Go。`name.go` 识别输入和后缀，`lookup.go` 向注册局查询（RDAP，没有时用 WHOIS）并排队，`whois.go` 认 WHOIS 的回答，`price.go` 读哪煮米的价格。认不出的回答一律算没查到，不能猜成可注册；.cn 的注册局会断开并发的连接，要逐个查。`rdap.json` 是 IANA 的服务器名单，发版前运行 `node domains-service/rdap.mjs` 更新。
+
+测试：`cd domains-service && go test ./...`，`testdata/whois` 是各注册局的真实回答；`REAL=1 go test -run TestReal -v .` 查询真实的注册局和价格服务，不要连续运行。在主仓库根目录运行 `node ../plugins/domains/local.test.mjs`（以 `-tags fake` 构建程序，网络是模拟的 `fakenet`）。
+
+改动依赖后运行 `node domains-service/licenses.mjs` 更新许可清单，它会拒绝 GPL/LGPL 依赖。构建步骤与「文件」相同，命令换成 `../plugins/domains/build.mjs`。

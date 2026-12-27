@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>域名</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <p id="unsupported" class="notice" hidden></p>
+    <main id="app" hidden>
+      <header id="top">
+        <h1>域名</h1>
+        <div id="tabs" role="tablist" aria-label="域名">
+          <button type="button" role="tab" id="tab-search">查询</button>
+          <button type="button" role="tab" id="tab-favorites">收藏</button>
+        </div>
+        <span id="space"></span>
+      </header>
+      <section id="search" role="tabpanel" aria-labelledby="tab-search">
+        <div class="row ask">
+          <textarea id="text" rows="1" placeholder="输入名字，如 anypath；也可以粘贴一批域名" aria-label="名字或域名" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+          <button type="button" id="go" class="btn primary">查询</button>
+          <button type="button" id="suffixes" class="btn"></button>
+        </div>
+        <div id="bar" class="row" hidden>
+          <span id="progress" class="hint" role="status"></span>
+          <label class="tick"><input type="checkbox" id="only" /> 只看可注册</label>
+        </div>
+        <div id="results"></div>
+      </section>
+      <section id="favorites" role="tabpanel" aria-labelledby="tab-favorites" hidden></section>
+      <section id="detail" hidden></section>
+    </main>
+    <dialog id="box" aria-labelledby="box-title"></dialog>
+    <div id="toasts" class="toasts"></div>
+    <script src="main.js"></script>
+  </body>
+</html>
