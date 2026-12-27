@@ -758,9 +758,26 @@ div.field {
 }
 .server-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
+  gap: 6px 4px;
   margin-left: -6px;
+}
+.views {
+  grid-template-columns: repeat(5, auto);
+  margin-left: 14px;
+}
+.views span {
+  padding: 4px 16px;
+}
+@media (max-width: 640px) {
+  .views {
+    width: 100%;
+    margin-left: 6px;
+  }
+  .views span {
+    padding: 4px 6px;
+  }
 }
 .facts {
   display: grid;
@@ -873,6 +890,45 @@ div.field {
 .key.line1 {
   background: #d9730d;
 }
+.key.line2 {
+  background: light-dark(#4a63e0, #6b78e6);
+}
+.key.line3 {
+  background: light-dark(#c2407f, #cf5590);
+}
+.stats {
+  width: 100%;
+  margin-top: 6px;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.stats th,
+.stats td {
+  padding: 3px 0 3px 12px;
+  border: 0;
+  text-align: right;
+  font-weight: 400;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.stats td {
+  width: 22%;
+}
+.stats th:first-child {
+  padding-left: 0;
+  text-align: left;
+  color: var(--text);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.stats b {
+  color: var(--text);
+  font-weight: 600;
+}
+.stats tbody tr {
+  border-top: 1px solid var(--line);
+}
 .plot {
   position: relative;
   height: 120px;
@@ -897,6 +953,12 @@ div.field {
 .plot path.line1 {
   stroke: #d9730d;
 }
+.plot path.line2 {
+  stroke: light-dark(#4a63e0, #6b78e6);
+}
+.plot path.line3 {
+  stroke: light-dark(#c2407f, #cf5590);
+}
 .plot > span {
   position: absolute;
   top: 2px;
@@ -916,10 +978,9 @@ div.field {
 }
 .disks {
   display: grid;
-  gap: 4px;
   font-size: 13px;
-}
-.disks {
+  align-content: start;
+  min-width: 0;
   grid-template-columns: fit-content(40%) 1fr auto auto;
   align-items: center;
   gap: 5px 12px;

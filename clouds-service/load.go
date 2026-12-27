@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -15,12 +16,22 @@ import (
 // Series is one line of a chart. Shares are percentages, rates are bytes or
 // operations per second.
 type Series struct {
-	ID     string       `json:"id"`             // cpu, memory, disk, in, out, read, write, readops or writeops
+	ID     string       `json:"id"`             // see groups
 	Name   string       `json:"name,omitempty"` // of a disk
 	Points [][2]float64 `json:"points"`         // milliseconds and value, in order
 	Used   float64      `json:"used,omitempty"` // of a disk, now, in bytes
 	Total  float64      `json:"total,omitempty"`
 }
+
+// The series of each group. Those of a cloud or a server without them are
+// left out:
+//
+//	overview  cpu load1 memory in out read write readops writeops disk
+//	cpu       cpu load1 load5 load15 user system wait other running processes
+//	memory    memory memused memcache memfree swap
+//	disk      read write readops writeops busy disk
+//	network   in out lanin lanout packetsin packetsout tcpopen tcpother
+var groups = []string{"overview", "cpu", "memory", "disk", "network"}
 
 // Load is what the monitoring of a cloud knows of a server.
 type Load struct {
@@ -29,7 +40,7 @@ type Load struct {
 	Step     int64    `json:"step"` // milliseconds between points
 	Series   []Series `json:"series"`
 	Problems []string `json:"problems"`
-	Missing  []string `json:"missing"` // memory, disk: only an agent on the server knows them
+	Missing  []string `json:"missing"` // what only an agent on the server knows: memory, disk, load, cpuparts, memparts, packets or tcp
 }
 
 var spans = map[string]struct{ length, step time.Duration }{
@@ -141,13 +152,64 @@ func (l *loader) thin(points [][2]float64) [][2]float64 {
 	return out
 }
 
-func (s *Service) load(ctx context.Context, id, server, span string) (Load, error) {
+// merged adds the lines up under the names that to gives them; an empty one
+// leaves a line out. With all, a moment counts only when every line has it.
+func merged(list []Series, all bool, to func(name string) string) []Series {
+	type sum struct {
+		value float64
+		lines int
+	}
+	out, sums, lines := []Series{}, map[string]map[float64]sum{}, map[string]int{}
+	for _, s := range list {
+		id := to(s.Name)
+		if id == "" || len(s.Points) == 0 {
+			continue
+		}
+		if sums[id] == nil {
+			sums[id] = map[float64]sum{}
+			out = append(out, Series{ID: id})
+		}
+		lines[id]++
+		for _, p := range s.Points {
+			v := sums[id][p[0]]
+			sums[id][p[0]] = sum{v.value + p[1], v.lines + 1}
+		}
+	}
+	for i := range out {
+		id := out[i].ID
+		for at, v := range sums[id] {
+			if !all || v.lines == lines[id] {
+				out[i].Points = append(out[i].Points, [2]float64{at, v.value})
+			}
+		}
+	}
+	return out
+}
+
+// connections tells open TCP connections from the others.
+func connections(list []Series) []Series {
+	summed := slices.ContainsFunc(list, func(s Series) bool { return s.Name == "NON_ESTABLISHED" })
+	return merged(list, false, func(state string) string {
+		switch state = strings.ToUpper(state); {
+		case state == "ESTABLISHED":
+			return "tcpopen"
+		case state == "TCP_TOTAL" || summed && state != "NON_ESTABLISHED":
+			return ""
+		}
+		return "tcpother"
+	})
+}
+
+func (s *Service) load(ctx context.Context, id, server, span, group string) (Load, error) {
 	a, err := s.store.Get(id)
 	if err != nil {
 		return Load{}, err
 	}
 	want, known := spans[span]
-	if !known {
+	if group == "" {
+		group = groups[0]
+	}
+	if !known || !slices.Contains(groups, group) {
 		return Load{}, errors.New("请求无效")
 	}
 	s.mu.Lock()
@@ -162,7 +224,7 @@ func (s *Service) load(ctx context.Context, id, server, span string) (Load, erro
 		return Load{}, errors.New("没有这台服务器，请刷新后再试")
 	}
 	now := s.now()
-	key := server + " " + span
+	key := server + " " + span + " " + group
 	c.mu.Lock()
 	for k, v := range c.loads {
 		if now.Sub(v.at) >= loadKept {
@@ -189,9 +251,9 @@ func (s *Service) load(ctx context.Context, id, server, span string) (Load, erro
 		if err != nil {
 			return Load{}, err
 		}
-		(&google{http: client, key: k}).load(ctx, l, list[i], from, to, want.step)
+		(&google{http: client, key: k}).load(ctx, l, list[i], group, from, to, want.step)
 	} else {
-		(&aliyun{http: client, id: a.Key, secret: secret, intl: a.Site == "intl"}).load(ctx, l, list[i], from, to, want.step)
+		(&aliyun{http: client, id: a.Key, secret: secret, intl: a.Site == "intl"}).load(ctx, l, list[i], group, from, to, want.step)
 	}
 	l.wg.Wait()
 	for i := range l.Series {
@@ -206,6 +268,9 @@ func (s *Service) load(ctx context.Context, id, server, span string) (Load, erro
 		}
 		return strings.Compare(a.Name, b.Name)
 	})
+	if len(l.Missing) == 1 && l.Missing[0] == "load" {
+		l.Missing = []string{} // the agent runs, on Windows, which has no load
+	}
 	slices.Sort(l.Missing)
 	slices.Sort(l.Problems)
 	if len(l.Problems) == 0 {
@@ -223,12 +288,11 @@ func (s *Service) load(ctx context.Context, id, server, span string) (Load, erro
 
 const cmsVersion = "2019-01-01"
 
-func (a *aliyun) load(ctx context.Context, l *loader, s Server, from, to time.Time, step time.Duration) {
+func (a *aliyun) load(ctx context.Context, l *loader, s Server, group string, from, to time.Time, step time.Duration) {
 	if s.Kind == "swas" {
-		a.swasLoad(ctx, l, s, from, to, step)
+		a.swasLoad(ctx, l, s, group, from, to, step)
 		return
 	}
-	l.start("load/ecs", func() ([]Series, error) { return a.ecsLoad(ctx, s, from, to, step) })
 	read := func(id, metric string, from time.Time, step time.Duration) func() ([]Series, error) {
 		return func() ([]Series, error) {
 			dimensions, _ := json.Marshal([]map[string]string{{"instanceId": s.ID}})
@@ -236,10 +300,81 @@ func (a *aliyun) load(ctx context.Context, l *loader, s Server, from, to time.Ti
 				"Namespace": "acs_ecs_dashboard", "MetricName": metric, "Dimensions": string(dimensions)}, from, to, step)
 		}
 	}
-	l.agent("load/cms", "memory", read("memory", "memory_usedutilization", from, step))
-	l.agent("load/cms", "disk", read("disk", "diskusage_utilization", from, step))
-	l.size(true, false, read("disk", "diskusage_used", to.Add(-sizeSpan), time.Minute))
-	l.size(false, true, read("disk", "diskusage_total", to.Add(-sizeSpan), time.Minute))
+	agent := func(missing, id, metric string) { l.agent("load/cms", missing, read(id, metric, from, step)) }
+	more := func(id, metric string) { l.start("load/cms", read(id, metric, from, step)) }
+	if group != "memory" {
+		l.start("load/ecs", func() ([]Series, error) {
+			list, err := a.ecsLoad(ctx, s, from, to, step)
+			return slices.DeleteFunc(list, func(v Series) bool { return !slices.Contains(ecsSeries[group], v.ID) }), err
+		})
+	}
+	if group == "overview" || group == "memory" {
+		agent("memory", "memory", "memory_usedutilization")
+	}
+	if group == "overview" || group == "cpu" {
+		agent("load", "load1", "load_1m")
+	}
+	if group == "overview" || group == "disk" {
+		agent("disk", "disk", "diskusage_utilization")
+		l.size(true, false, read("disk", "diskusage_used", to.Add(-sizeSpan), time.Minute))
+		l.size(false, true, read("disk", "diskusage_total", to.Add(-sizeSpan), time.Minute))
+	}
+	switch group {
+	case "cpu":
+		more("load5", "load_5m")
+		more("load15", "load_15m")
+		agent("cpuparts", "user", "cpu_user")
+		more("system", "cpu_system")
+		more("wait", "cpu_wait")
+		more("other", "cpu_other")
+	case "memory":
+		// What is used without being needed by programs is the cache.
+		l.agent("load/cms", "memparts", func() ([]Series, error) {
+			var needed, all []Series
+			var e1, e2 error
+			var wg sync.WaitGroup
+			wg.Go(func() { needed, e1 = read("memused", "memory_actualusedspace", from, step)() })
+			wg.Go(func() { all, e2 = read("", "memory_usedspace", from, step)() })
+			wg.Wait()
+			if err := cmp.Or(e1, e2); err != nil {
+				return nil, err
+			}
+			if len(needed) == 0 || len(all) == 0 {
+				return needed, nil
+			}
+			cache := merged(append(scaled(needed, -1), all...), true, func(string) string { return "memcache" })
+			return append(needed, cache...), nil
+		})
+		more("memfree", "memory_freespace")
+	case "network":
+		for id, metric := range map[string]string{"packetsin": "networkin_packages", "packetsout": "networkout_packages"} {
+			l.agent("load/cms", "packets", func() ([]Series, error) {
+				list, err := read(id, metric, from, step)()
+				return merged(list, false, func(card string) string {
+					if virtual(card) {
+						return ""
+					}
+					return id
+				}), err
+			})
+		}
+		l.agent("load/cms", "tcp", func() ([]Series, error) {
+			list, err := read("tcp", "net_tcpconnection", from, step)()
+			return connections(list), err
+		})
+	}
+}
+
+var ecsSeries = map[string][]string{
+	"overview": {"cpu", "in", "out", "read", "write"},
+	"cpu":      {"cpu"},
+	"disk":     {"read", "write", "readops", "writeops"},
+	"network":  {"in", "out", "lanin", "lanout"},
+}
+
+// virtual tells network cards whose traffic passes a real one too, or none.
+func virtual(card string) bool {
+	return slices.ContainsFunc([]string{"lo", "docker", "veth", "br-", "virbr", "cni", "flannel", "cali", "tun"}, func(p string) bool { return strings.HasPrefix(card, p) })
 }
 
 // ecsLoad needs no agent; it covers at most 400 steps.
@@ -250,7 +385,7 @@ func (a *aliyun) ecsLoad(ctx context.Context, s Server, from, to time.Time, step
 				TimeStamp                                      string
 				CPU                                            *float64
 				InternetRX, InternetTX, IntranetRX, IntranetTX *float64
-				BPSRead, BPSWrite                              *float64
+				BPSRead, BPSWrite, IOPSRead, IOPSWrite         *float64
 			}
 		}
 	}
@@ -260,18 +395,18 @@ func (a *aliyun) ecsLoad(ctx context.Context, s Server, from, to time.Time, step
 	if err != nil {
 		return nil, err
 	}
-	list := []Series{{ID: "cpu"}, {ID: "in"}, {ID: "out"}, {ID: "read"}, {ID: "write"}}
+	list := []Series{{ID: "cpu"}, {ID: "in"}, {ID: "out"}, {ID: "read"}, {ID: "write"}, {ID: "readops"}, {ID: "writeops"}, {ID: "lanin"}, {ID: "lanout"}}
 	kbits := 1000 / 8 / step.Seconds() // of a whole step, to bytes a second
 	for _, p := range v.MonitorData.InstanceMonitorData {
 		at := float64(moment(p.TimeStamp))
-		in, out := p.InternetRX, p.InternetTX
+		in, out, lanin, lanout := p.InternetRX, p.InternetTX, p.IntranetRX, p.IntranetTX
 		if len(s.Public) == 0 {
-			in, out = p.IntranetRX, p.IntranetTX
+			in, out, lanin, lanout = lanin, lanout, nil, nil
 		}
 		for i, x := range []struct {
 			value *float64
 			scale float64
-		}{{p.CPU, 1}, {in, kbits}, {out, kbits}, {p.BPSRead, 1}, {p.BPSWrite, 1}} {
+		}{{p.CPU, 1}, {in, kbits}, {out, kbits}, {p.BPSRead, 1}, {p.BPSWrite, 1}, {p.IOPSRead, 1}, {p.IOPSWrite, 1}, {lanin, kbits}, {lanout, kbits}} {
 			if x.value != nil {
 				list[i].Points = append(list[i].Points, [2]float64{at, *x.value * x.scale})
 			}
@@ -280,22 +415,29 @@ func (a *aliyun) ecsLoad(ctx context.Context, s Server, from, to time.Time, step
 	return list, nil
 }
 
-func (a *aliyun) swasLoad(ctx context.Context, l *loader, s Server, from, to time.Time, step time.Duration) {
+func (a *aliyun) swasLoad(ctx context.Context, l *loader, s Server, group string, from, to time.Time, step time.Duration) {
 	host := region{RegionId: s.Region}.host("swas")
 	read := func(metric, id string, scale float64) func() ([]Series, error) {
 		return func() ([]Series, error) {
 			return a.points(ctx, host, swasVersion, "DescribeMonitorData", id, scale, map[string]string{"RegionId": s.Region, "InstanceId": s.ID, "MetricName": metric}, from, to, step)
 		}
 	}
-	l.start("load/swas", read("CPU_UTILIZATION", "cpu", 1))
-	l.start("load/swas", read("VPC_PUBLICIP_INTERNETIN_RATE", "in", 1.0/8))
-	l.start("load/swas", read("VPC_PUBLICIP_INTERNETOUT_RATE", "out", 1.0/8))
-	l.start("load/swas", read("DISK_READ_IOPS", "readops", 1))
-	l.start("load/swas", read("DISK_WRITE_IOPS", "writeops", 1))
-	if s.Memory > 0 {
+	is := func(g string) bool { return group == "overview" || group == g }
+	if is("cpu") {
+		l.start("load/swas", read("CPU_UTILIZATION", "cpu", 1))
+	}
+	if is("network") {
+		l.start("load/swas", read("VPC_PUBLICIP_INTERNETIN_RATE", "in", 1.0/8))
+		l.start("load/swas", read("VPC_PUBLICIP_INTERNETOUT_RATE", "out", 1.0/8))
+	}
+	if is("disk") {
+		l.start("load/swas", read("DISK_READ_IOPS", "readops", 1))
+		l.start("load/swas", read("DISK_WRITE_IOPS", "writeops", 1))
+	}
+	if is("memory") && s.Memory > 0 {
 		l.agent("load/swas", "memory", read("MEMORY_ACTUALUSEDSPACE", "memory", 100/float64(s.Memory<<20)))
 	}
-	if s.Disk > 0 {
+	if is("disk") && s.Disk > 0 {
 		whole := s.Disk * (1 << 30)
 		l.agent("load/swas", "disk", func() ([]Series, error) {
 			list, err := read("DISKUSAGE_USED", "disk", 100/whole)()
@@ -318,7 +460,8 @@ func scaled(list []Series, by float64) []Series {
 	return out
 }
 
-// points reads one metric of either monitoring service, a line per device.
+// points reads one metric of either monitoring service, a line per device or
+// state.
 func (a *aliyun) points(ctx context.Context, host, version, action, id string, scale float64, params map[string]string, from, to time.Time, step time.Duration) ([]Series, error) {
 	if step == 10*time.Minute {
 		step = 15 * time.Minute // not among theirs
@@ -337,7 +480,7 @@ func (a *aliyun) points(ctx context.Context, host, version, action, id string, s
 		var points []struct {
 			Timestamp      float64
 			Average, Value *float64
-			Device         string
+			Device, State  string
 		}
 		if v.Datapoints != "" && json.Unmarshal([]byte(v.Datapoints), &points) != nil {
 			return nil, errors.New("看不懂阿里云的监控数据")
@@ -350,10 +493,11 @@ func (a *aliyun) points(ctx context.Context, host, version, action, id string, s
 			if value == nil {
 				continue
 			}
-			i := slices.IndexFunc(list, func(s Series) bool { return s.Name == p.Device })
+			name := cmp.Or(p.Device, p.State)
+			i := slices.IndexFunc(list, func(s Series) bool { return s.Name == name })
 			if i < 0 {
 				i = len(list)
-				list = append(list, Series{ID: id, Name: p.Device})
+				list = append(list, Series{ID: id, Name: name})
 			}
 			list[i].Points = append(list[i].Points, [2]float64{p.Timestamp, *value * scale})
 		}
@@ -369,51 +513,129 @@ func (a *aliyun) points(ctx context.Context, host, version, action, id string, s
 
 const googleMonitoring = "https://monitoring.googleapis.com/v3/projects/"
 
-func (g *google) load(ctx context.Context, l *loader, s Server, from, to time.Time, step time.Duration) {
+func (g *google) load(ctx context.Context, l *loader, s Server, group string, from, to time.Time, step time.Duration) {
 	project := strings.TrimPrefix(s.Source, "gce:")
-	read := func(id, metric, more, align string, scale float64) func() ([]Series, error) {
-		return func() ([]Series, error) {
-			q := url.Values{"filter": {`metric.type = "` + metric + `" AND resource.type = "gce_instance" AND resource.labels.instance_id = "` + s.ID + `"` + more},
-				"interval.startTime": {from.UTC().Format(time.RFC3339)}, "interval.endTime": {to.UTC().Format(time.RFC3339)},
-				"aggregation.alignmentPeriod": {strconv.Itoa(int(step.Seconds())) + "s"}, "aggregation.perSeriesAligner": {align}, "view": {"FULL"}}
-			if align == "ALIGN_RATE" { // of all disks or paths together
-				q.Set("aggregation.crossSeriesReducer", "REDUCE_SUM")
-			}
-			return g.series(ctx, project, id, q, scale)
-		}
+	type query struct {
+		id, metric, only string // only limits the labels
+		align, reduce    string // over time, and over the lines
+		by               string // the label to keep a line for each value of
+		scale            float64
 	}
-	const compute, agent = "compute.googleapis.com/instance/", "agent.googleapis.com/"
-	l.start("load/google", read("cpu", compute+"cpu/utilization", "", "ALIGN_MEAN", 100))
-	l.start("load/google", read("in", compute+"network/received_bytes_count", "", "ALIGN_RATE", 1))
-	l.start("load/google", read("out", compute+"network/sent_bytes_count", "", "ALIGN_RATE", 1))
-	l.start("load/google", read("read", compute+"disk/read_bytes_count", "", "ALIGN_RATE", 1))
-	l.start("load/google", read("write", compute+"disk/write_bytes_count", "", "ALIGN_RATE", 1))
-	used := ` AND metric.labels.state = "used"`
-	l.agent("load/google", "disk", read("disk", agent+"disk/percent_used", used, "ALIGN_MEAN", 1))
-	for _, state := range []string{"used", "free", "reserved"} {
-		l.size(state == "used", true, func() ([]Series, error) {
-			q := url.Values{"filter": {`metric.type = "` + agent + `disk/bytes_used" AND resource.type = "gce_instance" AND resource.labels.instance_id = "` + s.ID + `" AND metric.labels.state = "` + state + `"`},
-				"interval.startTime": {to.Add(-sizeSpan).UTC().Format(time.RFC3339)}, "interval.endTime": {to.UTC().Format(time.RFC3339)},
-				"aggregation.alignmentPeriod": {strconv.Itoa(int(sizeSpan.Seconds())) + "s"}, "aggregation.perSeriesAligner": {"ALIGN_MEAN"}, "view": {"FULL"}}
-			return g.series(ctx, project, "disk", q, 1)
+	read := func(v query, from time.Time, step time.Duration) ([]Series, error) {
+		q := url.Values{"filter": {`metric.type = "` + v.metric + `" AND resource.type = "gce_instance" AND resource.labels.instance_id = "` + s.ID + `"` + v.only},
+			"interval.startTime": {from.UTC().Format(time.RFC3339)}, "interval.endTime": {to.UTC().Format(time.RFC3339)},
+			"aggregation.alignmentPeriod": {strconv.Itoa(int(step.Seconds())) + "s"}, "aggregation.perSeriesAligner": {cmp.Or(v.align, "ALIGN_MEAN")}, "view": {"FULL"}}
+		if v.reduce != "" {
+			q.Set("aggregation.crossSeriesReducer", v.reduce)
+			if v.by != "" {
+				q.Set("aggregation.groupByFields", "metric.labels."+v.by)
+			}
+		}
+		return g.series(ctx, project, v.id, cmp.Or(v.by, "device"), q, cmp.Or(v.scale, 1))
+	}
+	const source, compute, agent = "load/google", "compute.googleapis.com/instance/", "agent.googleapis.com/"
+	one := func(v query) func() ([]Series, error) {
+		return func() ([]Series, error) { return read(v, from, step) }
+	}
+	// total is the rate of all disks or paths together.
+	total := func(id, metric string) {
+		l.start(source, one(query{id: id, metric: compute + metric, align: "ALIGN_RATE", reduce: "REDUCE_SUM"}))
+	}
+	// states reads a line for each state and sums them up as to tells.
+	states := func(missing string, v query, to func(string) string) {
+		l.agent(source, missing, func() ([]Series, error) {
+			list, err := read(v, from, step)
+			return merged(list, false, to), err
 		})
 	}
-	l.agent("load/google", "memory", func() ([]Series, error) {
-		list, err := read("memory", agent+"memory/percent_used", used, "ALIGN_MEAN", 1)()
-		if err == nil && len(list) == 0 && s.Memory > 0 && strings.HasPrefix(s.Type, "e2-") {
-			return read("memory", compute+"memory/balloon/ram_used", "", "ALIGN_MEAN", 100/float64(s.Memory<<20))()
+	used := ` AND metric.labels.state = "used"`
+	is := func(g string) bool { return group == "overview" || group == g }
+	if is("cpu") {
+		l.start(source, one(query{id: "cpu", metric: compute + "cpu/utilization", scale: 100}))
+		l.agent(source, "load", one(query{id: "load1", metric: agent + "cpu/load_1m"}))
+	}
+	if is("network") {
+		total("in", "network/received_bytes_count")
+		total("out", "network/sent_bytes_count")
+	}
+	if is("disk") {
+		total("read", "disk/read_bytes_count")
+		total("write", "disk/write_bytes_count")
+		l.agent(source, "disk", one(query{id: "disk", metric: agent + "disk/percent_used", only: used}))
+		for _, state := range []string{"used", "free", "reserved"} {
+			l.size(state == "used", true, func() ([]Series, error) {
+				return read(query{id: "disk", metric: agent + "disk/bytes_used", only: ` AND metric.labels.state = "` + state + `"`}, to.Add(-sizeSpan), sizeSpan)
+			})
 		}
-		return list, err
-	})
+	}
+	if is("memory") {
+		l.agent(source, "memory", func() ([]Series, error) {
+			list, err := read(query{id: "memory", metric: agent + "memory/percent_used", only: used}, from, step)
+			if err == nil && len(list) == 0 && s.Memory > 0 && strings.HasPrefix(s.Type, "e2-") {
+				return read(query{id: "memory", metric: compute + "memory/balloon/ram_used", scale: 100 / float64(s.Memory<<20)}, from, step)
+			}
+			return list, err
+		})
+	}
+	switch group {
+	case "cpu":
+		l.start(source, one(query{id: "load5", metric: agent + "cpu/load_5m"}))
+		l.start(source, one(query{id: "load15", metric: agent + "cpu/load_15m"}))
+		// Some agents write a line for every core.
+		states("cpuparts", query{metric: agent + "cpu/utilization", reduce: "REDUCE_MEAN", by: "cpu_state"}, func(state string) string {
+			switch state {
+			case "idle":
+				return ""
+			case "user", "nice":
+				return "user"
+			case "system", "wait":
+				return state
+			}
+			return "other"
+		})
+		// Only on Linux, so its absence says nothing.
+		l.start(source, func() ([]Series, error) {
+			list, err := read(query{metric: agent + "processes/count_by_state", reduce: "REDUCE_SUM", by: "state"}, from, step)
+			return append(merged(list, false, func(string) string { return "processes" }), merged(list, false, func(state string) string {
+				if state == "running" {
+					return state
+				}
+				return ""
+			})...), err
+		})
+	case "memory":
+		states("memparts", query{metric: agent + "memory/bytes_used", reduce: "REDUCE_SUM", by: "state"}, func(state string) string {
+			switch state {
+			case "used", "free":
+				return "mem" + state
+			}
+			return "memcache"
+		})
+		// Only where swap is set up.
+		l.start(source, one(query{id: "swap", metric: agent + "swap/percent_used", only: used, reduce: "REDUCE_MEAN"}))
+	case "disk":
+		total("readops", "disk/read_ops_count")
+		total("writeops", "disk/write_ops_count")
+		// Milliseconds in every second, of the busiest one.
+		l.start(source, one(query{id: "busy", metric: agent + "disk/io_time", align: "ALIGN_RATE", reduce: "REDUCE_MAX", scale: .1}))
+	case "network":
+		total("packetsin", "network/received_packets_count")
+		total("packetsout", "network/sent_packets_count")
+		l.agent(source, "tcp", func() ([]Series, error) {
+			list, err := read(query{metric: agent + "network/tcp_connections", only: ` AND metric.labels.port = "all"`, reduce: "REDUCE_SUM", by: "tcp_state"}, from, step)
+			return connections(list), err
+		})
+	}
 }
 
-func (g *google) series(ctx context.Context, project, id string, q url.Values, scale float64) ([]Series, error) {
+// series reads one metric, a line for each value of the label.
+func (g *google) series(ctx context.Context, project, id, label string, q url.Values, scale float64) ([]Series, error) {
 	list := []Series{}
 	for range 10 {
 		var v struct {
 			NextPageToken string
 			TimeSeries    []struct {
-				Metric struct{ Labels struct{ Device string } }
+				Metric struct{ Labels map[string]string }
 				Points []struct {
 					Interval struct{ EndTime string }
 					Value    struct {
@@ -432,8 +654,8 @@ func (g *google) series(ctx context.Context, project, id string, q url.Values, s
 			return nil, err
 		}
 		for _, t := range v.TimeSeries {
-			name := t.Metric.Labels.Device
-			if strings.Contains(name, "loop") {
+			name := t.Metric.Labels[label]
+			if label == "device" && strings.Contains(name, "loop") {
 				continue // images of installed programs, always full
 			}
 			i := slices.IndexFunc(list, func(s Series) bool { return s.Name == name })

@@ -179,14 +179,15 @@ func (c *Cloud) aliyun(r *http.Request, reply func(int, any)) {
 		}
 		for t := from; q.Get("InstanceId") == "i-web1" && t.Before(to); t = t.Add(step) {
 			seconds := int(step / time.Second)
-			list = append(list, m{"InstanceId": "i-web1", "TimeStamp": t.UTC().Format(time.RFC3339), "CPU": 20 + wave(t, 15), "InternetRX": 8 * seconds, "InternetTX": 80 * seconds, "IntranetRX": 1, "IntranetTX": 1, "BPSRead": 4096, "BPSWrite": 20480})
+			list = append(list, m{"InstanceId": "i-web1", "TimeStamp": t.UTC().Format(time.RFC3339), "CPU": 20 + wave(t, 15), "InternetRX": 8 * seconds, "InternetTX": 80 * seconds, "IntranetRX": 1, "IntranetTX": 1, "BPSRead": 4096, "BPSWrite": 20480, "IOPSRead": 12, "IOPSWrite": 34})
 		}
 		reply(200, m{"MonitorData": m{"InstanceMonitorData": list}})
 	case "DescribeMetricList", "DescribeMonitorData":
 		name := q.Get("MetricName")
 		from, to, step := span(q.Get("StartTime"), q.Get("EndTime"), q.Get("Period"))
 		points := []m{}
-		values := map[string]float64{"memory_usedutilization": 61.5, "CPU_UTILIZATION": 7.5, "MEMORY_ACTUALUSEDSPACE": 128 << 20, "DISKUSAGE_USED": 5 << 30, "VPC_PUBLICIP_INTERNETIN_RATE": 8000, "VPC_PUBLICIP_INTERNETOUT_RATE": 16000, "DISK_READ_IOPS": 3, "DISK_WRITE_IOPS": 4}
+		values := map[string]float64{"memory_usedutilization": 61.5, "CPU_UTILIZATION": 7.5, "MEMORY_ACTUALUSEDSPACE": 128 << 20, "DISKUSAGE_USED": 5 << 30, "VPC_PUBLICIP_INTERNETIN_RATE": 8000, "VPC_PUBLICIP_INTERNETOUT_RATE": 16000, "DISK_READ_IOPS": 3, "DISK_WRITE_IOPS": 4,
+			"load_1m": 1.25, "load_5m": .9, "load_15m": .7, "cpu_user": 14, "cpu_system": 6, "cpu_wait": 3, "cpu_other": .5, "memory_actualusedspace": 2 << 30, "memory_usedspace": 3 << 30, "memory_freespace": 1 << 30}
 		for t := from; t.Before(to); t = t.Add(step) {
 			at := t.UnixMilli()
 			switch {
@@ -197,7 +198,15 @@ func (c *Cloud) aliyun(r *http.Request, reply func(int, any)) {
 				points = append(points, m{"timestamp": at, "device": "/dev/vda1", "Average": 16.5 * (1 << 30)}, m{"timestamp": at, "device": "/dev/vdb1", "Average": 1.85 * (1 << 40)})
 			case name == "diskusage_total":
 				points = append(points, m{"timestamp": at, "device": "/dev/vda1", "Average": 40 << 30}, m{"timestamp": at, "device": "/dev/vdb1", "Average": 2 << 40})
+			case name == "networkin_packages", name == "networkout_packages":
+				points = append(points, m{"timestamp": at, "device": "eth0", "Average": 800}, m{"timestamp": at, "device": "docker0", "Average": 500}, m{"timestamp": at, "device": "lo", "Average": 100})
+			case name == "net_tcpconnection":
+				points = append(points, m{"timestamp": at, "state": "TCP_TOTAL", "Average": 50}, m{"timestamp": at, "state": "ESTABLISHED", "Average": 35}, m{"timestamp": at, "state": "NON_ESTABLISHED", "Average": 15}, m{"timestamp": at, "state": "LISTEN", "Average": 9})
 			default:
+				if _, known := values[name]; !known {
+					reply(400, m{"Code": "InvalidParameter", "Message": "unknown metric " + name})
+					return
+				}
 				points = append(points, m{"timestamp": at, "Average": values[name]})
 			}
 		}
@@ -260,6 +269,31 @@ func (c *Cloud) series(q url.Values, reply func(int, any)) {
 	flat := func(v float64) func(time.Time) float64 { return func(time.Time) float64 { return v } }
 	switch {
 	case !has(`resource.labels.instance_id = "111"`):
+	case has("agent.googleapis.com/cpu/utilization"):
+		for state, v := range map[string]float64{"idle": 70, "user": 18, "nice": 1, "system": 6, "wait": 4, "softirq": .5, "steal": .5} {
+			add(m{"cpu_state": state}, flat(v))
+		}
+	case has("cpu/load_"):
+		for name, v := range map[string]float64{"load_1m": 2.5, "load_5m": 1.75, "load_15m": 1.2} {
+			if has(name) {
+				add(m{}, flat(v))
+			}
+		}
+	case has("count_by_state"):
+		add(m{"state": "running"}, flat(3))
+		add(m{"state": "sleeping"}, flat(120))
+	case has("memory/bytes_used"):
+		for state, v := range map[string]float64{"used": 768, "free": 256, "cached": 800, "buffered": 100, "slab": 124} {
+			add(m{"state": state}, flat(v*(1<<20)))
+		}
+	case has("swap/percent_used"):
+		add(m{}, flat(12.5))
+	case has("disk/io_time"):
+		add(m{}, flat(430))
+	case has("tcp_connections"):
+		for state, v := range map[string]float64{"ESTABLISHED": 42, "LISTEN": 11, "TIME_WAIT": 7} {
+			add(m{"tcp_state": state}, flat(v))
+		}
 	case has("cpu/utilization"):
 		add(m{}, func(t time.Time) float64 { return .2 + float64(wave(t, 50))/100 })
 	case has("ram_used"):
