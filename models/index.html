@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>模型价格</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main>
+      <header id="top">
+        <h1>模型价格</h1>
+        <div id="tabs" role="tablist" aria-label="模型价格">
+          <button type="button" role="tab" id="tab-prices" aria-controls="prices">价格</button>
+          <button type="button" role="tab" id="tab-costs" aria-controls="costs">算费用</button>
+          <button type="button" role="tab" id="tab-favorites" aria-controls="favorites">收藏</button>
+        </div>
+        <span id="space"></span>
+        <div id="currency" class="seg" role="radiogroup" aria-label="币种">
+          <label><input type="radio" name="currency" value="CNY" /><span>¥</span></label>
+          <label><input type="radio" name="currency" value="USD" /><span>$</span></label>
+        </div>
+      </header>
+      <div id="notice" class="card" role="status" hidden></div>
+      <section id="prices" role="tabpanel" aria-labelledby="tab-prices">
+        <div class="row">
+          <input id="query" type="search" placeholder="搜索模型或厂商" aria-label="搜索模型或厂商" autocomplete="off" autocapitalize="off" spellcheck="false" />
+          <select id="vendor" aria-label="厂商"></select>
+          <select id="sort" aria-label="排序">
+            <option value="date">最新发布</option>
+            <option value="input">输入价从低到高</option>
+            <option value="output">输出价从低到高</option>
+          </select>
+        </div>
+        <div id="price-list"></div>
+      </section>
+      <section id="costs" role="tabpanel" aria-labelledby="tab-costs" hidden>
+        <div class="card usage">
+          <label
+            >每次输入 <span><input id="use-input" type="text" inputmode="numeric" maxlength="11" /> token</span></label
+          >
+          <label
+            >每次输出 <span><input id="use-output" type="text" inputmode="numeric" maxlength="11" /> token</span></label
+          >
+          <label
+            >缓存命中 <span><input id="use-hit" type="text" inputmode="decimal" maxlength="5" /> %</span></label
+          >
+          <label
+            >每天 <span><input id="use-calls" type="text" inputmode="numeric" maxlength="11" /> 次</span></label
+          >
+        </div>
+        <div class="row">
+          <div id="scope" class="seg" role="radiogroup" aria-label="比较范围">
+            <label><input type="radio" name="scope" value="new" checked /><span>近半年的模型</span></label>
+            <label><input type="radio" name="scope" value="all" /><span>全部在售</span></label>
+            <label><input type="radio" name="scope" value="favorites" /><span>我的收藏</span></label>
+          </div>
+        </div>
+        <div id="cost-list"></div>
+      </section>
+      <section id="favorites" role="tabpanel" aria-labelledby="tab-favorites" hidden></section>
+      <section id="detail" hidden></section>
+    </main>
+    <div id="toasts" class="toasts"></div>
+    <script src="logic.js"></script>
+    <script src="main.js"></script>
+  </body>
+</html>

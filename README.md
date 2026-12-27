@@ -5,6 +5,7 @@
 | [汇率计算器](manifests/org.anypath.business.currency.json) | 多币种换算，网页视图，AnyPath 1.0.10 起 |
 | [按键重映射](manifests/org.anypath.business.shortcuts.json) | Windows 全局快捷键和默认键位，1.0.3 起使用独立侧栏入口 |
 | 番茄钟（[源码](pomodoro/)，待上架） | 专注与休息计时，全端同步，电脑上全局快捷键和到点提醒，AnyPath 1.0.11 起 |
+| [模型价格](manifests/org.anypath.business.models.json) | 大模型价格查询、平台比较和费用估算，网页视图，AnyPath 1.0.11 起 |
 
 ## 文件（AnyPath 1.0.10-beta.26 起）
 
@@ -71,6 +72,14 @@
 测试：`cd terminal-service && go test ./...`，Windows、macOS、Linux 由 Native programs 工作流运行；在主仓库根目录运行 `node ../plugins/terminal/local.test.mjs`（真实的程序和 bash，ssh 是假的）。远程连接的程序测试在 Linux 上启动真实的 sshd 和 tmux，没有安装时跳过；可把两者的软件包解到一个目录，用 `ANYPATH_TEST_ROOT=<目录>` 指定。打字手感、中文输入法、系统快捷键和 WSL 只能在真机上验证。
 
 改动依赖后运行 `node terminal-service/licenses.mjs` 更新许可清单，它会拒绝 GPL/LGPL 依赖。构建步骤与「文件」相同，命令换成 `../plugins/terminal/build.mjs`。
+
+## 模型价格（AnyPath 1.0.11 起）
+
+官方网页插件「模型价格」（`org.anypath.business.models`），需求与取舍见主仓库 `openspec/changes/models-plugin`。主要厂商的官方价、同一模型在各平台的报价、按用量估算每月费用，收藏经 `sync` 同步。自带图标，需要 1.0.11-beta.16 及以上。
+
+- [models](models/)：`logic.js` 是纯函数（整理 models.dev 的数据、官方价、分档、估算和缓存），主要厂商与它们的平台列在开头的 `VENDORS`，新增厂商改这里；`main.js` 是界面；`sample.mjs` 是两个测试共用的数据。
+
+测试：`node models/test.mjs [api.json]`（给出 models.dev 的 `api.json` 时另外列出真实数据整理的结果）；在主仓库根目录运行 `node ../plugins/models/browser.test.mjs`（`SHOTS=<目录>` 保存截图）。
 
 ## 番茄钟（AnyPath 1.0.11 起）
 
