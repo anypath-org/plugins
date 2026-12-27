@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>端口转发</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <p id="unsupported" class="notice" hidden></p>
+    <main id="app" hidden>
+      <header id="top">
+        <h1>端口转发</h1>
+        <span id="space"></span>
+        <button type="button" class="btn quiet" id="again">刷新</button>
+      </header>
+      <section aria-labelledby="theirs-title">
+        <h2 id="theirs-title">其他设备</h2>
+        <div id="theirs"></div>
+      </section>
+      <section aria-labelledby="mine-title">
+        <div class="row between">
+          <h2 id="mine-title">这台电脑开放的端口</h2>
+          <button type="button" class="btn" id="add">开放端口</button>
+        </div>
+        <div id="mine"></div>
+      </section>
+    </main>
+    <dialog id="box" aria-labelledby="box-title"></dialog>
+    <div id="toasts" class="toasts"></div>
+    <script src="main.js"></script>
+  </body>
+</html>

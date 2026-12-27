@@ -1,0 +1,348 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/netip"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"golang.org/x/net/dns/dnsmessage"
+)
+
+func TestTarget(t *testing.T) {
+	for text, want := range map[string]struct {
+		host string
+		port int
+	}{
+		"example.com": {"example.com", 0}, " example.com:22 ": {"example.com", 22}, "https://example.com/a?b": {"example.com", 0},
+		"1.1.1.1": {"1.1.1.1", 0}, "[::1]:80": {"::1", 80}, "[::1]": {"::1", 0}, "::1": {"::1", 0}, "http://a.b:8080/x": {"a.b", 8080},
+	} {
+		h, p, err := target(text)
+		if err != nil || h != want.host || p != want.port {
+			t.Errorf("%q: %q %d %v", text, h, p, err)
+		}
+	}
+	for _, text := range []string{"", "a b", "x:0", "x:99999", "x:y", "a@b"} {
+		if _, _, err := target(text); err == nil {
+			t.Errorf("%q accepted", text)
+		}
+	}
+}
+
+func TestPingThisComputer(t *testing.T) {
+	r, err := ping(context.Background(), "127.0.0.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("%+v", *r)
+	if r.Way == "ICMP" {
+		if r.Error != "" || r.MS <= 0 || r.MS > 1000 {
+			t.Fatalf("%+v", *r)
+		}
+	} else if os.Getenv("RUNNER_OS") == "Windows" || os.Getenv("RUNNER_OS") == "macOS" {
+		t.Fatal("no ICMP on this system")
+	}
+}
+
+func TestPingPort(t *testing.T) {
+	ln, _ := net.Listen("tcp", "127.0.0.1:0")
+	r, err := ping(context.Background(), ln.Addr().String())
+	if err != nil || r.Error != "" || !strings.HasPrefix(r.Way, "TCP ") || r.MS <= 0 {
+		t.Fatalf("%+v %v", r, err)
+	}
+	ln.Close()
+	r, _ = ping(context.Background(), ln.Addr().String())
+	if r.Error != "端口没有开放" && r.Error != "超时" { // Windows retries a refused port
+		t.Fatalf("%+v", r)
+	}
+	old := echo
+	defer func() { echo = old }()
+	echo = func(context.Context, netip.Addr, time.Duration) (time.Duration, error) { return 0, errNoICMP }
+	if r, _ = ping(context.Background(), "127.0.0.1"); r.Way != "TCP 443" {
+		t.Fatalf("%+v", r)
+	}
+}
+
+// server answers DNS on UDP and TCP.
+func server(t *testing.T) string {
+	answer := func(q []byte, tcp bool) []byte {
+		var m dnsmessage.Message
+		if m.Unpack(q) != nil {
+			return nil
+		}
+		m.Response = true
+		name := m.Questions[0].Name
+		h := dnsmessage.ResourceHeader{Name: name, Class: dnsmessage.ClassINET}
+		switch strings.TrimSuffix(name.String(), ".") {
+		case "none.example":
+			m.RCode = dnsmessage.RCodeNameError
+		case "refused.example":
+			m.RCode = dnsmessage.RCodeRefused
+		case "empty.example":
+		case "long.example":
+			if m.Truncated = !tcp; tcp {
+				m.Answers = []dnsmessage.Resource{{Header: h, Body: &dnsmessage.TXTResource{TXT: []string{strings.Repeat("a", 200), "b"}}}}
+			}
+		default:
+			c := dnsmessage.MustNewName("alias.example.")
+			m.Answers = []dnsmessage.Resource{{Header: h, Body: &dnsmessage.CNAMEResource{CNAME: c}}, {Header: h, Body: &dnsmessage.AResource{A: [4]byte{192, 0, 2, 9}}}, {Header: h, Body: &dnsmessage.AResource{A: [4]byte{192, 0, 2, 1}}}}
+		}
+		b, err := m.Pack()
+		if err != nil {
+			t.Error(err)
+		}
+		return b
+	}
+	var pc net.PacketConn
+	var ln net.Listener
+	for range 20 {
+		pc, _ = net.ListenPacket("udp", "127.0.0.1:0")
+		var err error
+		if ln, err = net.Listen("tcp", pc.LocalAddr().String()); err == nil {
+			break
+		}
+		pc.Close()
+	}
+	t.Cleanup(func() { pc.Close(); ln.Close() })
+	go func() {
+		b := make([]byte, 1500)
+		for dropped := false; ; {
+			n, from, err := pc.ReadFrom(b)
+			if err != nil {
+				return
+			}
+			if strings.Contains(string(b[:n]), "lossy") && !dropped {
+				dropped = true
+				continue
+			}
+			pc.WriteTo([]byte("junk"), from)
+			pc.WriteTo(answer(b[:n], false), from)
+		}
+	}()
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			b := make([]byte, 1500)
+			n, _ := c.Read(b)
+			for n < 2 || n < 2+int(b[0])<<8+int(b[1]) {
+				k, err := c.Read(b[n:])
+				if err != nil {
+					break
+				}
+				n += k
+			}
+			a := answer(b[2:n], true)
+			c.Write(append([]byte{byte(len(a) >> 8), byte(len(a))}, a...))
+			c.Close()
+		}
+	}()
+	return pc.LocalAddr().String()
+}
+
+func TestDNS(t *testing.T) {
+	at := server(t)
+	for _, c := range []struct{ name, kind, records, note, err string }{
+		{"www.example", "A", "192.0.2.1,192.0.2.9", "", ""},
+		{"https://www.example/x", "CNAME", "alias.example", "", ""},
+		{"lossy.example", "A", "192.0.2.1,192.0.2.9", "", ""},
+		{"long.example", "TXT", strings.Repeat("a", 200) + "b", "", ""},
+		{"none.example", "A", "", "没有这个域名", ""},
+		{"empty.example", "MX", "", "没有这种记录", ""},
+		{"refused.example", "A", "", "", "服务器拒绝回答"},
+	} {
+		r, err := lookup(context.Background(), at, c.name, c.kind)
+		if err != nil || strings.Join(r.Records, ",") != c.records || r.Note != c.note || r.Error != c.err {
+			t.Errorf("%s %s: %+v %v", c.name, c.kind, r, err)
+		}
+	}
+	for _, bad := range [][3]string{{"dns.example", "a.com", "A"}, {"", "a b", "A"}, {"", "a.com", "ANY"}} {
+		if _, err := lookup(context.Background(), bad[0], bad[1], bad[2]); err == nil {
+			t.Error(bad)
+		}
+	}
+	for ip, want := range map[string]string{"198.18.3.4": "虚拟地址", "127.0.0.1": "指向本机", "0.0.0.0": "指向本机", "10.1.1.1": "局域网", "1.1.1.1": ""} {
+		if got := oddAddress([]string{ip}); !strings.Contains(got, want) || want == "" && got != "" {
+			t.Error(ip, got)
+		}
+	}
+}
+
+func TestRoutes(t *testing.T) {
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) }))
+	defer site.Close()
+	used := 0
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { used++; w.WriteHeader(200) }))
+	defer proxy.Close()
+	old := proxyOf
+	defer func() { proxyOf = old }()
+	proxyOf = func(*url.URL) (*url.URL, error) {
+		return url.Parse(strings.Replace(proxy.URL, "//", "//me:secret@", 1))
+	}
+	if a := proxyAddress(); strings.Contains(a, "secret") || a == "" {
+		t.Fatal(a)
+	}
+	if v := visit(context.Background(), false, site.URL); v.Status != 204 || v.MS < 1 || used != 0 {
+		t.Fatalf("%+v %d", v, used)
+	}
+	if v := visit(context.Background(), true, site.URL); v.Status != 200 || used != 1 {
+		t.Fatalf("%+v %d", v, used)
+	}
+	proxy.Close()
+	if v := visit(context.Background(), true, site.URL); v.Error != "代理没有运行" {
+		t.Fatalf("%+v", v)
+	}
+	proxyOf = func(*url.URL) (*url.URL, error) { return nil, nil }
+	s := NewService(t.TempDir(), "k")
+	if _, err := s.operation(context.Background(), "site", []byte(`{"proxy":true,"url":"a.com"}`)); err == nil {
+		t.Fatal("went without the proxy")
+	}
+}
+
+type web func(*http.Request) (*http.Response, error)
+
+func (f web) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestExitIP(t *testing.T) {
+	old := client
+	defer func() { client = old }()
+	body := ""
+	client = func(bool) *http.Client {
+		return &http.Client{Transport: web(func(r *http.Request) (*http.Response, error) {
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+		})}
+	}
+	body = `{"ret":"ok","data":{"ip":"192.0.2.1","location":["中国","上海","上海","","电信"]}}`
+	if e, err := exitIP(context.Background(), false, "cn"); err != nil || *e != (Exit{IP: "192.0.2.1", Where: "中国 上海 电信"}) {
+		t.Fatal(e, err)
+	}
+	body = "h=x\nip=2001:db8::1\nloc=JP\n"
+	if e, err := exitIP(context.Background(), false, "world"); err != nil || *e != (Exit{IP: "2001:db8::1", Country: "JP"}) {
+		t.Fatal(e, err)
+	}
+	body = "<html>login</html>"
+	for _, p := range []string{"cn", "world", "x"} {
+		if _, err := exitIP(context.Background(), false, p); err == nil {
+			t.Fatal(p)
+		}
+	}
+}
+
+func TestSpeed(t *testing.T) {
+	oldClient, oldTime, oldWarm, oldQuiet := client, speedTime, speedWarm, speedQuiet
+	defer func() { client, speedTime, speedWarm, speedQuiet = oldClient, oldTime, oldWarm, oldQuiet }()
+	speedTime, speedWarm, speedQuiet = 700*time.Millisecond, 100*time.Millisecond, 500*time.Millisecond
+	refuse := false
+	client = func(bool) *http.Client {
+		return &http.Client{Transport: web(func(r *http.Request) (*http.Response, error) {
+			if refuse {
+				return &http.Response{StatusCode: 429, Body: http.NoBody, Request: r}, nil
+			}
+			if r.Method == "POST" {
+				b := make([]byte, 100_000)
+				for r.Context().Err() == nil {
+					time.Sleep(10 * time.Millisecond)
+					if _, err := io.ReadFull(r.Body, b); err != nil {
+						break
+					}
+				}
+				return &http.Response{StatusCode: 200, Body: http.NoBody, Request: r}, r.Context().Err()
+			}
+			pr, pw := io.Pipe()
+			go func() {
+				for r.Context().Err() == nil { // 6 × 200 KB / 10 ms
+					time.Sleep(10 * time.Millisecond)
+					pw.Write(make([]byte, 200_000))
+				}
+				pw.CloseWithError(r.Context().Err())
+			}()
+			return &http.Response{StatusCode: 200, Body: pr, Request: r}, nil
+		})}
+	}
+	wait := func(s *speed) SpeedState {
+		for range 400 {
+			if v := s.state(); v.Step == "done" {
+				return v
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		t.Fatal("never ended")
+		return SpeedState{}
+	}
+	r := wait(startSpeed(false, ""))
+	if r.Error != "" || r.Down < 50 || r.Down > 1000 || r.Up < 25 || r.Up > 600 || r.Used < 1_000_000 {
+		t.Fatalf("%+v", r)
+	}
+	if r = wait(startSpeed(false, "https://own.example/file")); r.Up != 0 || !r.NoUp || r.Error != "" {
+		t.Fatalf("%+v", r)
+	}
+	s := startSpeed(false, "")
+	time.Sleep(50 * time.Millisecond)
+	s.cancel()
+	if r = wait(s); r.Error != "已停止" {
+		t.Fatalf("%+v", r)
+	}
+	speedTime = time.Hour
+	s = startSpeed(false, "") // nobody asks
+	time.Sleep(time.Second)
+	if r = s.state(); r.Step != "done" {
+		t.Fatalf("%+v", r)
+	}
+	refuse = true
+	if r = wait(startSpeed(false, "")); !strings.Contains(r.Error, "拒绝") {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestService(t *testing.T) {
+	dir := t.TempDir()
+	s := NewService(dir, "key")
+	call := func(method, path, body, token string) (int, string) {
+		r := httptest.NewRequest(method, path, strings.NewReader(body))
+		r.Header.Set("X-AnyPath-Token", token)
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, r)
+		return w.Code, w.Body.String()
+	}
+	for _, c := range [][3]string{{"GET", "/local/state", "wrong"}, {"GET", "/svc/nettools/state", "key"}} {
+		if code, _ := call(c[0], c[1], "", c[2]); code != 403 {
+			t.Error(c, code)
+		}
+	}
+	if code, body := call("POST", "/local/settings", `{"sites":["a.com","https://a.com","http://b.com/x"],"dns":"9.9.9.9:53","speed":""}`, "key"); code != 200 {
+		t.Fatal(body)
+	}
+	s = NewService(dir, "key")
+	if _, body := call("GET", "/local/state", "", "key"); !strings.Contains(body, `"sites":["https://a.com","http://b.com/x"],"dns":"9.9.9.9"`) {
+		t.Fatal(body)
+	}
+	for _, body := range []string{`{"sites":["ftp://a"]}`, `{"sites":[],"dns":"dns.example"}`, `{"sites":[],"speed":"x://"}`, `[`} {
+		if code, _ := call("POST", "/local/settings", body, "key"); code != 400 {
+			t.Error(body, code)
+		}
+	}
+	os.WriteFile(filepath.Join(dir, "nettools.json"), []byte("{"), 0600)
+	s = NewService(dir, "key")
+	if code, _ := call("POST", "/local/settings", `{"sites":[]}`, "key"); code != 400 {
+		t.Error("overwrote a damaged file")
+	}
+}
+
+func TestReason(t *testing.T) {
+	for want, err := range map[string]error{"超时": context.DeadlineExceeded, "没有这个域名": &net.DNSError{IsNotFound: true}, "域名解析失败": &net.DNSError{}, "连接失败": errors.New("x"), "连接被中断": io.ErrUnexpectedEOF} {
+		if got := reason(err); got != want {
+			t.Error(want, got)
+		}
+	}
+}

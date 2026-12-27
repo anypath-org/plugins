@@ -1,0 +1,15 @@
+{
+  "apiVersion": 1,
+  "view": "native",
+  "id": "org.anypath.business.rss",
+  "name": "RSS 阅读",
+  "version": "1.0.0",
+  "engines": { "anypath": ">=1.0.11" },
+  "description": "订阅网站和博客的更新，订阅、已读和收藏在你的设备间同步。输入网站地址就能自动找到订阅源，可导入和导出 OPML。文章由电脑或服务器抓取，手机和浏览器经在线的电脑阅读。",
+  "changelog": "首个版本：订阅、阅读、收藏和跨设备同步已读。",
+  "icon": "M4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16M4 19a1 1 0 1 0 2 0a1 1 0 1 0-2 0",
+  "network": true,
+  "permissions": ["services", "storage", "sync"],
+  "platforms": ["web", "windows", "macos", "linux", "android"],
+  "services": ["rss"]
+}

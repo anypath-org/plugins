@@ -15,6 +15,10 @@
 | [云资源](manifests/org.anypath.business.clouds.json) | 阿里云和谷歌云，只读 | 原生 | 1.0.11 起 |
 | [域名](manifests/org.anypath.business.domains.json) | 查询与比价 | 原生 | 1.0.11 起 |
 | [模型价格](manifests/org.anypath.business.models.json) | 大模型价格与费用估算 | 网页 | 1.0.11 起 |
+| [RSS 阅读](manifests/org.anypath.business.rss.json) | 订阅网站更新，各设备同步已读 | 原生 | 1.0.11 起 |
+| [端口转发](manifests/org.anypath.business.forward.json) | 使用其他设备开放的端口 | 原生 | 1.0.11 起 |
+| [网络工具箱](manifests/org.anypath.business.nettools.json) | 代理与直连比较、延迟、DNS、测速 | 原生 | 1.0.11 起 |
+| [开发工具箱](manifests/org.anypath.business.devtools.json) | JSON、时间、编码、正则、二维码 | 网页 | 1.0.11 起 |
 | [番茄钟](manifests/org.anypath.business.pomodoro.json) | 多设备共用的专注计时 | 网页 | 1.0.11 起 |
 
 从市场安装需要 1.0.11 或更高版本的客户端。原生插件的 `<名称>` 目录是界面，`<名称>-service` 是本机程序。按键重映射由主程序实现，这里只有清单。
@@ -132,6 +136,49 @@
 测试：`cd domains-service && go test ./...`，`testdata/whois` 是各注册局的真实回答；`REAL=1 go test -run TestReal -v .` 查询真实的注册局和价格服务，不要连续运行。在主仓库根目录运行 `node ../plugins/domains/local.test.mjs`（以 `-tags fake` 构建程序，网络是模拟的 `fakenet`）。
 
 改动依赖后运行 `node domains-service/licenses.mjs` 更新许可清单，它会拒绝 GPL/LGPL 依赖。构建步骤与「文件」相同，命令换成 `../plugins/domains/build.mjs`。
+
+## RSS 阅读（AnyPath 1.0.11 起）
+
+官方原生插件「RSS 阅读」（`org.anypath.business.rss`），需求与取舍见主仓库 `openspec/changes/rss-plugin`。文章由电脑或服务器上的程序抓取，手机和浏览器经设备服务 `rss` 向在线的电脑读取；订阅、已读和收藏经 `sync` 同步。
+
+- [rss](rss/)：界面。`logic.js` 合并和压缩同步数据、读写 OPML，`article.js` 过滤正文，`main.js` 是页面。
+- [rss-service](rss-service/)：程序，Go。`parse.go` 读 RSS、Atom、JSON Feed 和各种编码，`fetch.go` 抓取并查找订阅源，`cache.go` 缓存，`service.go` 是接口和对其他设备的限制（不替它们访问内网地址）。
+
+测试：`cd rss-service && go test ./...`；`node rss/test.mjs`；在主仓库根目录运行 `node ../plugins/rss/browser.test.mjs`（以 `-tags fake` 构建程序，网站是模拟的）。
+
+## 端口转发（AnyPath 1.0.11 起）
+
+官方原生插件「端口转发」（`org.anypath.business.forward`），需求、协议与取舍见主仓库 `openspec/changes/forward-plugin`。每台设备自己指定向同账号的其他设备开放哪些端口，默认都不开放；使用的一方在 `127.0.0.1` 上监听。服务器上用命令行：
+
+```
+anypath-agent plugin exec org.anypath.business.forward open --http 8080 后台
+anypath-agent plugin exec org.anypath.business.forward list
+anypath-agent plugin exec org.anypath.business.forward close <编号>
+```
+
+- [forward](forward/)：界面。
+- [forward-service](forward-service/)：程序，Go。`serve.go` 是开放端口的一方，`use.go` 是使用的一方，`frame.go` 是下行的分段格式，`store.go` 保存设置。
+
+测试：`cd forward-service && go test -race ./...`；在主仓库根目录运行 `node ../plugins/forward/local.test.mjs`（两个真实程序，设备通道是模拟的）；主仓库的 `scripts/files-smoke.mjs` 经真实的空间服务端转发。
+
+## 网络工具箱（AnyPath 1.0.11 起）
+
+官方原生插件「网络工具箱」（`org.anypath.business.nettools`），需求与取舍见主仓库 `openspec/changes/nettools-plugin`。比较代理和直连的出口 IP 与网站耗时，测延迟、丢包、DNS 和网速。
+
+- [nettools](nettools/)：界面。
+- [nettools-service](nettools-service/)：程序，Go。`web.go` 查出口 IP 和网站，`ping*.go` 用不需要管理员权限的 ICMP，不行时改用 TCP，`dns.go` 直接向各解析服务器查询，`speed.go` 用 Cloudflare 测速点。测速点会限制过大的请求，所以每次只取 1 MB。
+
+测试：`cd nettools-service && go test ./...`；在主仓库根目录运行 `node ../plugins/nettools/local.test.mjs`（以 `-tags fake` 构建程序，网络是模拟的）。
+
+这三个原生插件改动依赖后，运行各自 `<名称>-service/licenses.mjs` 更新许可清单，它会拒绝 GPL/LGPL 依赖。构建步骤与「文件」相同。
+
+## 开发工具箱（AnyPath 1.0.11 起）
+
+官方网页插件「开发工具箱」（`org.anypath.business.devtools`），需求与取舍见主仓库 `openspec/changes/devtools-plugin`。内容只在本机处理，不联网，也不保存输入的内容。
+
+- [devtools](devtools/)：`json.js`、`time.js`、`codec.js`、`regex.js` 和 `qr.js` 是纯函数，`main.js` 是界面。正则用自己的引擎并限制步数，因为浏览器的正则一旦卡住，页面里没有办法停下它；二维码也是自己生成的。
+
+测试：在主仓库根目录运行 `node ../plugins/devtools/test.mjs`（与浏览器引擎、Node 和独立的识别库对照）和 `node ../plugins/devtools/browser.test.mjs`。
 
 ## 发布
 

@@ -1,0 +1,319 @@
+// 「RSS 阅读」的界面放进与宿主相同的隔离框架，在 Chromium 中操作。程序是真实的，
+// 网上的订阅源、空间的同步数据和设备间通道是模拟的。
+// 从主仓库根目录运行：node ../plugins/rss/browser.test.mjs（SHOTS=<目录> 保存截图）
+import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { createInterface } from "node:readline";
+import { fileURLToPath } from "node:url";
+import { view as bundle } from "../native.mjs";
+import { names } from "./build.mjs";
+
+const host = resolve(process.env.ANYPATH || process.cwd());
+const here = dirname(fileURLToPath(import.meta.url));
+const { chromium } = createRequire(join(host, "web/package.json"))("playwright");
+const { prepare } = await import(join(host, "web/src/platform/web/document.ts"));
+
+const work = mkdtempSync(join(tmpdir(), "rss-"));
+execFileSync("go", ["build", "-tags", "fake", "-o", join(work, "program"), "."], { cwd: join(here, "../rss-service") });
+const read = (name) => readFileSync(join(here, name), "utf8");
+const program = { url: "https://releases.anypath.org/plugins/org.anypath.business.rss/1.0.0/linux-x64", size: 1, sha256: "0".repeat(64) };
+bundle({ ...JSON.parse(read("manifest.json")), programs: { "linux-x64": program } }, Object.fromEntries(names.map((n) => [n, read(n)])), join(work, "plugin.json"));
+const { html } = JSON.parse(readFileSync(join(work, "plugin.json"), "utf8"));
+
+const token = randomBytes(16).toString("hex");
+const child = spawn(join(work, "program"), [], { env: { ...process.env, ANYPATH_DATA: join(work, "data"), ANYPATH_TOKEN: token, ANYPATH_LISTEN: "127.0.0.1:0" }, stdio: ["pipe", "pipe", "inherit"] });
+const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+const address = (await lines.next()).value;
+const web = async (pages = {}) => (child.stdin.write(JSON.stringify(pages) + "\n"), JSON.parse((await lines.next()).value));
+const program_ = async (path, init = {}) => {
+  const r = await fetch(`http://${address}${path}`, { ...init, headers: { ...init.headers, "X-AnyPath-Token": token } });
+  return { status: r.status, body: await r.text() };
+};
+
+const now = Date.now();
+const post = (n, title, body, hours = n) => `<item><guid>${n}</guid><title>${title}</title><link>https://blog.example/${n}</link><pubDate>${new Date(now - hours * 3600000).toUTCString()}</pubDate><description><![CDATA[${body}]]></description></item>`;
+const feed = (title, ...items) => `<rss version="2.0"><channel><title>${title}</title><link>https://blog.example/</link>${items.join("")}</channel></rss>`;
+const nasty = `<h1>大标题</h1><p onclick="window.hacked=1">正文 <a href="/about?a=1">关于</a> <a href="javascript:window.hacked=2">坏链接</a></p><script>window.hacked=3</script><img src="http://img.example/a.png" onerror="window.hacked=4"><img src="x" width="1" height="1"><style>body{display:none}</style><iframe src="https://video.example/v"></iframe><form action="/x"><input name=q></form><svg><script>window.hacked=5</script></svg><section><custom-x>自定义<b>粗</b></custom-x></section><pre>code  x</pre><table><tr><td colspan="2">格</td></tr></table>`;
+await web({
+  "https://blog.example/feed": feed("小明的博客", post(1, "第一篇 &amp;lt;b&amp;gt;", nasty), post(2, "第二篇", "<p>二</p>"), post(3, "第三篇", ""), post(4, "很久以前", "old", 24 * 30)),
+  "https://blog.example": '<!doctype html><link rel="alternate" type="application/rss+xml" href="/feed">',
+  "https://news.example": '<!doctype html><link rel="alternate" type="application/rss+xml" title="要闻" href="/a"><link rel="alternate" type="application/rss+xml" title="评论" href="/b">',
+  "https://news.example/a": feed("新闻要闻", post(11, "新闻一", "x", 0.2), post(12, "新闻二", "x", 5)),
+  "https://news.example/b": feed("新闻评论", post(21, "评论一", "x", 6)),
+  "https://none.example": "<html>nothing</html>",
+  "http://nas.lan/feed": feed("家里的", post(31, "内网文章", "x", 7)),
+});
+
+// 空间上的同步数据；每个页面当作一台设备。
+const space = { value: "", revision: 0, down: false, slow: 0, tabs: new Set(), writes: 0 };
+const doc = () => ({ value: space.value, revision: space.revision, time: Date.now() });
+async function synced(op, value, revision, from) {
+  if (space.slow) await new Promise((r) => setTimeout(r, space.slow));
+  if (op === "get") return { ...doc(), ...(space.down ? { offline: true } : {}) };
+  if (space.down) return { fail: "连不上空间" };
+  assert(value.length <= 65536);
+  if (revision !== space.revision) return { ok: false, ...doc() };
+  space.value = value;
+  space.revision++;
+  space.writes++;
+  for (const t of space.tabs) if (t !== from) t.evaluate((d) => document.querySelector("iframe").contentWindow.postMessage({ changed: d }, "*"), doc()).catch(() => {});
+  return { ok: true, revision: space.revision, time: Date.now() };
+}
+
+const dark = ":root{color-scheme:dark;--anypath-bg:#12171d;--anypath-paper:#1a2129;--anypath-text:#e6ebf0;--anypath-muted:#94a1af;--anypath-line:#2b343e;--anypath-accent:#2fbfa3;--anypath-on-accent:#06231d}";
+const browser = await chromium.launch({ executablePath: process.env.CHROME });
+const errors = [];
+const devices = { list: [] };
+const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+async function open({ theme = "", width = 1200, title = { height: 56, left: 0, right: 138 }, ready = { local: true, platform: "windows" }, store = { text: "" } } = {}) {
+  const tab = await browser.newPage({ viewport: { width, height: 800 }, locale: "zh-CN" });
+  tab.setDefaultTimeout(8000);
+  tab.on("pageerror", (e) => errors.push(e));
+  tab.on("console", (m) => m.type() === "error" && !/Failed to load resource/.test(m.text()) && errors.push(m.text()));
+  await tab.route(/^https?:/, (r) => (r.request().url() === "https://img.example/a.png" ? r.fulfill({ body: png, contentType: "image/png" }) : r.abort()));
+  await tab.exposeFunction("host", async (m) => {
+    if (m.sync) return synced(m.sync, m.value, m.revision, tab);
+    if ("store" in m) return m.store === null ? store.text : ((store.text = m.store), "");
+    if (m.local) return program_("/local/" + m.local, m.init);
+    if (m.devices) return devices.list;
+    if (m.call) {
+      const d = devices.list.find((x) => x.id === m.call[0]);
+      if (!d?.online || d.dead) return { fail: "设备无法访问" };
+      assert.equal(m.call[1], "rss");
+      return program_("/svc/rss/" + m.call[2], m.call[3]);
+    }
+  });
+  const bridge = `(() => { let n = 0, listen; const waiting = new Map();
+    addEventListener("message", (e) => { if (e.data.changed) listen?.(e.data.changed); else waiting.get(e.data.n)?.(e.data.r); });
+    const send = (m) => new Promise((done, fail) => { waiting.set(++n, (r) => r?.fail ? fail(Error(r.fail)) : done(r)); parent.postMessage({ n, m }, "*"); });
+    const local = ${!!ready.local};
+    window.anypath = {
+      titleBar: async (left, right) => { window.free = [left, right]; for (const [k, v] of Object.entries(${JSON.stringify(title)})) document.documentElement.style.setProperty("--anypath-title-" + k, v + "px"); return null; },
+      ready: Promise.resolve(${JSON.stringify(ready)}),
+      storage: { get: () => send({ store: null }), set: (text) => send({ store: text }) },
+      sync: { get: () => send({ sync: "get" }), set: (value, revision) => send({ sync: "set", value, revision }), onChange: (f) => { listen = f; } },
+      local: (path, init) => local ? send({ local: path, init }) : Promise.reject(Error("没有程序")),
+      devices: () => send({ devices: true }),
+      call: async (...a) => { const r = await send({ call: a }); return { status: r.status, headers: {}, body: new TextEncoder().encode(r.body).buffer }; },
+    }; })()`;
+  await tab.setContent(`<style>body{margin:0;background:${theme ? "#12171d" : "#f7f9fb"}}iframe{border:0;width:100%;height:100vh;display:block}</style><iframe sandbox="allow-scripts"></iframe>`);
+  await tab.evaluate((text) => {
+    const f = document.querySelector("iframe");
+    addEventListener("message", async (e) => f.contentWindow.postMessage({ n: e.data.n, r: await window.host(e.data.m) }, "*"));
+    f.srcdoc = text;
+  }, await prepare(html.replace("</head>", () => `<style>${theme}</style></head>`), bridge));
+  space.tabs.add(tab);
+  const view = tab.frameLocator("iframe");
+  const w = {
+    tab,
+    view,
+    store,
+    click: (name, where = view) => where.getByRole("button", { name, exact: true }).click(),
+    feed: (name) => view.locator("#feeds button").filter({ hasText: name }).first(),
+    item: (name) => view.locator("#items button").filter({ hasText: name }),
+    titles: () => view.locator("#items b").allTextContents(),
+    unread: () => view.locator("#items li:not(.more) button:not(.read) b").allTextContents(),
+    sees: (t) => view.getByText(t).filter({ visible: true }).first().waitFor(),
+    fits: async () => assert.ok(await view.locator("body").evaluate(() => document.documentElement.scrollWidth <= innerWidth), "超出宽度"),
+    add: async (text, group) => {
+      await w.click("添加订阅");
+      await view.getByLabel("网站或订阅地址").fill(text);
+      if (group) await view.getByLabel("分组").fill(group);
+      await w.click("添加", view.locator("#box"));
+    },
+  };
+  return w;
+}
+const shot = async (w, name) => process.env.SHOTS && (await w.tab.screenshot({ path: join(process.env.SHOTS, name + ".png") }));
+const until = async (check, why = String(check)) => {
+  for (let i = 0; !(await check()); i++) {
+    assert(i < 200, why);
+    await new Promise((r) => setTimeout(r, 40));
+  }
+};
+
+try {
+  const a = await open();
+  await a.sees("还没有订阅");
+  await shot(a, "empty");
+
+  // 输入网站，自动找到订阅源；一周前的不算未读
+  await a.add("blog.example");
+  await a.item("第一篇").waitFor();
+  assert.equal(await a.view.locator("#list-title").textContent(), "小明的博客");
+  assert.deepEqual(await a.titles(), ["第一篇 <b>", "第二篇", "第三篇", "很久以前"]);
+  assert.deepEqual(await a.unread(), ["第一篇 <b>", "第二篇", "第三篇"]);
+  // 多个订阅源
+  await a.add("https://news.example", "新闻");
+  await a.sees("这个网站有多个订阅源");
+  await shot(a, "choose");
+  await a.view.getByLabel("评论").check();
+  await a.click("添加", a.view.locator("#box"));
+  await a.feed("新闻评论").waitFor();
+  await a.add("none.example");
+  await a.sees("这个网站没有提供订阅源");
+  await a.click("取消");
+  await a.add("https://blog.example/feed");
+  await a.sees("已经订阅过了");
+
+  // 正文：只留内容
+  await a.feed("未读").click();
+  await a.item("第一篇").click();
+  const body = a.view.locator(".content");
+  await body.getByText("自定义粗").waitFor();
+  assert.equal(await body.locator("script, style, iframe, form, input, svg, custom-x").count(), 0);
+  assert.equal(await a.view.locator("body").evaluate(() => window.hacked), undefined);
+  assert.equal(await body.getByText("关于").getAttribute("href"), "https://blog.example/about?a=1");
+  assert.equal(await body.getByText("坏链接").getAttribute("href"), null);
+  assert.equal(await body.locator("img").count(), 1);
+  assert.equal(await body.locator("img").getAttribute("src"), "https://img.example/a.png");
+  assert.equal(await body.locator("[onclick], [onerror]").count(), 0);
+  await body.getByText("关于").click();
+  await a.click("打开原文");
+  await until(async () => (await web()).opened.length === 2);
+  assert.deepEqual((await web()).opened, ["https://blog.example/about?a=1", "https://blog.example/1"]);
+  await shot(a, "article");
+
+  // 读过的在「未读」里留到离开为止；另一台设备同步到
+  assert.ok((await a.titles()).includes("第一篇 <b>"));
+  assert.ok(!(await a.unread()).includes("第一篇 <b>"));
+  await until(() => JSON.parse(space.value || "{}").f?.length === 3 && /"[0-9a-z]{10}"/.test(space.value));
+  devices.list = [
+    { id: "d1", name: "旧电脑", platform: "windows", online: true, dead: true, services: ["rss"] },
+    { id: "d2", name: "书房", platform: "windows", online: true, services: ["files", "rss"] },
+    { id: "d3", name: "离线", platform: "server", online: false, services: ["rss"] },
+  ];
+  const b = await open({ theme: dark, width: 390, title: { height: 56, left: 52, right: 0 }, ready: { platform: "android" } });
+  await b.item("第二篇").waitFor();
+  assert.ok(!(await b.titles()).includes("第一篇 <b>"));
+  await shot(b, "narrow-list");
+  await b.click("选择订阅");
+  await b.sees("经「书房」读取");
+  await b.fits();
+  await shot(b, "narrow-feeds");
+  await b.feed("小明的博客").click();
+  await b.item("第二篇").click();
+  await b.sees("复制原文地址");
+  await b.fits();
+  await shot(b, "narrow-article");
+  await b.click("‹ 返回");
+  await until(async () => !(await a.unread()).includes("第二篇"));
+
+  // 两台同时改：都保留
+  space.slow = 80;
+  await a.item("新闻一").click();
+  await b.item("第三篇").click();
+  await b.sees("订阅源没有提供正文");
+  await b.click("☆ 收藏");
+  await a.click("☆ 收藏");
+  await until(() => JSON.parse(space.value).s.length === 2);
+  await a.feed("收藏").click();
+  await until(async () => (await a.titles()).length === 2);
+  assert.deepEqual((await a.titles()).sort(), ["新闻一", "第三篇"]);
+  space.slow = 0;
+  await a.feed("未读").click();
+  await until(async () => !/第三篇|新闻一/.test((await a.unread()).join()));
+
+  // 标回未读，全部已读
+  await a.feed("新闻要闻").click();
+  await a.item("新闻一").click();
+  await a.click("标为未读");
+  await until(async () => (await a.unread()).join() === "新闻一,新闻二");
+  await a.click("全部已读");
+  assert.deepEqual(await a.unread(), []);
+  await until(async () => !(await b.view.locator("#feeds button").filter({ hasText: "新闻要闻" }).textContent()).match(/\d/));
+
+  // 断网：本机照常显示已读，恢复后补上；没同步完就关掉也不丢
+  space.down = true;
+  await a.feed("新闻评论").click();
+  await a.item("评论一").click();
+  await a.sees("连不上空间，已读和收藏会在恢复后同步");
+  assert.deepEqual(await a.unread(), []);
+  const writes = space.writes;
+  await a.tab.close();
+  space.tabs.delete(a.tab);
+  space.down = false;
+  const c = await open({ store: a.store, width: 860, title: { height: 0, left: 0, right: 0 } });
+  await until(() => space.writes > writes);
+  await c.feed("新闻评论").click();
+  assert.deepEqual(await c.titles(), ["评论一"]);
+  assert.deepEqual(await c.unread(), []);
+  assert.equal(JSON.parse(c.store.text).queue.length, 0);
+  await c.item("评论一").click();
+  await shot(c, "two-panes");
+  await c.click("‹ 返回");
+  await c.fits();
+
+  // 修改、分组、取消订阅
+  await c.click("新闻");
+  assert.equal(await c.view.locator("#list-title").textContent(), "新闻");
+  await c.feed("新闻评论").click();
+  await c.click("修改订阅");
+  await c.view.getByLabel("名称").fill("我的评论");
+  await c.view.getByLabel("分组").fill("");
+  await c.click("保存");
+  await c.sees("我的评论");
+  await until(async () => (await b.view.locator("#feeds").textContent()).includes("我的评论"));
+  await c.click("修改订阅");
+  await c.click("取消订阅");
+  await c.click("确定取消订阅");
+  await until(async () => (await c.view.locator("#feeds button").count()) === 6);
+
+  // 导出、导入；局域网的订阅在本机可以，其他设备也能看
+  await c.click("管理");
+  await c.click("导出全部订阅");
+  const opml = await c.view.getByLabel("OPML").inputValue();
+  assert.match(opml, /<outline text="新闻" title="新闻">\n\s+<outline type="rss" text="新闻要闻"/);
+  await c.view.getByLabel("OPML").fill("<html>");
+  await c.click("导入");
+  await c.sees("这不是 OPML 文件");
+  await c.view.getByLabel("OPML").fill(opml.replace("</body>", '<outline text="家"><outline text="内网 &amp; 家" xmlUrl="http://nas.lan/feed"/><outline text="坏" xmlUrl="javascript:1"/></outline></body>'));
+  await shot(c, "opml");
+  await c.click("导入");
+  await c.sees("添加了 1 个订阅，2 个已经有了");
+  await c.feed("内网 & 家").click();
+  await c.item("内网文章").waitFor();
+
+  // 订阅源坏了：说明原因，旧文章还在
+  await web({ "https://blog.example/feed": "down" });
+  await c.click("刷新");
+  await c.feed("小明的博客").click();
+  // 20 秒内刚抓过，不会马上再抓；等到能再抓时显示原因
+  assert.equal((await c.titles()).length, 4);
+
+  // 标题栏的空处
+  const [l, r] = await b.view.locator("body").evaluate(() => window.free);
+  assert.ok(r - l > 60, `${l}–${r}`);
+
+  // 电脑都不在线
+  devices.list = [];
+  const d = await open({ width: 390, ready: { platform: "android" } });
+  await d.sees("没有在线的电脑可以读取文章");
+  await d.fits();
+  await shot(d, "narrow-nobody");
+
+  const wide = await open({ theme: dark });
+  await wide.feed("全部").click();
+  await wide.item("第一篇").click();
+  await wide.view.locator(".content").getByText("自定义粗").waitFor();
+  await wide.tab.keyboard.press("j");
+  await until(async () => (await wide.view.locator("#article h2").textContent()) === "第二篇");
+  const bar = await wide.view.locator("body").evaluate((x) => ({ free: window.free, add: x.querySelector("#add").getBoundingClientRect().right }));
+  assert.ok(bar.add <= 1200 - 138 && bar.free[1] - bar.free[0] > 200, JSON.stringify(bar));
+  await shot(wide, "dark");
+  assert.deepEqual(errors, []);
+  console.log("RSS view passed");
+} catch (e) {
+  let n = 0;
+  if (process.env.SHOTS) for (const tab of space.tabs) await tab.screenshot({ path: join(process.env.SHOTS, `failed-${n++}.png`) }).catch(() => {});
+  console.log(errors);
+  throw e;
+} finally {
+  await browser.close();
+  child.kill();
+}

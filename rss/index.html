@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>RSS 阅读</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <p id="unsupported" class="notice" hidden></p>
+    <main id="app" data-pane="list" hidden>
+      <header id="top">
+        <h1>RSS 阅读</h1>
+        <span id="space"></span>
+        <button type="button" class="btn quiet" id="refresh">刷新</button>
+        <button type="button" class="btn quiet" id="more">管理</button>
+        <button type="button" class="btn primary" id="add" aria-label="添加订阅">添加<span>订阅</span></button>
+      </header>
+      <div id="notice" class="warn" role="status" hidden></div>
+      <div id="panes">
+        <nav id="feeds" aria-label="订阅"></nav>
+        <section id="list" aria-label="文章">
+          <div class="bar">
+            <button type="button" class="btn quiet back" id="to-feeds" aria-label="选择订阅">☰</button>
+            <h2 id="list-title"></h2>
+            <button type="button" class="btn quiet" id="read-all">全部已读</button>
+            <button type="button" class="btn quiet" id="feed-edit" aria-label="修改订阅">修改</button>
+          </div>
+          <div id="feed-error" class="warn" hidden></div>
+          <ul id="items"></ul>
+        </section>
+        <article id="article" aria-label="正文" tabindex="-1"></article>
+      </div>
+    </main>
+    <dialog id="box" aria-labelledby="box-title"></dialog>
+    <div id="toasts" class="toasts"></div>
+    <script src="logic.js"></script>
+    <script src="article.js"></script>
+    <script src="main.js"></script>
+  </body>
+</html>

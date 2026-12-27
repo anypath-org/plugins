@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>网络工具箱</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <p id="unsupported" class="notice" hidden></p>
+    <main id="app" hidden>
+      <header id="top">
+        <h1>网络工具箱</h1>
+        <div id="tabs" role="tablist" aria-label="工具">
+          <button type="button" role="tab" id="tab-routes">概况</button>
+          <button type="button" role="tab" id="tab-ping">延迟</button>
+          <button type="button" role="tab" id="tab-dns">DNS</button>
+          <button type="button" role="tab" id="tab-speed">测速</button>
+        </div>
+        <span id="space"></span>
+      </header>
+
+      <section id="routes" role="tabpanel" aria-labelledby="tab-routes">
+        <div id="exits" class="exits"></div>
+        <div class="card">
+          <div class="row between">
+            <h3>常用网站</h3>
+            <div class="row">
+              <button type="button" class="btn quiet" id="sites-edit">编辑</button>
+              <button type="button" class="btn" id="routes-again">重新检查</button>
+            </div>
+          </div>
+          <table id="sites" class="table"></table>
+          <p class="hint">耗时从开始连接算到收到第一个字节，每次都新建连接。</p>
+        </div>
+        <div id="addresses" class="card"></div>
+      </section>
+
+      <section id="ping" role="tabpanel" aria-labelledby="tab-ping" hidden>
+        <div class="row ask">
+          <input type="text" id="ping-host" placeholder="域名或 IP，可以带端口，如 example.com:22" aria-label="主机" autocomplete="off" autocapitalize="off" spellcheck="false" />
+          <button type="button" class="btn primary" id="ping-go">开始</button>
+        </div>
+        <div id="ping-out"></div>
+      </section>
+
+      <section id="dns" role="tabpanel" aria-labelledby="tab-dns" hidden>
+        <div class="row ask">
+          <input type="text" id="dns-name" placeholder="域名" aria-label="域名" autocomplete="off" autocapitalize="off" spellcheck="false" />
+          <select id="dns-type" aria-label="记录类型">
+            <option value="A">A（IPv4）</option>
+            <option value="AAAA">AAAA（IPv6）</option>
+            <option value="CNAME">CNAME（别名）</option>
+            <option value="MX">MX（邮件）</option>
+            <option value="TXT">TXT</option>
+            <option value="NS">NS（域名服务器）</option>
+          </select>
+          <button type="button" class="btn primary" id="dns-go">查询</button>
+        </div>
+        <div id="dns-out"></div>
+        <div class="row"><button type="button" class="btn link" id="dns-own"></button></div>
+      </section>
+
+      <section id="speed" role="tabpanel" aria-labelledby="tab-speed" hidden>
+        <div class="row">
+          <div class="seg" id="speed-route" role="radiogroup" aria-label="线路">
+            <label><input type="radio" name="route" value="direct" checked /><span>直连</span></label>
+            <label><input type="radio" name="route" value="proxy" /><span>代理</span></label>
+          </div>
+          <button type="button" class="btn primary" id="speed-go">开始测速</button>
+        </div>
+        <div id="speed-out" class="card meters" role="status"></div>
+        <p class="hint" id="speed-hint"></p>
+        <div class="row"><button type="button" class="btn link" id="speed-own"></button></div>
+      </section>
+    </main>
+    <dialog id="box" aria-labelledby="box-title"></dialog>
+    <div id="toasts" class="toasts"></div>
+    <script src="main.js"></script>
+  </body>
+</html>

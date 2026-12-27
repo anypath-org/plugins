@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>开发工具箱</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main id="app">
+      <header id="top">
+        <h1>开发工具箱</h1>
+        <div id="tabs" role="tablist" aria-label="工具">
+          <button type="button" role="tab" id="tab-json">JSON</button>
+          <button type="button" role="tab" id="tab-time">时间</button>
+          <button type="button" role="tab" id="tab-codec">编码</button>
+          <button type="button" role="tab" id="tab-regex">正则</button>
+          <button type="button" role="tab" id="tab-qr">二维码</button>
+        </div>
+        <span id="space"></span>
+      </header>
+
+      <section id="json" role="tabpanel" aria-labelledby="tab-json">
+        <div class="row">
+          <select id="json-indent" aria-label="格式">
+            <option value="2">缩进 2 格</option>
+            <option value="4">缩进 4 格</option>
+            <option value="tab">缩进制表符</option>
+            <option value="0">压缩成一行</option>
+          </select>
+          <label class="tick"><input type="checkbox" id="json-sort" /> 按键排序</label>
+          <span class="grow"></span>
+          <button type="button" class="btn" id="json-clear">清空</button>
+          <button type="button" class="btn primary" id="json-copy">复制结果</button>
+        </div>
+        <p id="json-message" class="message hint" role="status"></p>
+        <div class="panes">
+          <textarea id="json-in" placeholder="粘贴 JSON" aria-label="JSON" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+          <textarea id="json-out" readonly aria-label="结果" spellcheck="false"></textarea>
+        </div>
+      </section>
+
+      <section id="time" role="tabpanel" aria-labelledby="tab-time">
+        <div class="row">
+          <input type="text" id="time-in" placeholder="时间戳或日期，如 2026-01-02 15:04:05" aria-label="时间戳或日期" autocomplete="off" spellcheck="false" />
+          <select id="time-zone" aria-label="时区"></select>
+          <button type="button" class="btn" id="time-now">现在</button>
+        </div>
+        <p id="time-message" class="message hint" role="status"></p>
+        <div id="time-out" class="card values"></div>
+      </section>
+
+      <section id="codec" role="tabpanel" aria-labelledby="tab-codec">
+        <div class="row">
+          <select id="codec-kind" aria-label="编码方式"></select>
+          <div class="seg" id="codec-way" role="radiogroup" aria-label="方向">
+            <label><input type="radio" name="way" value="encode" /><span>编码</span></label>
+            <label><input type="radio" name="way" value="decode" /><span>解码</span></label>
+          </div>
+          <span class="grow"></span>
+          <button type="button" class="btn" id="codec-swap">把结果当作输入</button>
+          <button type="button" class="btn primary" id="codec-copy">复制结果</button>
+        </div>
+        <p id="codec-message" class="message hint" role="status"></p>
+        <div class="panes">
+          <textarea id="codec-in" placeholder="输入内容" aria-label="输入" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+          <textarea id="codec-out" readonly aria-label="结果" spellcheck="false"></textarea>
+          <div id="codec-digests" class="card values" hidden></div>
+        </div>
+      </section>
+
+      <section id="regex" role="tabpanel" aria-labelledby="tab-regex">
+        <div class="row">
+          <input type="text" id="pattern" placeholder="正则表达式，如 (\d+)-(\d+)" aria-label="正则表达式" autocomplete="off" autocapitalize="off" spellcheck="false" />
+          <div id="flags" class="chips" role="group" aria-label="选项">
+            <label><input type="checkbox" value="i" /><span>忽略大小写 <code>i</code></span></label>
+            <label><input type="checkbox" value="m" /><span>多行 <code>m</code></span></label>
+            <label><input type="checkbox" value="s" /><span>点匹配换行 <code>s</code></span></label>
+            <label><input type="checkbox" value="u" /><span>Unicode <code>u</code></span></label>
+          </div>
+        </div>
+        <p id="regex-message" class="message hint" role="status"></p>
+        <div class="panes">
+          <div class="side">
+            <div class="marked">
+              <div id="regex-marks" class="under out" aria-hidden="true"></div>
+              <textarea id="regex-in" placeholder="要匹配的文字" aria-label="要匹配的文字" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+            </div>
+            <div class="row">
+              <input type="text" id="regex-replace" placeholder="替换为，可用 $1、$&amp;" aria-label="替换为" autocomplete="off" autocapitalize="off" spellcheck="false" />
+              <button type="button" class="btn" id="regex-copy">复制替换结果</button>
+            </div>
+            <textarea id="regex-out" readonly aria-label="替换结果" spellcheck="false"></textarea>
+          </div>
+          <ol id="regex-list" class="card matches" aria-label="匹配"></ol>
+        </div>
+      </section>
+
+      <section id="qr" role="tabpanel" aria-labelledby="tab-qr">
+        <div class="row">
+          <select id="qr-level" aria-label="纠错">
+            <option value="L">纠错低，能放更多内容</option>
+            <option value="M">纠错中</option>
+            <option value="Q">纠错较高</option>
+            <option value="H">纠错高，部分遮挡也能扫</option>
+          </select>
+          <span class="grow"></span>
+          <button type="button" class="btn" id="qr-scan">识别二维码</button>
+          <button type="button" class="btn" id="qr-copy">复制 SVG</button>
+        </div>
+        <p id="qr-message" class="message hint" role="status"></p>
+        <div class="panes">
+          <textarea id="qr-in" placeholder="网址或文字" aria-label="二维码内容" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+          <div id="qr-image" class="card"></div>
+        </div>
+      </section>
+    </main>
+    <div id="toasts" class="toasts"></div>
+    <script src="json.js"></script>
+    <script src="time.js"></script>
+    <script src="codec.js"></script>
+    <script src="regex.js"></script>
+    <script src="qr.js"></script>
+    <script src="main.js"></script>
+  </body>
+</html>

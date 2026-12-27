@@ -1,0 +1,184 @@
+// 「网络工具箱」的界面放进与宿主相同的隔离框架（sandbox="allow-scripts"，同样的内容
+// 策略），在 Chromium 中操作；后端是真实的插件程序，网络是模拟的。
+// 从主仓库根目录运行：node ../plugins/nettools/local.test.mjs
+import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { createInterface } from "node:readline";
+import { fileURLToPath } from "node:url";
+import { names } from "./build.mjs";
+
+const host = resolve(process.env.ANYPATH || process.cwd());
+const here = dirname(fileURLToPath(import.meta.url));
+const { chromium } = createRequire(join(host, "web/package.json"))("playwright");
+const { prepare } = await import(join(host, "web/src/platform/web/document.ts"));
+
+const work = mkdtempSync(join(tmpdir(), "nettools-"));
+execFileSync("go", ["build", "-tags", "fake", "-o", join(work, "program"), "."], { cwd: join(here, "../nettools-service") });
+const token = randomBytes(16).toString("hex");
+const child = spawn(join(work, "program"), [], {
+  env: { ...process.env, ANYPATH_DATA: join(work, "data"), ANYPATH_TOKEN: token, ANYPATH_LISTEN: "127.0.0.1:0" },
+  stdio: ["pipe", "pipe", "inherit"],
+});
+const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+const address = (await lines.next()).value;
+const local = async (path, init = {}) => {
+  const r = await fetch(`http://${address}/local/${path}`, { ...init, headers: { ...init.headers, "X-AnyPath-Token": token } });
+  return { status: r.status, body: await r.text() };
+};
+
+const read = (name) => readFileSync(join(here, name), "utf8");
+const page = (theme, title, ready) => {
+  const bridge = `(() => { let n = 0; const waiting = new Map();
+    addEventListener("message", (e) => waiting.get(e.data.n)?.(e.data.r));
+    window.anypath = {
+      titleBar: async (left, right) => { window.free = [left, right]; for (const [k, v] of Object.entries(${JSON.stringify(title)})) document.documentElement.style.setProperty("--anypath-title-" + k, v + "px"); return null; },
+      ready: Promise.resolve(${JSON.stringify(ready)}),
+      local: (path, init) => new Promise((done) => { waiting.set(++n, done); parent.postMessage({ n, path, init }, "*"); }),
+    }; })()`;
+  assert.deepEqual(names, ["index.html", "main.js", "style.css"]);
+  const html = read("index.html")
+    .replace('<link rel="stylesheet" href="style.css" />', () => `<style>${theme}</style><style>${read("style.css")}</style>`)
+    .replace('<script src="main.js"></script>', () => `<script>${read("main.js")}</script>`);
+  return prepare(html, bridge);
+};
+const dark = ":root{color-scheme:dark;--anypath-bg:#12171d;--anypath-paper:#1a2129;--anypath-text:#e6ebf0;--anypath-muted:#94a1af;--anypath-line:#2b343e;--anypath-accent:#2fbfa3;--anypath-on-accent:#06231d}";
+
+const browser = await chromium.launch({ executablePath: process.env.CHROME });
+const errors = [];
+async function open({ theme = "", width = 1100, title = { height: 56, left: 0, right: 138 }, ready = { local: true, platform: "windows" } } = {}) {
+  const tab = await browser.newPage({ viewport: { width, height: 820 }, locale: "zh-CN" });
+  tab.setDefaultTimeout(8000);
+  tab.on("pageerror", (e) => errors.push(e));
+  tab.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  await tab.exposeFunction("toProgram", local);
+  await tab.setContent(`<style>body{margin:0;background:${theme ? "#12171d" : "#f7f9fb"}}iframe{border:0;width:100%;height:100vh;display:block}</style><iframe sandbox="allow-scripts"></iframe>`);
+  await tab.evaluate(
+    (html) => {
+      const f = document.querySelector("iframe");
+      addEventListener("message", async (e) => f.contentWindow.postMessage({ n: e.data.n, r: await window.toProgram(e.data.path, e.data.init) }, "*"));
+      f.srcdoc = html;
+    },
+    await page(theme, title, ready),
+  );
+  const view = tab.frameLocator("iframe");
+  return {
+    tab,
+    view,
+    click: (name) => view.getByRole("button", { name, exact: true }).click(),
+    go: (name) => view.getByRole("tab", { name, exact: true }).click(),
+    row: (text) => view.locator("section:not([hidden]) tbody tr").filter({ hasText: text }),
+    has: async (where, text) => where.filter({ hasText: text }).first().waitFor(),
+    wide: () => view.locator("html").evaluate((e) => e.scrollWidth > e.clientWidth),
+  };
+}
+const shot = (w, name) => (process.env.SHOTS ? w.tab.screenshot({ path: join(process.env.SHOTS, name + ".png") }) : null);
+
+const until = async (check) => {
+  for (let i = 0; !(await check()); i++) {
+    assert(i < 150, String(check));
+    await new Promise((r) => setTimeout(r, 40));
+  }
+};
+
+try {
+  const [a, b] = await Promise.all([open(), open({ theme: dark, width: 390, title: { height: 56, left: 52, right: 0 } })]);
+  // 概况：两条线路的出口和网站
+  const card = (w, name) => w.view.locator("#exits .card").filter({ hasText: name });
+  await a.has(card(a, "直连出口"), "203.0.113.5中国 上海 电信");
+  await a.has(card(a, "代理出口"), "198.51.100.7日本");
+  assert.match(await card(a, "代理出口").textContent(), /经 127\.0\.0\.1:7890/);
+  assert.ok(!(await a.view.locator("body").textContent()).includes("secret"));
+  await a.has(a.row("google.com"), /超时\d+ ms/);
+  await a.has(a.row("baidu.com"), /\d+ ms\d+ ms/);
+  assert.equal(await a.row("google.com").locator(".better").count(), 1);
+  await until(async () => !(await a.view.locator("#sites").textContent()).includes("…"));
+  await shot(a, "routes");
+  await a.click("编辑");
+  await a.view.getByRole("textbox", { name: "要比较的网站" }).fill("example.com\nftp://x");
+  await a.click("保存");
+  await a.has(a.view.locator("#box .error"), "网址无效");
+  await a.view.getByRole("textbox", { name: "要比较的网站" }).fill("example.com\nhttp://claude.ai/x");
+  await a.click("保存");
+  await a.has(a.row("example.com"), /\d+ ms/);
+  assert.equal(await a.view.locator("#sites tbody tr").count(), 2);
+
+  // 标题栏
+  const bar = await a.view.locator("body").evaluate((x) => ({ free: window.free, tabs: x.querySelector("#tabs").getBoundingClientRect().right }));
+  assert.ok(bar.free[0] >= bar.tabs && bar.free[1] <= 1100 - 138 + 1 && bar.free[1] - bar.free[0] > 100, JSON.stringify(bar));
+
+  // 延迟：统计丢包，可以停
+  await a.go("延迟");
+  await a.view.getByLabel("主机").fill("example.com");
+  await a.tab.keyboard.press("Enter");
+  await a.has(a.view.locator("#ping-out"), "192.0.2.10，ICMP，共 4 次，最近一次：超时");
+  await a.has(a.view.locator("#ping-out"), "丢包25 %");
+  await shot(a, "ping");
+  await a.click("停止");
+  const at = await a.view.locator("#ping-out").textContent();
+  await a.tab.waitForTimeout(1300);
+  assert.equal(await a.view.locator("#ping-out").textContent(), at);
+  await a.view.getByLabel("主机").fill("nowhere.example");
+  await a.click("开始");
+  await a.has(a.view.locator(".toast"), "没有这个域名");
+  await a.view.getByRole("button", { name: "开始", exact: true }).waitFor();
+  await a.view.getByLabel("主机").fill("a:0");
+  await a.click("开始");
+  await a.has(a.view.locator(".toast"), "端口无效");
+
+  // DNS：并排，一个超时不影响其他；自己的服务器
+  await a.go("DNS");
+  await a.view.getByLabel("域名", { exact: true }).fill("example.com");
+  await a.tab.keyboard.press("Enter");
+  await a.has(a.row("系统"), "198.18.0.9这是代理软件给的虚拟地址");
+  await a.has(a.row("阿里"), "192.0.2.1192.0.2.2");
+  await a.has(a.row("Cloudflare"), "192.0.2.1192.0.2.2");
+  await a.has(a.row("Google"), "超时");
+  await a.has(a.view.locator("#dns-out"), "结果不同不一定有问题");
+  await shot(a, "dns");
+  await a.click("添加自己的解析服务器");
+  await a.view.getByRole("textbox", { name: "自己的解析服务器" }).fill("9.9.9.9");
+  await a.click("保存");
+  await a.click("查询");
+  await a.has(a.row("自己的"), "9.9.9.9没有这个域名");
+  await a.view.getByLabel("域名", { exact: true }).fill("a b");
+  await a.click("查询");
+  await a.has(a.view.locator(".toast"), "域名无效");
+
+  // 测速：过程、结果、停止、两条线路对照
+  await a.go("测速");
+  await a.click("开始测速");
+  await a.view.getByRole("button", { name: "停止" }).waitFor();
+  await shot(a, "speed-running");
+  await a.view.getByRole("button", { name: "重新测速" }).waitFor();
+  assert.match(await a.view.locator("#speed-out").textContent(), /下载[\d.]+ Mbps上传[\d.]+ Mbps/);
+  await a.has(a.view.locator("#speed-hint"), /用掉流量 \d+ MB/);
+  await a.view.getByRole("radio", { name: "代理" }).check();
+  await a.click("开始测速");
+  await a.click("停止");
+  await a.has(a.view.locator(".toast"), "已停止");
+  await a.view.getByRole("radio", { name: "直连" }).check();
+  await shot(a, "speed");
+
+  // 手机宽度的窗口
+  for (const [name, id] of [["概况", "routes"], ["延迟", "ping"], ["DNS", "dns"], ["测速", "speed"]]) {
+    await b.go(name);
+    if (id === "dns") (await b.view.getByLabel("域名", { exact: true }).fill("example.com"), await b.click("查询"), await b.has(b.row("自己的").or(b.row("Google")), /超时|没有/));
+    assert.ok(!(await b.wide()), name + "超出宽度");
+    await shot(b, "narrow-" + id);
+  }
+  const phone = await open({ ready: { local: false, platform: "android" } });
+  await phone.has(phone.view.locator("#unsupported"), "只能在 Windows、macOS 或 Linux 电脑上使用");
+  assert.deepEqual(errors, []);
+  console.log("Network tools view passed");
+} catch (e) {
+  console.log(errors);
+  throw e;
+} finally {
+  await browser.close();
+  child.kill();
+}
