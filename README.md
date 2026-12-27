@@ -1,11 +1,29 @@
 # AnyPath 官方插件
 
-| 清单 | 功能 |
-|---|---|
-| [汇率计算器](manifests/org.anypath.business.currency.json) | 多币种换算，网页视图，AnyPath 1.0.10 起 |
-| [按键重映射](manifests/org.anypath.business.shortcuts.json) | Windows 全局快捷键和默认键位，1.0.3 起使用独立侧栏入口 |
-| 番茄钟（[源码](pomodoro/)，待上架） | 专注与休息计时，全端同步，电脑上全局快捷键和到点提醒，AnyPath 1.0.11 起 |
-| [模型价格](manifests/org.anypath.business.models.json) | 大模型价格查询、平台比较和费用估算，网页视图，AnyPath 1.0.11 起 |
+官方插件的源码与清单。在[插件市场](https://plugins.anypath.org/)或客户端的「插件中心」安装；签名包在 [registry](https://github.com/anypath-org/registry)。自己写插件请从[插件模板](https://github.com/anypath-org/plugin-template)开始。
+
+| 插件 | 功能 | 类型 | AnyPath |
+|---|---|---|---|
+| [文件](manifests/org.anypath.business.files.json) | 文件夹共享、浏览、传输和同步 | 原生 | 1.0.10 起 |
+| [网盘](manifests/org.anypath.business.drives.json) | PikPak、S3、SMB、WebDAV | 原生 | 1.0.10 起 |
+| [代理启动](manifests/org.anypath.business.launcher.json) | 让应用经 HTTP 代理启动 | 原生 | 1.0.10 起 |
+| [汇率计算器](manifests/org.anypath.business.currency.json) | 多币种换算 | 网页 | 1.0.10 起 |
+| [按键重映射](manifests/org.anypath.business.shortcuts.json) | Windows 全局快捷键和按键替换 | 组合页面 | 1.0.7 起 |
+| [终端](manifests/org.anypath.business.terminal.json) | 本机终端与 SSH | 原生 | 1.0.11 起 |
+| [截图](manifests/org.anypath.business.screenshot.json) | 截图、长截图与标注 | 原生 | 1.0.11 起 |
+| [邮箱](manifests/org.anypath.business.mail.json) | IMAP 收发与提醒 | 原生 | 1.0.11 起 |
+| [云资源](manifests/org.anypath.business.clouds.json) | 阿里云和谷歌云，只读 | 原生 | 1.0.11 起 |
+| [域名](manifests/org.anypath.business.domains.json) | 查询与比价 | 原生 | 1.0.11 起 |
+| [模型价格](manifests/org.anypath.business.models.json) | 大模型价格与费用估算 | 网页 | 1.0.11 起 |
+| [番茄钟](manifests/org.anypath.business.pomodoro.json) | 多设备共用的专注计时 | 网页 | 1.0.11 起 |
+
+1.0.11 目前为测试版。原生插件的 `<名称>` 目录是界面，`<名称>-service` 是本机程序。按键重映射由主程序实现，这里只有清单。
+
+## 准备
+
+将本仓库和 [anypath](https://github.com/anypath-org/anypath) 克隆到同一父目录，测试和打包都要用到主仓库的工具。在主仓库运行 `pnpm install --frozen-lockfile`、`pnpm --dir web install --frozen-lockfile` 和 `pnpm --dir web run build`。界面需要 Node.js 22.18+，程序需要 Go（版本见各目录 `go.mod`），截图插件需要 Rust。
+
+`node --experimental-strip-types check.mjs` 检查全部清单的格式、权限和图标。下文「主仓库 openspec/…」的需求文档在 [anypath](https://github.com/anypath-org/anypath/tree/main/openspec)。
 
 ## 文件（AnyPath 1.0.10-beta.26 起）
 
@@ -14,7 +32,7 @@
 - [files](files/)：界面。服务名和文案在 `product.js`，`main.js`、`logic.js`、`style.css` 与「网盘」共用，改动后两个插件的测试都要运行。浏览、预览、下载账号内设备共享的文件夹；电脑和浏览器还能上传（8 MiB 分块、断点续传、同名时覆盖/保留两者/跳过）、新建文件夹、改名和删除；Android 只读。本机运行插件程序时（`anypath.ready` 的 `local` 为真），左侧多出「本机」：「我共享的」设置共享文件夹（只读或读写，`local.js`，只经本机通道），「同步到本机」管理同步任务（`sync.js`）。本机设置可以有多页：左侧 `#local-nav .local-page[data-page]` 每个按钮一页，`#local [data-local]` 只在对应页显示，没有 `data-local` 的部分（如网盘的设置页）各页都显示。清单声明全部 `platforms`，Android 和浏览器只安装界面。
 - [files-service](files-service/)：程序，Go 只用标准库。把共享文件夹作为设备服务 `files` 提供给同账号的其他设备；远程删除和覆盖直接生效，没有回收站（2.3.0 起；早期版本留下的 `.anypath-trash` 在启动时删除）。服务器用 `anypath-agent plugin exec org.anypath.business.files share add [--rw] 名称 路径`。首次运行时以只读方式导入旧版内置共享。
 
-测试：`cd files-service && go test ./...`、`node files/test.mjs`；在主仓库根目录先 `npm --prefix web run build`，再运行 `node ../plugins/files/browser.test.mjs`（会构建并运行真实的程序）和 `node ../plugins/files/local.test.mjs`（本机共享，隔离框架内不能依赖表单提交）。
+测试：`cd files-service && go test ./...`、`node files/test.mjs`；在主仓库根目录先 `pnpm --dir web run build`，再运行 `node ../plugins/files/browser.test.mjs`（会构建并运行真实的程序）和 `node ../plugins/files/local.test.mjs`（本机共享，隔离框架内不能依赖表单提交）。
 
 构建：在主仓库根目录运行 `node ../plugins/files/build.mjs programs <目录>` 交叉编译五个目标，签名程序后运行 `node --experimental-strip-types ../plugins/files/build.mjs manifest <目录>` 生成清单，再用官方密钥签名并上传，步骤见主仓库 docs/releasing.md。需要 AnyPath 1.0.10-beta.26 及以上；上架 2.0.0 时从注册表移除文件服务。
 
@@ -89,13 +107,9 @@
 
 测试：`node pomodoro/test.mjs`；在主仓库根目录运行 `node ../plugins/pomodoro/browser.test.mjs`（模拟宿主：几台设备共享一份同步数据、后台实例、时钟偏差、同时操作、离线；`SHOTS=<目录>` 保存浅色、深色和 360 宽截图）。在真实宿主里的后台实例、快捷键和通知接口由主仓库 `web/plugin-background.test.mjs` 覆盖；真机上的快捷键与系统通知需在 Windows、macOS 上验证。打包与汇率计算器相同：`node --experimental-strip-types packages/sdk-js/build.mjs ../plugins/pomodoro <输出>`。
 
-汇率计算器的源码在 [currency](currency/)，是网页视图插件（AnyPath 1.0.10 起）。1.0.0 已签名上架，清单见 [manifests](manifests/org.anypath.business.currency.json)。汇率来自 `https://anypath.org/data/rates.json`（由 infrastructure 仓库的 rates 定时任务生成）。在主仓库根目录运行 `node ../plugins/currency/test.mjs` 和 `node ../plugins/currency/browser.test.mjs`（后者需先 `npm --prefix web run build`），用 `node --experimental-strip-types packages/sdk-js/build.mjs ../plugins/currency <输出>` 打包。
+## 汇率计算器（AnyPath 1.0.10 起）
 
-PikPak、本地文件、下载任务、数据看板、文件同步、设备概况和导入统计已下架，待逐个重新设计后再发布。新客户端升级后会把它们从已安装列表移除，并拒绝导入旧签名包。
-
-运行 `node --experimental-strip-types check.mjs` 检查 API 1 清单格式和权限。签名打包参见 plugin-template，签名包和目录保存在 registry。运行视图由主应用提供。
-
-发布单个包时递增清单版本，在 plugin-template 仓库用 sdk/sign.mjs pack 和业务发布者密钥签名，更新 registry 仓库的 history/<id>-<version>.json，运行两侧 check.mjs。网站构建会合并新旧目录。客户端离线快照仅在需要调整默认版本时更新，已安装空间保留用户选择。
+源码在 [currency](currency/)，是网页视图插件。汇率来自 `https://anypath.org/data/rates.json`（由 infrastructure 仓库的 rates 定时任务生成）。在主仓库根目录运行 `node ../plugins/currency/test.mjs` 和 `node ../plugins/currency/browser.test.mjs`（后者需先 `pnpm --dir web run build`），用 `node --experimental-strip-types packages/sdk-js/build.mjs ../plugins/currency <输出>` 打包。
 
 ## 云资源（AnyPath 1.0.11 起）
 
@@ -118,3 +132,7 @@ PikPak、本地文件、下载任务、数据看板、文件同步、设备概�
 测试：`cd domains-service && go test ./...`，`testdata/whois` 是各注册局的真实回答；`REAL=1 go test -run TestReal -v .` 查询真实的注册局和价格服务，不要连续运行。在主仓库根目录运行 `node ../plugins/domains/local.test.mjs`（以 `-tags fake` 构建程序，网络是模拟的 `fakenet`）。
 
 改动依赖后运行 `node domains-service/licenses.mjs` 更新许可清单，它会拒绝 GPL/LGPL 依赖。构建步骤与「文件」相同，命令换成 `../plugins/domains/build.mjs`。
+
+## 发布
+
+由维护者进行：递增清单版本，用官方密钥签名，把签名包加入 registry 仓库的 `history/<标识>-<版本>.json`，运行两侧的 `check.mjs`。完整步骤见主仓库 [docs/releasing.md](https://github.com/anypath-org/anypath/blob/main/docs/releasing.md)。已发布的版本不再修改。
