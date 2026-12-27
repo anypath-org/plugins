@@ -414,6 +414,12 @@ try {
   await a.view.getByRole("radio", { name: "1 小时" }).click();
   await a.sees("请给这个服务账号授予 Monitoring Viewer");
   await shot(a, "server-denied");
+  // 一直停在同一页、数据也没有变化时，更新时间照样在走。
+  await a.view.locator("body").evaluate(() => {
+    const now = Date.now;
+    Date.now = () => now() + 180000;
+  });
+  await a.view.locator("#updated", { hasText: "3 分钟前更新" }).waitFor({ timeout: 20000 });
   assert.deepEqual(errors, []);
   console.log("Clouds view passed");
 } catch (e) {

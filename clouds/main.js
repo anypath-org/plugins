@@ -721,6 +721,13 @@ function drawProblems() {
   );
 }
 
+function drawUpdated() {
+  const busy = state.accounts.some((a) => a.result.busy);
+  const checked = Math.min(...state.accounts.map((a) => a.result.checked || 0));
+  $("updated").textContent = !state.accounts.length ? "" : busy ? "正在读取…" : checked ? ago(checked) + "更新" : "";
+  $("refresh").hidden = !state.accounts.length;
+  $("refresh").disabled = busy;
+}
 function draw() {
   for (const name of ["overview", "servers", "costs", "settings"]) {
     $(name).hidden = name !== tab;
@@ -734,11 +741,7 @@ function draw() {
   }
   $("server").hidden = !server;
   if (server) $("servers").hidden = true;
-  const busy = state.accounts.some((a) => a.result.busy);
-  const checked = Math.min(...state.accounts.map((a) => a.result.checked || 0));
-  $("updated").textContent = !state.accounts.length ? "" : busy ? "正在读取…" : checked ? ago(checked) + "更新" : "";
-  $("refresh").hidden = !state.accounts.length;
-  $("refresh").disabled = busy;
+  drawUpdated();
   drawProblems();
   if (server) return drawServer(server);
   ({ overview: drawOverview, servers: drawServers, costs: drawCosts, settings: drawSettings })[tab]();
@@ -766,6 +769,7 @@ async function load(quiet) {
   if (r.status !== 200 || next.error) throw Error(next.error || "读取失败");
   state = next;
   later();
+  drawUpdated(); // 内容没变，时间也在走
   // 没有变化时不重画，免得打断正在进行的操作。
   if (quiet && r.body === shown) return;
   if (quiet && tab === "settings" && $("settings").contains(document.activeElement) && document.activeElement.matches("input")) return;
