@@ -158,7 +158,29 @@ try {
   });
   assert.deepEqual(seen, { scrolls: true, whole: true, foot: true });
   await shot(a, "peek");
-  await a.click("订阅 少数派", a.view.locator("#box"));
+  // 点空白关闭；点框里、从框里拖到外面都不关
+  const box = a.view.locator("#box"), mouse = a.tab.mouse, edge = await box.boundingBox();
+  await mouse.click(edge.x + 6, edge.y + 6);
+  await mouse.move(edge.x + 40, edge.y + 30);
+  await mouse.down();
+  await mouse.move(5, 5);
+  await mouse.up();
+  assert.ok(await box.isVisible());
+  await mouse.click(5, 5);
+  await box.waitFor({ state: "hidden" });
+  // 填了内容的不关
+  await a.click("添加订阅");
+  await a.view.getByLabel("网站或订阅地址").fill("half");
+  await mouse.click(5, 5);
+  assert.equal(await a.view.getByLabel("网站或订阅地址").inputValue(), "half");
+  assert.ok(await box.isVisible());
+  await a.click("取消");
+  await a.click("添加订阅");
+  await mouse.click(5, 5);
+  await box.waitFor({ state: "hidden" });
+  await a.click("预览 少数派");
+  await a.sees("派文一");
+  await a.click("订阅 少数派", box);
   await a.sees("已订阅，放在「科技」分组");
   await a.click("查看 少数派");
   await a.item("派文一").waitFor();

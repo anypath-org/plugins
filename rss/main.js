@@ -37,6 +37,7 @@ function copy(text) {
 }
 
 // 对话框。draw(close) 返回内容；关闭后以 close 的参数完成。
+// 点外面的空白也关闭；已经填了内容的不关，免得误点丢掉。
 function dialog(title, draw, style = "") {
   return new Promise((done) => {
     const box = $("box");
@@ -48,6 +49,19 @@ function dialog(title, draw, style = "") {
     box.className = style;
     box.replaceChildren(el("h3", { id: "box-title", textContent: title }), draw(close));
     box.oncancel = () => done();
+    const outside = (e) => {
+      const r = box.getBoundingClientRect();
+      return e.target === box && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom);
+    };
+    // 按下和松开都在外面才算，在框里选文字拖到外面不算。
+    let pressed = false,
+      edited = false;
+    // 不能返回 false，那会取消勾选框的点击。
+    box.oninput = () => void (edited = true);
+    box.onpointerdown = (e) => void (pressed = outside(e));
+    box.onclick = (e) => {
+      if (pressed && !edited && outside(e)) close();
+    };
     box.showModal();
     box.querySelector("[data-first]")?.focus();
   });
