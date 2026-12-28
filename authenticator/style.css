@@ -332,6 +332,31 @@ dialog::backdrop {
   list-style: disc;
   color: var(--muted);
 }
+.found {
+  display: grid;
+  gap: 8px;
+  max-height: 40vh;
+  overflow: auto;
+}
+.found li {
+  display: grid;
+  overflow-wrap: anywhere;
+}
+.found .left span {
+  color: var(--muted);
+}
+.body textarea {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+  color: inherit;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 12px;
+}
 .tick {
   display: flex;
   gap: 8px;

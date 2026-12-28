@@ -193,7 +193,7 @@ const plain = (s) => {
   }
 };
 // 一条链接或一个二维码的内容，得到 { items, batch }。batch 是 Google 导出分成多张时的进度。
-function parse(text) {
+function parse(text, make = account) {
   text = text.trim();
   const export_ = text.match(/^otpauth-migration:\/\/offline\/?\?(.*)$/is);
   if (export_) return migration(new URLSearchParams(export_[1]).get("data") ?? "");
@@ -203,7 +203,7 @@ function parse(text) {
   const number = (k) => (q.has(k) ? Number(q.get(k)) : undefined);
   return {
     items: [
-      account({
+      make({
         type: link[1].toLowerCase(),
         secret: q.get("secret") ?? "",
         ...label(plain(link[2]), q.get("issuer")),
@@ -283,6 +283,74 @@ function migration(data) {
   }
   if (!items.length) throw Error(tr("导出的二维码里没有可用的账号"));
   return { items, batch: batch.size > 1 ? batch : undefined, skipped };
+}
+
+// ---- 从其他验证器导入 ----
+
+// Chrome 扩展 Authenticator 导出的 JSON 里的一项。hex 类的密钥是十六进制。
+function extension(e) {
+  const hex = e.type === "hex" || e.type === "hhex";
+  let secret = String(e.secret ?? "");
+  if (hex) {
+    if (!/^([0-9a-f]{2})+$/i.test(secret)) throw Error(tr("密钥不是有效的十六进制"));
+    secret = base32(Uint8Array.from(secret.match(/../g), (b) => parseInt(b, 16)));
+  }
+  return {
+    type: { hex: "totp", hhex: "hotp" }[e.type] ?? e.type,
+    secret,
+    // 「::」后面是扩展用来匹配网址的。
+    issuer: String(e.issuer ?? "").split("::")[0],
+    name: e.account,
+    algorithm: e.algorithm || undefined,
+    digits: e.digits ? Number(e.digits) : undefined,
+    period: e.period ? Number(e.period) : undefined,
+    counter: e.counter ? Number(e.counter) : undefined,
+  };
+}
+// 文件或粘贴的内容，得到 { items, skipped }；skipped 是没法导入的名称和原因。
+function imported(text) {
+  text = text.replace(/^\ufeff/, "").trim();
+  if (!text) throw Error(tr("内容是空的"));
+  const items = new Map();
+  const skipped = [];
+  const put = (i) => items.has(i.id) || items.set(i.id, i);
+  // 没有名称的也要导入，否则会不知不觉少一个。
+  const named = (i) => account(short(i.issuer) || short(i.name) ? i : { ...i, name: tr("未命名") });
+  const attempt = (name, run) => {
+    try {
+      run();
+    } catch (e) {
+      skipped.push({ name: short(name) || tr("未命名"), why: e.message });
+    }
+  };
+  if (/^[{[]/.test(text)) {
+    let file;
+    try {
+      file = JSON.parse(text);
+    } catch {
+      throw Error(tr("文件内容不完整，请重新导出"));
+    }
+    if (file.anypath) throw Error(tr("这是 AnyPath 的加密备份，请用「从 AnyPath 备份恢复」"));
+    const all = Object.values(file).filter((e) => e && typeof e === "object");
+    if (all.some((e) => e.dataType === "EncOTPStorage" || e.dataType === "Key" || e.encrypted === true))
+      throw Error(tr("这个文件是加密的，暂时读不了。请在原来的验证器里改用不加密的导出，通常是 .txt 文件。"));
+    const known = all.filter((e) => typeof e.secret === "string" && typeof e.type === "string");
+    if (!known.length) throw Error(tr("认不出这个文件。请导出成每行一个 otpauth:// 链接的文本，再试一次。"));
+    for (const e of known) attempt([String(e.issuer ?? "").split("::")[0], e.account].filter(Boolean).join(" "), () => put(named(extension(e))));
+  } else {
+    // 一行一个；粘贴到单行输入框时换行会丢，所以按链接的开头分开。
+    const links = text.replace(/otpauth(-migration)?:\/\//gi, "\n$&").split(/[\r\n]+/).map((l) => l.trim()).filter((l) => /^otpauth(-migration)?:\/\//i.test(l));
+    if (!links.length) throw Error(tr("里面没有 otpauth:// 开头的链接"));
+    for (const l of links) {
+      const name = plain(l.match(/^otpauth:\/\/[^/?]+\/?([^?]*)/i)?.[1] ?? "");
+      attempt(name, () => {
+        const r = parse(l, named);
+        r.items.forEach(put);
+        if (r.skipped) skipped.push({ name: tr("Google 导出的 {0} 个账号", r.skipped), why: tr("不支持这种验证码") });
+      });
+    }
+  }
+  return { items: [...items.values()], skipped };
 }
 
 // ---- 保存与合并 ----

@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import "../language.js";
 
 const src = readFileSync(new URL("logic.js", import.meta.url), "utf8");
-export const logic = new Function(src + "\nreturn { sha1, sha256, sha512, hmac, base32, unbase32, code, step, left, spaced, account, parse, linkOf, clean, merge, same, listed, found };")();
+export const logic = new Function(src + "\nreturn { sha1, sha256, sha512, hmac, base32, unbase32, code, step, left, spaced, account, parse, linkOf, imported, clean, merge, same, listed, found };")();
 const L = logic;
 const hex = (b) => Buffer.from(b).toString("hex");
 for (let n = 0; n < 300; n++) {
@@ -76,6 +76,37 @@ assert.deepEqual([alice.secret, ...pick(alice).slice(0, 3)], ["JBSWY3DPEHPK3PXP"
 assert.equal(L.parse(decodeURIComponent(exported(list))).items.length, 3);
 bad(exported(list).slice(0, 80), /不完整/);
 bad(exported([]), /没有可用/);
+
+// 从其他验证器导入：每行一个链接（Chrome 扩展 Authenticator 的 authenticator.txt，CRLF 换行）
+const two = "otpauth://totp/GitHub:me%40example.org?secret=JBSWY3DPEHPK3PXP&issuer=GitHub";
+const lines = [two, "otpauth://hotp/old?secret=MFRGGZDF&counter=7", "otpauth://totp/?secret=NBSWY3DP", "otpauth://totp/Bad?secret=018", two, "随手写的一行"];
+for (const text of [lines.join("\r\n") + "\r\n", "\ufeff" + lines.join("\n")]) {
+  const r = L.imported(text);
+  assert.deepEqual(r.items.map(pick), [["GitHub", "me@example.org", "totp", 6, 30, "SHA1", 0], ["", "old", "hotp", 6, 30, "SHA1", 7], ["", "未命名", "totp", 6, 30, "SHA1", 0]]);
+  assert.deepEqual(r.skipped.map((s) => s.name), ["Bad"]);
+}
+// 换行丢了也能分开；Google 的导出链接也行
+assert.equal(L.imported(two + "otpauth://totp/b?secret=MFRGGZDF").items.length, 2);
+const google = L.imported(exported(list));
+assert.deepEqual([google.items.length, google.skipped.length], [3, 1]);
+// 自己复制出去的文本能原样回来
+const mine = [...google.items, ...L.imported(lines.join("\n")).items];
+assert.deepEqual(L.imported(mine.map(L.linkOf).join("\n")).items, mine);
+// 扩展的 JSON：有 Steam 或暴雪账号时的导出
+const raw = (o) => ({ encrypted: false, hash: "h", index: 0, type: "totp", secret: "JBSWY3DPEHPK3PXP", ...o });
+const json = (o) => JSON.stringify(o, null, 2).replace(/\n/g, "\r\n");
+const fromJson = L.imported(json({ a: raw({ issuer: "GitHub::github.com", account: "me" }), b: raw({ type: "hhex", secret: "48656c6c6f", account: "hex", counter: 3, digits: 8, algorithm: "SHA256" }), c: raw({ type: "steam", issuer: "Steam", account: "玩家" }), d: raw({ secret: "MFRGGZDF", account: "p", period: 60 }) }));
+assert.deepEqual(fromJson.items.map(pick), [["GitHub", "me", "totp", 6, 30, "SHA1", 0], ["", "hex", "hotp", 8, 30, "SHA256", 3], ["", "p", "totp", 6, 60, "SHA1", 0]]);
+assert.equal(fromJson.items[1].secret, L.base32(Buffer.from("Hello")));
+assert.deepEqual(fromJson.skipped.map((s) => s.name), ["Steam 玩家"]);
+const refuses = (text, why) => assert.throws(() => L.imported(text), why);
+refuses(json({ k: { dataType: "Key", id: "k", salt: "s", hash: "h", version: 3 }, a: { dataType: "EncOTPStorage", keyId: "k", data: "x", index: 0 } }), /是加密的/);
+refuses(json({ a: raw({ encrypted: true, secret: "U2FsdGVk" }) }), /是加密的/);
+refuses(json({ anypath: "plugin-backup", version: 1 }), /AnyPath 的加密备份/);
+refuses(json({ a: 1 }), /认不出/);
+refuses("{", /不完整/);
+refuses(" \r\n", /空的/);
+refuses("JBSWY3DP", /没有 otpauth/);
 
 // 合并：两边结果一致，删除不会复活，次数取大的
 const item = (o, rev, by, more = {}) => ({ ...L.account({ secret: "JBSWY3DP", name: "n", ...o }), order: 1, rev, by, ...more });

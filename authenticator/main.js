@@ -212,7 +212,7 @@ function draw() {
       : [
           el("h2", { textContent: tr("还没有账号") }),
           hint(tr("在网站的安全设置里开启两步验证，它会给出一张二维码，用这里扫一下。也可以导入 Google 身份验证器导出的二维码。")),
-          el("div", { className: "row" }, button(tr("添加账号"), () => add(), "primary"), button(tr("从备份恢复"), restore), state.sync.on ? null : button(tr("从其他设备同步"), startSync)),
+          el("div", { className: "row" }, button(tr("添加账号"), () => add(), "primary"), button(tr("从其他验证器导入"), () => bring()), button(tr("从 AnyPath 备份恢复"), restore), state.sync.on ? null : button(tr("从其他设备同步"), startSync)),
         ]),
   );
   notice();
@@ -342,9 +342,17 @@ function add() {
       },
       "primary wide",
     );
+    const several = button(tr("从其他验证器导入"), () => bring(), "wide");
     const secret = field(tr("密钥或链接"), { placeholder: tr("网站显示的一串字母和数字"), autocapitalize: "none" }),
       site = field(tr("网站"), { placeholder: "GitHub", maxLength: 100 }),
       name = field(tr("账号"), { placeholder: "me@example.com", maxLength: 100 });
+    // 一次粘贴了几个链接。
+    secret.input.addEventListener("paste", (e) => {
+      const text = e.clipboardData?.getData("text") ?? "";
+      if ((text.match(/otpauth(-migration)?:\/\//gi) ?? []).length < 2) return;
+      e.preventDefault();
+      bring(text);
+    });
     const pick = (label, options) => {
       const s = el("select", {}, ...options.map(([v, t]) => el("option", { value: v, textContent: t })));
       return { input: s, node: el("label", { className: "field" }, el("span", { textContent: label }), s) };
@@ -381,6 +389,7 @@ function add() {
       { className: "body" },
       scan,
       hint(tr("网站的二维码，或 Google 身份验证器「转移账号」导出的二维码。")),
+      several,
       note,
       el("div", { className: "or", textContent: tr("或手动填写") }),
       secret.node,
@@ -392,6 +401,125 @@ function add() {
     onEnter(body, save);
     return body;
   });
+}
+
+// ---- 从其他验证器导入 ----
+
+const fullName = (i) => [i.issuer, i.name].filter(Boolean).join(" · ");
+// 先选文件或粘贴，再核对列表。given 是已经粘贴的内容。
+async function bring(given) {
+  let text = given ?? "",
+    error = "";
+  for (;;) {
+    let got;
+    if (text) {
+      try {
+        got = imported(text);
+      } catch (e) {
+        error = said(e);
+      }
+    }
+    if (!got) {
+      text = await source(text, error);
+      if (!text) return;
+      error = "";
+      continue;
+    }
+    const answer = await review(got);
+    if (!answer) return;
+    if (answer === "back") {
+      text = "";
+      continue;
+    }
+    try {
+      return toast(tr("已添加 {0} 个账号", await join(got.items)));
+    } catch (e) {
+      return failed(e);
+    }
+  }
+}
+function source(text, error) {
+  return dialog(tr("从其他验证器导入"), (close) => {
+    const note = el("p", { className: "note error", hidden: !error, textContent: error });
+    note.setAttribute("role", "alert");
+    const say = (t) => {
+      note.textContent = t;
+      note.hidden = !t;
+    };
+    const file = el("input", { type: "file", hidden: true });
+    file.setAttribute("aria-label", tr("选择文件"));
+    file.onchange = async () => {
+      const f = file.files[0];
+      file.value = "";
+      if (!f) return;
+      if (f.size > 1024 * 1024) return say(tr("文件过大，应在 1 MB 以内"));
+      try {
+        // 空文件也要说明原因。
+        close((await f.text()) || " ");
+      } catch {
+        say(tr("读不了这个文件"));
+      }
+    };
+    // 出错的内容可能是整个文件，不再显示出来。
+    const area = el("textarea", { rows: 4, spellcheck: false, placeholder: "otpauth://totp/…" });
+    area.setAttribute("aria-label", tr("粘贴链接，每行一个"));
+    return el(
+      "div",
+      { className: "body" },
+      hint(tr("可以导入每行一个 otpauth:// 链接的文本，很多验证器都能这样导出。Chrome 扩展 Authenticator 的 .txt 和不加密的 .json 也可以。")),
+      button(tr("选择文件"), () => file.click(), "primary wide"),
+      file,
+      note,
+      el("div", { className: "or", textContent: tr("或粘贴链接，每行一个") }),
+      area,
+      el("div", { className: "row end" }, button(tr("取消"), () => close()), button(tr("下一步"), () => (area.value.trim() ? close(area.value) : say(tr("请选择文件或粘贴链接"))))),
+    );
+  });
+}
+function review({ items, skipped }) {
+  const have = (i) => state.items[i.id] && !state.items[i.id].gone;
+  const fresh = items.filter((i) => !have(i)).length;
+  return dialog(tr("核对账号"), (close) =>
+    el(
+      "div",
+      { className: "body" },
+      el("p", { textContent: fresh ? tr("将添加 {0} 个账号", fresh) : tr("没有可以添加的账号") }),
+      el(
+        "ul",
+        { className: "found" },
+        items.map((i) => el("li", {}, el("span", { textContent: fullName(i) }), have(i) ? el("small", { textContent: tr("已有，跳过") }) : null)),
+        skipped.map((s) => el("li", { className: "left" }, el("span", { textContent: s.name }), el("small", { textContent: tr("不能导入：{0}", s.why) }))),
+      ),
+      hint(tr("导出的文件里有全部密钥。确认验证码能登录后，记得删掉它。")),
+      el("div", { className: "row end" }, button(tr("返回"), () => close("back")), fresh ? button(tr("添加"), () => close("add"), "primary") : button(tr("关闭"), () => close(), "primary")),
+    ),
+  );
+}
+// 通用的文本。插件不能存文件，所以复制出去，由用户粘贴保存。
+function plainText() {
+  const all = listed(state.items);
+  const text = all.map(linkOf).join("\n");
+  return dialog(tr("复制为通用文本"), (close) =>
+    el(
+      "div",
+      { className: "body" },
+      el("p", { textContent: tr("把 {0} 个账号复制成每行一个的 otpauth:// 链接，可以导入很多别的验证器，或粘贴到文本文件里保存。", all.length) }),
+      el("p", { className: "note error", textContent: tr("内容没有加密，谁拿到都能生成你的验证码。不要发给别人，用完就删掉，并清空剪贴板。") }),
+      el(
+        "div",
+        { className: "row end" },
+        button(tr("取消"), () => close()),
+        button(
+          tr("复制"),
+          () => {
+            close();
+            copy(text);
+          },
+          "primary",
+        ),
+      ),
+    ),
+  );
 }
 
 // ---- 备份 ----
@@ -591,7 +719,10 @@ async function settings() {
         : [hint(tr("默认关闭。开启后在你的电脑和手机间同步，服务器只保存密文。")), el("div", { className: "row" }, button(tr("开启同步"), startSync, "primary"))]),
       el("h3", { textContent: tr("加密备份") }),
       hint(tr("把全部账号导出成一个用密码加密的文件。恢复时只加入本机没有的账号。")),
-      el("div", { className: "row" }, has ? button(tr("导出备份"), backup) : null, button(tr("从备份恢复"), restore)),
+      el("div", { className: "row" }, has ? button(tr("导出备份"), backup) : null, button(tr("从 AnyPath 备份恢复"), restore)),
+      el("h3", { textContent: tr("其他验证器") }),
+      hint(tr("用每行一个链接的通用文本，和别的验证器互相转移账号。")),
+      el("div", { className: "row" }, button(tr("从其他验证器导入"), () => bring()), has ? button(tr("复制为通用文本"), plainText) : null),
     );
   };
   redraw();

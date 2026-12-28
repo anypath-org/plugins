@@ -180,7 +180,7 @@ anypath-agent plugin exec org.anypath.business.forward close <编号>
 
 ## 两步验证器（AnyPath 1.0.13 起）
 
-官方网页插件「两步验证器」（`org.anypath.business.authenticator`），需求与取舍见主仓库 `openspec/changes/authenticator-plugin`。账号由 AnyPath 加密保存在本机，可选用账号的同步密钥加密后同步，插件拿不到密钥（主仓库 `openspec/changes/sync-key`）。电脑和 Android 可用，浏览器不行。
+官方网页插件「两步验证器」（`org.anypath.business.authenticator`），需求与取舍见主仓库 `openspec/changes/authenticator-plugin`。账号由 AnyPath 加密保存在本机，可选用账号的同步密钥加密后同步，插件拿不到密钥（主仓库 `openspec/changes/sync-key`）。电脑和 Android 可用，浏览器不行。可从其他验证器导入每行一个链接的文本和 Chrome 扩展 Authenticator 不加密的 JSON。
 
 - [authenticator](authenticator/)：`logic.js` 是验证码、链接和导出二维码的解析、合并，都是纯函数；`main.js` 是界面和同步。
 

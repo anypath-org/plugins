@@ -319,13 +319,61 @@ try {
   await until(async () => !(await a.view.locator("#notice").isVisible()));
   await shot(a, "settings");
 
+  // 从其他验证器导入：说明原因可重试；核对后才加入；再导入时跳过已有的
+  const other = await open({ name: "o" }, { width: 360, theme: dark });
+  await other.click("从其他验证器导入");
+  await shot(other, "bring");
+  await other.fits();
+  const file = other.view.locator("input[type=file]");
+  const give = (name, text) => file.setInputFiles({ name, mimeType: "text/plain", buffer: Buffer.from(text) });
+  await give("authenticator.json", JSON.stringify({ k: { dataType: "Key", id: "k" } }));
+  await other.sees("这个文件是加密的");
+  await shot(other, "bring-encrypted");
+  await give("empty.txt", "");
+  await other.sees("内容是空的");
+  const lines = [link("GitHub:me", "JBSWY3DPEHPK3PXP", "&issuer=GitHub"), link("Very long name for a narrow screen:somebody.with.a.long.address@example.org", "MFRGGZDF"), link("坏的", "018")];
+  await give("authenticator.txt", lines.join("\r\n"));
+  await other.sees("将添加 2 个账号");
+  await other.sees("不能导入：");
+  assert.equal(other.d.text, "", "核对之前不保存");
+  await shot(other, "review");
+  await other.fits();
+  await other.click("返回");
+  await other.view.getByLabel("粘贴链接，每行一个").fill(lines[0]);
+  await other.click("下一步");
+  await other.sees("将添加 1 个账号");
+  await other.click("添加");
+  await same(other, ["GitHub"]);
+  // 往单行输入框里粘贴几行，直接进入核对
+  await other.click("添加");
+  await other.view.getByLabel("密钥或链接").evaluate((input, text) => {
+    const data = new DataTransfer();
+    data.setData("text/plain", text);
+    input.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  }, lines.join("\n"));
+  await other.sees("已有，跳过");
+  await other.click("添加");
+  await until(async () => (await other.names()).length === 2);
+  // 复制为通用文本
+  await other.click("同步与备份");
+  await shot(other, "bring-settings");
+  await other.click("复制为通用文本");
+  await other.sees("内容没有加密");
+  await shot(other, "plain");
+  await other.view.locator("body").evaluate(() => document.addEventListener("copy", () => (window.copied = document.activeElement.value), true));
+  await other.click("复制");
+  await other.sees("已复制");
+  const copied = await other.view.locator("body").evaluate(() => window.copied);
+  assert.equal(logic.imported(copied).items.length, 2);
+  await other.close();
+
   // 备份：恢复只加入没有的
   await a.click("导出备份");
   await a.sees("已导出：");
-  await a.click("从备份恢复");
+  await a.click("从 AnyPath 备份恢复");
   await a.sees("备份里的账号都已经有了");
   const fresh = await open({ name: "f", file: a.d.file });
-  await fresh.click("从备份恢复");
+  await fresh.click("从 AnyPath 备份恢复");
   await until(async () => (await fresh.names()).length === 5);
   const [x, y] = [a, fresh].map((w) => logic.listed(JSON.parse(w.d.text).items).map((i) => [i.issuer, i.name, i.secret, i.counter]));
   assert.deepEqual(x, y);
