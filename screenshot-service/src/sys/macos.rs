@@ -11,8 +11,15 @@ use core_graphics::event::CGEvent;
 use core_graphics::event_source::{CGEventSource, CGEventSourceStateID};
 use core_graphics::geometry::{CGPoint, CGRect, CGSize};
 use core_graphics::window::*;
+use core_graphics::base::{kCGBitmapByteOrder32Little, kCGImageAlphaNoneSkipFirst, kCGRenderingIntentDefault};
+use core_graphics::color_space::CGColorSpace;
+use core_graphics::data_provider::CGDataProvider;
+use core_graphics::image::CGImage;
+use foreign_types::ForeignType;
 use objc2::rc::Retained;
-use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication, NSView, NSWindow, NSWindowCollectionBehavior, NSWorkspace};
+use objc2::runtime::AnyObject;
+use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication, NSView, NSWindow, NSWindowAnimationBehavior, NSWindowCollectionBehavior, NSWorkspace};
+use objc2_quartz_core::{CALayer, CATransaction};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -141,8 +148,12 @@ pub fn attributes(a: WindowAttributes, _: Role) -> WindowAttributes {
     a.with_has_shadow(false).with_accepts_first_mouse(true)
 }
 
-pub fn show(w: &Window, role: Role) {
+pub fn show(w: &Window, role: Role, paint: impl FnOnce()) {
+    paint();
     if let Some(n) = ns_window(w) {
+        // The system lets new windows grow into place, which looks as if the
+        // screen itself did.
+        n.setAnimationBehavior(NSWindowAnimationBehavior::None);
         // Above the menu bar and the Dock, in every space, also beside a
         // program in full screen.
         n.setLevel(if role == Role::Overlay { 1000 } else { 1001 });
@@ -155,6 +166,71 @@ pub fn show(w: &Window, role: Role) {
     }
     w.set_visible(true);
 }
+/// A picture as large as the display, in pieces. The system takes a whole
+/// image at a time, and one of a whole display is too much for every movement
+/// of the pointer; this way it gets only the pieces that changed.
+pub struct Tiles {
+    root: Retained<CALayer>,
+    scale: f64,
+    tiles: Vec<(Rect, Retained<CALayer>)>,
+}
+const TILE: usize = 256;
+impl Tiles {
+    pub fn new(w: &Window) -> Option<Self> {
+        let RawWindowHandle::AppKit(h) = w.window_handle().ok()?.as_raw() else { return None };
+        let view = unsafe { h.ns_view.cast::<NSView>().as_ref() };
+        view.setWantsLayer(true);
+        Some(Self { root: view.layer()?, scale: w.scale_factor(), tiles: Vec::new() })
+    }
+    fn cut(&mut self, img: &Img) {
+        // Whether the layer counts from the top.
+        let down = self.root.contentsAreFlipped();
+        let s = self.scale;
+        for y in (0..img.h).step_by(TILE) {
+            for x in (0..img.w).step_by(TILE) {
+                let r = Rect::new(x as i32, y as i32, TILE as i32, TILE as i32).clip(&img.rect());
+                let l = CALayer::new();
+                let top = if down { r.y } else { img.h as i32 - r.bottom() };
+                l.setFrame(objc2_foundation::NSRect::new(
+                    objc2_foundation::NSPoint::new(r.x as f64 / s, top as f64 / s),
+                    objc2_foundation::NSSize::new(r.w as f64 / s, r.h as f64 / s),
+                ));
+                l.setContentsScale(s);
+                l.setOpaque(true);
+                self.root.addSublayer(&l);
+                self.tiles.push((r, l));
+            }
+        }
+    }
+    pub fn show(&mut self, img: &Img, changed: &[Rect]) {
+        CATransaction::begin();
+        // Otherwise every change fades in.
+        CATransaction::setDisableActions(true);
+        let first = self.tiles.is_empty();
+        if first {
+            self.cut(img);
+        }
+        let space = CGColorSpace::create_device_rgb();
+        for (r, layer) in &self.tiles {
+            if !first && changed.iter().all(|c| c.clip(r).is_empty()) {
+                continue;
+            }
+            let (w, h) = (r.w as usize, r.h as usize);
+            let mut data = Vec::with_capacity(w * h * 4);
+            for y in r.y as usize..r.bottom() as usize {
+                for p in img.row(y)[r.x as usize * 4..r.right() as usize * 4].chunks_exact(4) {
+                    data.extend_from_slice(&[p[2], p[1], p[0], 255]);
+                }
+            }
+            let data = CGDataProvider::from_buffer(std::sync::Arc::new(data));
+            let image = CGImage::new(w, h, 8, 32, w * 4, &space, kCGBitmapByteOrder32Little | kCGImageAlphaNoneSkipFirst, &data, false, kCGRenderingIntentDefault);
+            // The layer keeps the image.
+            unsafe { layer.setContents(Some(&*(image.as_ptr() as *const AnyObject))) };
+        }
+        CATransaction::commit();
+    }
+}
+
 pub fn show_page(w: &Window) {
     w.set_visible(true);
 }

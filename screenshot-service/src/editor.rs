@@ -131,7 +131,20 @@ pub struct Editor {
     edit: Option<Edit>,
     toast: Option<String>,
     pub dirty: bool,
+    /// What the window shows, and what `update` needs to know of it.
+    frame: Img,
+    shown: Option<Rect>,
+    ink: Vec<Ink>,
+    /// Where something lies over the picture: lines, labels, the bar.
+    over: Vec<Rect>,
+    /// The visible part of a long screenshot at the size it is shown.
+    seen: Option<(Rect, f32, Img)>,
 }
+
+/// An object as painted: the area it may touch, itself, and for the outline
+/// around the chosen one or the caret in a text a number that tells them apart.
+#[derive(Clone, PartialEq)]
+struct Ink(Rect, Mark, usize);
 
 const SCRIM: [u8; 4] = [0, 0, 0, 120];
 const PANEL: [u8; 4] = [32, 34, 38, 250];
@@ -177,6 +190,11 @@ impl Editor {
             edit: None,
             toast: None,
             dirty: true,
+            frame: Img::default(),
+            shown: None,
+            ink: Vec::new(),
+            over: Vec::new(),
+            seen: None,
         }
     }
 
@@ -812,31 +830,108 @@ impl Editor {
 
     // Painting
 
-    pub fn render(&mut self, fonts: &mut Fonts) -> Img {
+    pub fn frame(&self) -> &Img {
+        &self.frame
+    }
+    /// Brings the frame up to date and returns the parts that changed. A
+    /// screen has many millions of pixels, so that while the pointer moves
+    /// only those around the old and the new place are painted.
+    pub fn update(&mut self, fonts: &mut Fonts) -> Vec<Rect> {
         self.dirty = false;
-        let mut img;
+        let mut img = std::mem::take(&mut self.frame);
+        let mut over = Vec::new();
+        let mut stale;
         if self.page {
             img = Img::new(self.w, self.h, [24, 25, 28]);
+            stale = vec![img.rect()];
             self.paint_page(&mut img, fonts);
         } else {
-            img = self.dim.clone();
-            if let Some(s) = self.sel.or_else(|| self.hovered()) {
-                let mut part = self.base.crop(s);
-                self.paint_marks(&mut part, View { origin: (s.x as f32, s.y as f32), scale: 1.0 }, fonts);
-                blit(&mut img, &part, s.x, s.y);
-                self.paint_frame(&mut img, s, fonts);
+            let shown = self.sel.or_else(|| self.hovered());
+            let ink = self.ink(fonts);
+            stale = std::mem::take(&mut self.over);
+            if img.px.is_empty() {
+                img = self.dim.clone();
+                stale = vec![img.rect()];
+            }
+            let (was, now) = (self.shown.unwrap_or_default(), shown.unwrap_or_default());
+            stale.extend(was.minus(&now));
+            stale.extend(now.minus(&was));
+            for i in 0..ink.len().max(self.ink.len()) {
+                let (a, b) = (self.ink.get(i), ink.get(i));
+                if a != b {
+                    stale.extend(a.map(|a| a.0));
+                    stale.extend(b.map(|b| b.0));
+                }
+            }
+            (self.shown, self.ink) = (shown, ink);
+            let all = img.rect();
+            stale = merge(stale.iter().map(|r| r.clip(&all)));
+            for r in &stale {
+                self.restore(&mut img, *r, fonts);
+            }
+            if let Some(s) = shown {
+                self.paint_frame(&mut img, s, fonts, &mut over);
             }
             if self.sel.is_none() && matches!(self.drag, Drag::None) {
                 let text = if self.long { "拖出或点选要滚动截取的区域 · Esc 取消" } else { "拖出区域，或点选窗口 · Esc 取消" };
-                self.label(&mut img, &crate::language::say(text), self.w as i32 / 2, self.px(56.0), 15.0, fonts);
+                over.push(self.label(&mut img, &crate::language::say(text), self.w as i32 / 2, self.px(56.0), 15.0, fonts));
             }
         }
-        self.paint_bar(&mut img, fonts);
+        self.paint_bar(&mut img, fonts, &mut over);
         if let Some(t) = &self.toast {
             let y = if self.page { self.h as i32 - self.px(48.0) } else { self.px(96.0) };
-            self.label(&mut img, t, self.w as i32 / 2, y, 15.0, fonts);
+            over.push(self.label(&mut img, t, self.w as i32 / 2, y, 15.0, fonts));
         }
-        img
+        let all = img.rect();
+        stale.extend(over.iter().map(|r| r.clip(&all)));
+        (self.frame, self.over) = (img, over);
+        merge(stale.into_iter())
+    }
+    /// The objects on the picture and where they may have left a trace.
+    fn ink(&self, fonts: &mut Fonts) -> Vec<Ink> {
+        let mut list: Vec<(Mark, usize)> = Vec::new();
+        for (i, m) in self.marks.list.iter().enumerate() {
+            if self.edit.as_ref().is_none_or(|e| e.index != Some(i)) {
+                list.push((m.clone(), 0));
+            }
+        }
+        if let Drag::Draw(m) = &self.drag {
+            list.push((m.clone(), 0));
+        }
+        if let Some(e) = &self.edit {
+            list.push((e.shown(), 2 + e.caret + e.compose.len()));
+        } else if let Some(m) = self.chosen.and_then(|i| self.marks.list.get(i)) {
+            list.push((m.clone(), 1));
+        }
+        list.into_iter()
+            .enumerate()
+            .map(|(i, (m, k))| match self.ink.get(i) {
+                Some(old) if old.1 == m && old.2 == k => old.clone(),
+                _ => {
+                    let (a, b) = m.bounds(fonts);
+                    // Wide enough for the head of an arrow, the caret in an
+                    // empty text and the outline.
+                    let pad = m.size * 3.0 + 6.0 * self.ui + 8.0;
+                    let r = Rect::new((a.0 - pad) as i32, (a.1 - pad) as i32, (b.0 - a.0 + 2.0 * pad) as i32 + 1, (b.1 - a.1 + 2.0 * pad) as i32 + 1);
+                    Ink(r, m, k)
+                }
+            })
+            .collect()
+    }
+    /// Paints the picture and the objects on it anew, without what lies over
+    /// them.
+    fn restore(&self, img: &mut Img, r: Rect, fonts: &mut Fonts) {
+        copy(img, &self.dim, r);
+        let part = r.clip(&self.shown.unwrap_or_default());
+        if part.is_empty() {
+            return;
+        }
+        if self.ink.iter().all(|i| i.0.clip(&part).is_empty()) {
+            return copy(img, &self.base, part);
+        }
+        let mut p = self.base.crop(part);
+        self.paint_marks(&mut p, View { origin: (part.x as f32, part.y as f32), scale: 1.0 }, fonts);
+        blit(img, &p, part.x, part.y);
     }
 
     fn paint_marks(&self, img: &mut Img, view: View, fonts: &mut Fonts) {
@@ -870,7 +965,7 @@ impl Editor {
         }
     }
 
-    fn paint_page(&self, img: &mut Img, fonts: &mut Fonts) {
+    fn paint_page(&mut self, img: &mut Img, fonts: &mut Fonts) {
         let top = self.top();
         let (w, h) = (self.w, (self.h as i32 - top).max(1) as usize);
         let o = self.view.origin;
@@ -879,9 +974,12 @@ impl Editor {
         if r.is_empty() {
             return;
         }
-        let part = self.base.crop(r);
         let k = self.view.scale;
-        let mut part = part.resize((r.w as f32 * k).round() as usize, (r.h as f32 * k).round() as usize);
+        let mut part = match self.seen.take() {
+            Some((old, scale, img)) if (old, scale) == (r, k) => img,
+            _ => self.base.crop(r).resize((r.w as f32 * k).round() as usize, (r.h as f32 * k).round() as usize),
+        };
+        self.seen = Some((r, k, part.clone()));
         self.paint_marks(&mut part, View { origin: (r.x as f32, r.y as f32), scale: k }, fonts);
         let at = self.view.to((r.x as f32, r.y as f32));
         blit(img, &part, at.0.round() as i32, at.1.round() as i32 + top);
@@ -895,10 +993,11 @@ impl Editor {
         }
     }
 
-    fn paint_frame(&self, img: &mut Img, s: Rect, fonts: &mut Fonts) {
+    fn paint_frame(&self, img: &mut Img, s: Rect, fonts: &mut Fonts, over: &mut Vec<Rect>) {
         let t = self.px(2.0).max(1);
         let around = Rect::new(s.x - t, s.y - t, s.w + 2 * t, s.h + 2 * t);
         paint::frame(img, around, t, ACCENT);
+        over.extend(around.edges(2 * t));
         // A region that reaches the edge of the screen still shows one.
         if around.clip(&img.rect()) != around {
             paint::frame(img, s, t, ACCENT);
@@ -908,16 +1007,18 @@ impl Editor {
                 let (cx, cy) = ((s.x + s.w * x / 2) as f32, (s.y + s.h * y / 2) as f32);
                 paint::circle(img, cx, cy, 5.0 * self.ui, LIGHT);
                 paint::circle(img, cx, cy, 3.5 * self.ui, ACCENT);
+                let q = self.px(5.0) + 2;
+                over.push(Rect::new(cx as i32 - q, cy as i32 - q, 2 * q + 1, 2 * q + 1));
             }
         }
         let text = format!("{} × {}", s.w, s.h);
         let (w, _) = fonts.measure(&text, 13.0 * self.ui);
         let y = if s.y >= self.px(34.0) { s.y - self.px(20.0) } else { s.y + self.px(20.0) };
-        self.label(img, &text, s.x + w as i32 / 2 + self.px(10.0), y, 13.0, fonts);
+        over.push(self.label(img, &text, s.x + w as i32 / 2 + self.px(10.0), y, 13.0, fonts));
     }
 
-    /// A line of text on a dark ground, centred at `x`, `y`.
-    fn label(&self, img: &mut Img, text: &str, x: i32, y: i32, size: f32, fonts: &mut Fonts) {
+    /// A line of text on a dark ground, centred at `x`, `y`. Returns where.
+    fn label(&self, img: &mut Img, text: &str, x: i32, y: i32, size: f32, fonts: &mut Fonts) -> Rect {
         let size = size * self.ui;
         let (w, h) = fonts.measure(text, size);
         let (px, py) = (self.px(10.0), self.px(4.0));
@@ -926,13 +1027,15 @@ impl Editor {
         let r = Rect::new(left, y - h as i32 / 2 - py, width, h as i32 + 2 * py);
         paint::panel(img, r, 6.0 * self.ui, PANEL);
         fonts.draw(img, text, (r.x + px) as f32, (r.y + py) as f32, size, [240, 242, 245]);
+        r
     }
 
-    fn paint_bar(&self, img: &mut Img, fonts: &mut Fonts) {
+    fn paint_bar(&self, img: &mut Img, fonts: &mut Fonts, over: &mut Vec<Rect>) {
         let (panels, buttons) = self.layout();
         for p in &panels {
             paint::panel(img, *p, 8.0 * self.ui, PANEL);
         }
+        over.extend(&panels);
         let hover = self.button();
         for (r, b) in &buttons {
             let on = match b {
@@ -973,7 +1076,7 @@ impl Editor {
             let low = panels.iter().map(Rect::bottom).max().unwrap_or(0) + self.px(18.0);
             let high = panels.iter().map(|p| p.y).min().unwrap_or(0) - self.px(18.0);
             let y = if low + self.px(16.0) < self.h as i32 { low } else { high };
-            self.label(img, &crate::language::say(name(b)), r.x + r.w / 2, y, 13.0, fonts);
+            over.push(self.label(img, &crate::language::say(name(b)), r.x + r.w / 2, y, 13.0, fonts));
         }
     }
 }
@@ -1026,6 +1129,27 @@ pub fn blit(img: &mut Img, part: &Img, x: i32, y: i32) {
     }
 }
 
+/// Copies the part `r` between images of the same size.
+fn copy(to: &mut Img, from: &Img, r: Rect) {
+    for y in r.y as usize..r.bottom() as usize {
+        let i = (y * to.w + r.x as usize) * 4;
+        let n = r.w as usize * 4;
+        to.px[i..i + n].copy_from_slice(&from.px[i..i + n]);
+    }
+}
+/// Joins rectangles where that means no more pixels to paint.
+fn merge(list: impl Iterator<Item = Rect>) -> Vec<Rect> {
+    let mut out: Vec<Rect> = Vec::new();
+    let area = |r: &Rect| r.w as i64 * r.h as i64;
+    for mut r in list.filter(|r| !r.is_empty()) {
+        while let Some(i) = out.iter().position(|o| area(&o.join(&r)) <= area(o) + area(&r)) {
+            r = out.swap_remove(i).join(&r);
+        }
+        out.push(r);
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1040,9 +1164,41 @@ mod tests {
         }
         fn go(&mut self, i: Input) -> Option<Out> {
             let out = self.e.input(i, &mut self.fonts);
-            // Every state can be painted.
-            self.e.render(&mut self.fonts);
+            self.paint();
             out
+        }
+        /// Every state can be painted, and painting only what changed gives
+        /// the same picture as painting everything.
+        fn paint(&mut self) {
+            let before = self.e.frame.clone();
+            let changed = self.e.update(&mut self.fonts);
+            let quick = self.e.frame.clone();
+            if before.w == quick.w && before.h == quick.h {
+                for y in 0..quick.h {
+                    if before.row(y) != quick.row(y) {
+                        for x in (0..quick.w).filter(|x| before.at(*x, y) != quick.at(*x, y)) {
+                            assert!(changed.iter().any(|r| r.contains(x as f32, y as f32)), "changed but not reported: {x},{y}");
+                        }
+                    }
+                }
+            }
+            self.e.frame = Img::default();
+            self.e.update(&mut self.fonts);
+            // The edge of a curve that is painted in parts may come out a
+            // little lighter or darker; a trace of something else is not
+            // like that, and more.
+            let mut n = 0;
+            for y in 0..quick.h {
+                if quick.row(y) != self.e.frame.row(y) {
+                    for x in 0..quick.w {
+                        let d = quick.at(x, y).iter().zip(self.e.frame.at(x, y)).map(|(p, q)| p.abs_diff(q)).max().unwrap_or(0);
+                        assert!(d <= 64, "left over at {x},{y}: {:?} {:?}", quick.at(x, y), self.e.frame.at(x, y));
+                        n += (d > 8) as usize;
+                    }
+                }
+            }
+            assert!(n < 100, "{n} pixels left over");
+            self.e.frame = quick;
         }
         fn drag(&mut self, a: Point, b: Point) -> Option<Out> {
             self.go(Input::Move(a.0, a.1));
@@ -1063,10 +1219,70 @@ mod tests {
         }
         fn shot(&mut self, name: &str) {
             if let Ok(dir) = std::env::var("SHOTS") {
-                let img = self.e.render(&mut self.fonts);
+                self.e.update(&mut self.fonts);
+                let img = self.e.frame();
                 image::save_buffer(format!("{dir}/{name}.png"), &img.px, img.w as u32, img.h as u32, image::ExtendedColorType::Rgba8).unwrap();
             }
         }
+    }
+
+    #[test]
+    fn whatever_the_user_does_nothing_is_left_over() {
+        for seed in 1..5u32 {
+            let mut u = User::screen(vec![Rect::new(300, 200, 300, 200), Rect::new(-50, 100, 600, 500)], false);
+            // A picture on which every shift shows.
+            for (i, p) in u.e.base.px.chunks_exact_mut(4).enumerate() {
+                p[0] = (i % 251) as u8;
+                p[1] = (i / 1280 % 241) as u8;
+            }
+            u.e.dim = u.e.base.clone();
+            let all = u.e.dim.rect();
+            paint::block(&mut u.e.dim, all, SCRIM);
+            u.paint();
+            let mut s = seed;
+            let mut n = |m: u32| {
+                s ^= s << 13;
+                s ^= s >> 17;
+                s ^= s << 5;
+                s % m
+            };
+            for _ in 0..60 {
+                let (x, y) = (n(1280) as f32, n(800) as f32);
+                match n(10) {
+                    0..=3 => {
+                        u.drag((x, y), (n(1280) as f32, n(800) as f32));
+                    }
+                    4..=6 => {
+                        let b = u.e.layout().1;
+                        if !b.is_empty() {
+                            let b = b[n(b.len() as u32) as usize].1;
+                            u.press(b);
+                        }
+                    }
+                    7 => {
+                        u.go(Input::Text("文字 ok".into()));
+                    }
+                    8 => {
+                        u.go(Input::Key([Key::Delete, Key::Left, Key::Enter][n(3) as usize]));
+                    }
+                    _ => {
+                        u.go(Input::Move(x, y));
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn dragging_paints_a_small_part_of_the_screen() {
+        let mut u = User::screen(vec![], false);
+        u.drag((200.0, 150.0), (1000.0, 600.0));
+        u.go(Input::Move(500.0, 400.0));
+        u.go(Input::Down);
+        u.go(Input::Move(505.0, 403.0));
+        u.e.input(Input::Move(512.0, 407.0), &mut u.fonts);
+        let n: i32 = u.e.update(&mut u.fonts).iter().map(|r| r.w * r.h).sum();
+        assert!(n > 0 && n < 1280 * 800 / 10, "{n} pixels");
     }
 
     #[test]

@@ -3,7 +3,7 @@ use crate::img::{Img, Rect};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use std::path::{Path, PathBuf};
 use windows_sys::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
-use windows_sys::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DWMWA_TRANSITIONS_FORCEDISABLED, DwmFlush, DwmGetWindowAttribute, DwmSetWindowAttribute};
+use windows_sys::Win32::Graphics::Dwm::{DWMWA_CLOAK, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DWMWA_TRANSITIONS_FORCEDISABLED, DwmFlush, DwmGetWindowAttribute, DwmSetWindowAttribute};
 use windows_sys::Win32::Graphics::Gdi::*;
 use windows_sys::Win32::System::Com::CoTaskMemFree;
 use windows_sys::Win32::UI::Shell::{FOLDERID_Pictures, SHGetKnownFolderPath, ShellExecuteW};
@@ -121,8 +121,8 @@ pub fn attributes(a: WindowAttributes, _: Role) -> WindowAttributes {
     a.with_skip_taskbar(true)
 }
 
-/// Gives a window that is still hidden its final style and shows it.
-pub fn show(w: &Window, role: Role) {
+/// Gives a window that is still hidden its final style, paints and shows it.
+pub fn show(w: &Window, role: Role, paint: impl FnOnce()) {
     let Some(hwnd) = handle(w) else { return };
     let (p, s) = (w.outer_position().unwrap_or_default(), w.inner_size());
     unsafe {
@@ -130,6 +130,8 @@ pub fn show(w: &Window, role: Role) {
         SetWindowLongPtrW(hwnd, GWL_STYLE, (WS_POPUP | WS_CLIPSIBLINGS | WS_CLIPCHILDREN) as isize);
         let on: i32 = 1;
         DwmSetWindowAttribute(hwnd, DWMWA_TRANSITIONS_FORCEDISABLED as u32, &on as *const _ as _, 4);
+        // A hidden window cannot be painted; a cloaked one can.
+        DwmSetWindowAttribute(hwnd, DWMWA_CLOAK as u32, &on as *const _ as _, 4);
         let mut flags = SWP_FRAMECHANGED;
         if role == Role::Float {
             let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
@@ -143,6 +145,9 @@ pub fn show(w: &Window, role: Role) {
     // The device program starts us with hidden windows, which the first call
     // to ShowWindow of a process takes over; the second one counts.
     appear(hwnd, role == Role::Overlay);
+    paint();
+    let off: i32 = 0;
+    unsafe { DwmSetWindowAttribute(hwnd, DWMWA_CLOAK as u32, &off as *const _ as _, 4) };
 }
 fn appear(hwnd: HWND, active: bool) {
     let how = if active { SW_SHOW } else { SW_SHOWNOACTIVATE };

@@ -18,6 +18,7 @@ mod language;
 mod paint;
 mod stitch;
 mod store;
+mod surface;
 mod sys;
 mod text;
 

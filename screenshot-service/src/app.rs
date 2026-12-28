@@ -7,11 +7,11 @@ use crate::img::{Img, Rect};
 use crate::language::say;
 use crate::stitch::{Step, Stitcher};
 use crate::store::{Format, Store};
+use crate::surface::Surface;
 use crate::sys::{self, Front, Mon, Role};
 use crate::text::Fonts;
 use serde_json::{Value, json};
 use std::collections::HashMap;
-use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -23,12 +23,12 @@ use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::event::{ElementState, Ime, KeyEvent, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::{Key, ModifiersState, NamedKey};
-use winit::window::{Window, WindowId, WindowLevel};
+use winit::window::{CursorIcon, Window, WindowId, WindowLevel};
 
 pub enum Ask {
     State,
-    /// What to take, and how long to wait before.
-    Action(String, Duration),
+    /// What to take.
+    Action(String),
     Settings(Option<String>, Option<Format>),
     Open(String, bool),
     Permission,
@@ -78,7 +78,6 @@ enum View {
     Card(Card),
     Strip,
 }
-type Surface = softbuffer::Surface<Rc<Window>, Rc<Window>>;
 struct Win {
     window: Rc<Window>,
     surface: Surface,
@@ -92,6 +91,11 @@ struct Win {
     /// A notice disappears by itself.
     until: Option<Instant>,
     shown: PathBuf,
+    /// Painted but not in the window yet.
+    changed: Vec<Rect>,
+    /// What the system was told last; telling it takes time.
+    cursor: CursorIcon,
+    writing: bool,
 }
 
 /// A long screenshot being taken.
@@ -176,19 +180,16 @@ impl App {
             .with_inner_size(size);
         let window = el.create_window(sys::attributes(a, role)).map_err(|e| format!("未能打开截图窗口：{e}"))?;
         let id = self.adopt(window, view, mon, false)?;
-        let w = &self.wins[&id].window;
-        sys::show(w, role);
-        // Drawn at once, so that no empty window flashes.
-        self.paint(id);
+        let w = self.wins[&id].window.clone();
+        // Painted before it can be seen, so that no empty window flashes.
+        sys::show(&w, role, || self.paint(id));
         Ok(id)
     }
     fn adopt(&mut self, window: Window, view: View, mon: Mon, page: bool) -> Result<WindowId, String> {
         let window = Rc::new(window);
-        let surface = softbuffer::Context::new(window.clone())
-            .and_then(|c| Surface::new(&c, window.clone()))
-            .map_err(|e| format!("未能打开截图窗口：{e}"))?;
+        let surface = Surface::new(&window, !page && matches!(view, View::Editor(_)))?;
         let id = window.id();
-        self.wins.insert(id, Win { window, surface, view, mon, page, saving: false, closing: false, until: None, shown: PathBuf::new() });
+        self.wins.insert(id, Win { window, surface, view, mon, page, saving: false, closing: false, until: None, shown: PathBuf::new(), changed: Vec::new(), cursor: CursorIcon::Default, writing: false });
         Ok(id)
     }
 
@@ -196,24 +197,15 @@ impl App {
         self.fonts();
         let (Some(win), Some(fonts)) = (self.wins.get_mut(&id), self.fonts.as_mut()) else { return };
         let size = win.window.inner_size();
-        let (Some(w), Some(h)) = (NonZeroU32::new(size.width), NonZeroU32::new(size.height)) else { return };
         let img = match &mut win.view {
-            View::Editor(e) => e.render(fonts),
+            View::Editor(e) => {
+                win.changed.extend(e.update(fonts));
+                return win.surface.show(&win.window, e.frame(), &std::mem::take(&mut win.changed));
+            }
             View::Card(c) => c.render(fonts),
             View::Strip => Img::new(size.width as usize, size.height as usize, [0, 166, 138]),
         };
-        if win.surface.resize(w, h).is_err() {
-            return;
-        }
-        let Ok(mut buffer) = win.surface.buffer_mut() else { return };
-        let (w, h) = (w.get() as usize, h.get() as usize);
-        for y in 0..h.min(img.h) {
-            for (to, p) in buffer[y * w..(y + 1) * w].iter_mut().zip(img.row(y).chunks_exact(4)) {
-                *to = (p[0] as u32) << 16 | (p[1] as u32) << 8 | p[2] as u32;
-            }
-        }
-        win.window.pre_present_notify();
-        let _ = buffer.present();
+        win.surface.show(&win.window, &img, &[img.rect()]);
     }
 
     // The course of a screenshot
@@ -492,9 +484,15 @@ impl App {
             }
         }
         let out = e.input(input, fonts);
-        win.window.set_cursor(e.cursor());
+        if win.cursor != e.cursor() {
+            win.cursor = e.cursor();
+            win.window.set_cursor(win.cursor);
+        }
         let caret = e.caret(fonts);
-        win.window.set_ime_allowed(caret.is_some());
+        if win.writing != caret.is_some() {
+            win.writing = caret.is_some();
+            win.window.set_ime_allowed(win.writing);
+        }
         if let Some(c) = caret {
             win.window.set_ime_cursor_area(PhysicalPosition::new(c.x, c.y), PhysicalSize::new(c.w as u32, c.h as u32));
         }
@@ -578,15 +576,7 @@ impl App {
                     "permitted": sys_permitted(), "recent": recent,
                 }))
             }
-            Ask::Action(a, wait) if !wait.is_zero() => {
-                let proxy = self.proxy.clone();
-                std::thread::spawn(move || {
-                    std::thread::sleep(wait);
-                    let _ = proxy.send_event(Msg::Later(a));
-                });
-                Reply::Ok(json!({}))
-            }
-            Ask::Action(a, _) => self.act(el, &a).into(),
+            Ask::Action(a) => self.act(el, &a).into(),
             Ask::Settings(dir, format) => self.store.set(dir.as_deref(), format).into(),
             Ask::Open(id, folder) => match self.store.find(&id) {
                 None => Reply::Err("找不到这张截图".into()),
@@ -873,7 +863,10 @@ impl App {
             self.fonts();
             let (Some(w), Some(f)) = (self.wins.get_mut(&id), self.fonts.as_mut()) else { return Reply::Err("".into()) };
             let img = match &mut w.view {
-                View::Editor(e) => e.render(f),
+                View::Editor(e) => {
+                    w.changed.extend(e.update(f));
+                    e.frame().clone()
+                }
                 View::Card(c) => c.render(f),
                 View::Strip => return Reply::Err("".into()),
             };

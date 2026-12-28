@@ -163,6 +163,41 @@ try {
   assert.equal((await windows("overlay")).length, layers);
   await drive({ window: "overlay", input: drag(region) });
   await shot("overlay", "region");
+  // 拖动选区时只重画变化的部分；屏幕上真正显示的要和程序里完整的画面一致。
+  if (os !== "linux") {
+    const middle = [region.x + region.w / 2, region.y + region.h / 2];
+    await drive({ window: "overlay", input: [["move", ...middle], ["down"]] });
+    for (const d of [7, 19, 40, 90, 30, 0]) {
+      await drive({ window: "overlay", input: [["move", middle[0] + d, middle[1] + d / 2]] });
+      await sleep(40);
+    }
+    await drive({ window: "overlay", input: [["up"]] });
+    await sleep(500);
+    const real = join(work, "screen.png");
+    if (os === "darwin") execFileSync("screencapture", ["-x", "-m", real]);
+    else execFileSync("powershell", ["-NoProfile", "-Command", `Add-Type -AssemblyName System.Drawing; $b=New-Object Drawing.Bitmap ${overlay.w},${overlay.h}; [Drawing.Graphics]::FromImage($b).CopyFromScreen(${overlay.x},${overlay.y},0,0,$b.Size); $b.Save('${real}')`]);
+    if (shots) writeFileSync(join(shots, `${os}-screen.png`), readFileSync(real));
+    const wrong = await page.evaluate(
+      async (list) => {
+        const [a, b] = await Promise.all(
+          list.map(async (b64) => {
+            const bmp = await createImageBitmap(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))]));
+            const g = new OffscreenCanvas(bmp.width, bmp.height).getContext("2d");
+            g.drawImage(bmp, 0, 0);
+            return { w: bmp.width, h: bmp.height, d: g.getImageData(0, 0, bmp.width, bmp.height).data };
+          }),
+        );
+        if (a.w !== b.w || a.h !== b.h) return `${a.w}x${a.h} ${b.w}x${b.h}`;
+        let n = 0;
+        // 显示器的颜色配置会让数值略有不同。
+        for (let i = 0; i < a.d.length; i += 4) if ([0, 1, 2].some((v) => Math.abs(a.d[i + v] - b.d[i + v]) > 50)) n++;
+        return n / (a.w * a.h);
+      },
+      [readFileSync(real), await drive({ window: "overlay", shot: true })].map((b) => b.toString("base64")),
+    );
+    console.log("屏幕与画面不同的像素", wrong);
+    assert.ok(wrong < 0.002, String(wrong));
+  }
   await press("overlay", "arrow");
   await drive({ window: "overlay", input: [["move", region.x + region.w - 160 * k, region.y + 200 * k], ["down"], ["move", region.x + region.w - 90 * k, region.y + 150 * k], ["move", region.x + region.w - 40 * k, region.y + 120 * k], ["up"]] });
   await press("overlay", "text");

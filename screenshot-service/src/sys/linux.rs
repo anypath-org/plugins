@@ -52,8 +52,9 @@ pub fn pointer() -> (f64, f64) {
 pub fn attributes(a: WindowAttributes, _: Role) -> WindowAttributes {
     a.with_override_redirect(true)
 }
-pub fn show(w: &Window, _: Role) {
+pub fn show(w: &Window, _: Role, paint: impl FnOnce()) {
     w.set_visible(true);
+    paint();
 }
 pub fn show_page(w: &Window) {
     w.set_visible(true);

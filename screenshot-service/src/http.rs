@@ -53,9 +53,8 @@ fn parse(r: &mut Request) -> Result<Ask, u16> {
     Ok(match (method, path.as_str()) {
         (Method::Get, "/local/state") => Ask::State,
         (Method::Post, "/local/hotkey") => {
-            let delay = body["delay"].as_u64().unwrap_or(0).min(10);
-            Ask::Action(word("action").ok_or(400u16)?, Duration::from_secs(delay))
-        },
+            Ask::Action(word("action").ok_or(400u16)?)
+        }
         (Method::Put, "/local/settings") => {
             let format = match body["format"].as_str() {
                 None => None,

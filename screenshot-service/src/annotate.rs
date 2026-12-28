@@ -180,6 +180,9 @@ impl Mark {
                 continue;
             }
             for x in (area.x..area.right()).step_by(tile as usize) {
+                if ((x + tile) as f32) < view.origin.0 || x as f32 > seen.0 {
+                    continue;
+                }
                 let r = Rect::new(x, y, tile, tile).clip(&area);
                 let (mut s, mut n) = ([0u32; 3], 0);
                 for yy in r.y..r.bottom() {
