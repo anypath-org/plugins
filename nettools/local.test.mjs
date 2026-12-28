@@ -136,17 +136,34 @@ try {
   await a.go("DNS");
   await a.view.getByLabel("域名", { exact: true }).pressSequentially("example.com");
   await a.tab.keyboard.press("Enter");
-  await a.has(a.row("系统"), "198.18.0.9这是代理软件给的虚拟地址");
-  await a.has(a.row("阿里"), "192.0.2.1192.0.2.2");
-  await a.has(a.row("Cloudflare"), "192.0.2.1192.0.2.2");
-  await a.has(a.row("Google"), "超时");
-  await a.has(a.view.locator("#dns-out"), "结果不同不一定有问题");
+  const group = (w, text) => w.view.locator(".group").filter({ hasText: text });
+  const sum = a.view.locator("#dns-out .sum");
+  await a.has(sum, "有 2 种结果");
+  await a.has(group(a, "系统"), /^198\.18\.0\.9这是代理软件给的虚拟地址.*系统\d+ ms$/);
+  await a.has(group(a, "阿里"), /^192\.0\.2\.1192\.0\.2\.2阿里\d+ ms腾讯\d+ msCloudflare\d+ ms$/);
+  await a.has(group(a, "Google"), /^超时Google$/);
+  assert.equal(await a.view.getByTitle("223.5.5.5").textContent().then((t) => t.slice(0, 2)), "阿里");
   await shot(a, "dns");
-  await a.click("添加自己的解析服务器");
+  // 点记录类型就查；都没有时只说一次，结果一致时合成一组
+  const kind = (name) => a.view.getByRole("radio", { name });
+  await kind("CNAME").check();
+  await a.has(sum, "没有 CNAME 记录5 个服务器都这样回答");
+  assert.equal(await group(a, "").count(), 1);
+  assert.ok(!(await group(a, "").textContent()).includes("没有"));
+  await shot(a, "dns-none");
+  await kind("NS").check();
+  await a.has(sum, "结果一致4 个服务器这样回答，1 个没有回答");
+  await a.has(group(a, "系统"), /^ns1\.example\.comns2\.example\.com系统.*Cloudflare\d+ ms$/);
+  await kind("AAAA").focus();
+  await a.tab.keyboard.press("ArrowLeft");
+  await a.has(sum, "有 2 种结果");
+  await a.click("添加解析服务器");
   await a.view.getByRole("textbox", { name: "自己的解析服务器" }).pressSequentially("9.9.9.9");
   await a.click("保存");
   await a.click("查询");
-  await a.has(a.row("自己的"), "9.9.9.9没有这个域名");
+  await a.has(sum, "有 3 种结果");
+  await a.has(group(a, "自己的"), /^没有这个域名自己的\d+ ms$/);
+  await a.view.getByRole("button", { name: "修改解析服务器" }).waitFor();
   await a.view.getByLabel("域名", { exact: true }).fill("a b");
   await a.click("查询");
   await a.has(a.view.locator(".toast"), "域名无效");
@@ -191,7 +208,7 @@ try {
   // 手机宽度的窗口
   for (const [name, id] of [["概况", "routes"], ["延迟", "ping"], ["DNS", "dns"], ["测速", "speed"]]) {
     await b.go(name);
-    if (id === "dns") (await b.view.getByLabel("域名", { exact: true }).fill("example.com"), await b.click("查询"), await b.has(b.row("自己的").or(b.row("Google")), /超时|没有/));
+    if (id === "dns") (await b.view.getByLabel("域名", { exact: true }).fill("example.com"), await b.click("查询"), await b.has(b.view.locator("#dns-out .sum"), "种结果"));
     assert.ok(!(await b.wide()), name + "超出宽度");
     await shot(b, "narrow-" + id);
   }

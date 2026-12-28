@@ -37,7 +37,7 @@
       </section>
 
       <section id="ping" role="tabpanel" aria-labelledby="tab-ping" hidden>
-        <div class="row ask">
+        <div class="search">
           <input type="text" id="ping-host" placeholder="域名或 IP，可以带端口，如 example.com:22" aria-label="主机" autocomplete="off" autocapitalize="off" spellcheck="false" />
           <button type="button" class="btn primary" id="ping-go">开始</button>
         </div>
@@ -45,20 +45,20 @@
       </section>
 
       <section id="dns" role="tabpanel" aria-labelledby="tab-dns" hidden>
-        <div class="row ask">
+        <div class="search">
           <input type="text" id="dns-name" placeholder="域名" aria-label="域名" autocomplete="off" autocapitalize="off" spellcheck="false" />
-          <select id="dns-type" aria-label="记录类型">
-            <option value="A">A (IPv4)</option>
-            <option value="AAAA">AAAA (IPv6)</option>
-            <option value="CNAME">CNAME（别名）</option>
-            <option value="MX">MX（邮件）</option>
-            <option value="TXT">TXT</option>
-            <option value="NS">NS（域名服务器）</option>
-          </select>
           <button type="button" class="btn primary" id="dns-go">查询</button>
         </div>
+        <div class="types" id="dns-type" role="radiogroup" aria-label="记录类型">
+          <label><input type="radio" name="type" value="A" checked /><span>A <i>IPv4</i></span></label>
+          <label><input type="radio" name="type" value="AAAA" /><span>AAAA <i>IPv6</i></span></label>
+          <label><input type="radio" name="type" value="CNAME" /><span>CNAME <i>别名</i></span></label>
+          <label><input type="radio" name="type" value="MX" /><span>MX <i>邮件</i></span></label>
+          <label><input type="radio" name="type" value="TXT" /><span>TXT <i>文本</i></span></label>
+          <label><input type="radio" name="type" value="NS" /><span>NS <i>域名服务器</i></span></label>
+        </div>
         <div id="dns-out"></div>
-        <div class="row"><button type="button" class="btn link" id="dns-own"></button></div>
+        <div class="foot"><span id="dns-hint">直接问各服务器，不经过代理。</span><button type="button" class="btn link" id="dns-own"></button></div>
       </section>
 
       <section id="speed" role="tabpanel" aria-labelledby="tab-speed" hidden>

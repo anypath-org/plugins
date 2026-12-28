@@ -287,10 +287,10 @@ async function dnsStart() {
   const name = $("dns-name").value.trim();
   if (!name) return $("dns-name").focus();
   const run = ++dnsRound,
-    type = $("dns-type").value;
+    type = $("dns-type").querySelector(":checked").value;
   const list = servers().map(([label, server]) => ({ label, server, r: null }));
   let told = false;
-  drawDns(list);
+  drawDns(list, type);
   await Promise.all(
     list.map(async (x) => {
       try {
@@ -299,42 +299,66 @@ async function dnsStart() {
         x.r = { records: [], error: e.message };
         if (!told && run === dnsRound) ((told = true), failed(e));
       }
-      if (run === dnsRound) drawDns(list);
+      if (run === dnsRound) drawDns(list, type);
     }),
   );
 }
-function drawDns(list) {
-  if (!list) return $("dns-out").replaceChildren(hint(tr("同时问系统、国内和国外的服务器，对照结果。直接发往各服务器，不经过代理。")));
-  const answers = list.filter((x) => x.r && !x.r.error);
-  const kinds = new Set(answers.map((x) => x.r.records.join("\n")));
+// 相同的结果合成一组，先说结论。
+function drawDns(list, type) {
+  if (!list) return $("dns-out").replaceChildren(hint(tr("同时问系统、国内和国外的服务器，对照结果。")));
+  const groups = new Map();
+  for (const x of list) {
+    const key = !x.r ? "~" : x.r.error ? "!" + x.r.error : JSON.stringify([x.r.records, x.r.note]);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(x);
+  }
+  const kinds = [...groups.values()].filter(([x]) => x.r && !x.r.error);
+  const rest = [...groups.values()].filter(([x]) => !x.r || x.r.error);
+  const waiting = list.filter((x) => !x.r).length;
+  const good = kinds.flat().length,
+    bad = list.length - good - waiting;
+  const only = kinds.length === 1 && kinds[0][0].r;
+  // 唯一的结果是「没有」时，结论已经说了，下面不再重复。
+  const none = only && !only.records.length;
+  let mood = "",
+    title,
+    more = "";
+  if (waiting) ((mood = "idle"), (title = tr("查询中…")), (more = `${list.length - waiting} / ${list.length}`));
+  else if (!good) ((mood = "odd"), (title = tr("服务器都没有回答")));
+  else if (only) {
+    mood = none ? "idle" : "";
+    title = !none ? tr("结果一致") : said(only.note);
+    if (only.note === "没有这种记录") title = tr("没有 {0} 记录", type); // 原文，程序返回的说明
+    more = bad ? tr("{0} 个服务器这样回答，{1} 个没有回答", good, bad) : tr("{0} 个服务器都这样回答", good);
+  } else {
+    mood = "odd";
+    title = tr("有 {0} 种结果", kinds.length);
+    if (/^A/.test(type) && kinds.every(([x]) => x.r.records.length && !x.r.note)) more = tr("大网站会按位置给不同的地址，不一定有问题");
+  }
+  const answer = (r) => {
+    if (!r) return hint(tr("查询中…"));
+    if (r.error) return el("p", { className: "warn", textContent: said(r.error) });
+    return el("div", {}, ...r.records.map((t) => el("span", { className: "record", textContent: t })), r.note && el("p", { className: r.records.length ? "warn" : "hint", textContent: said(r.note) }));
+  };
+  const sum = el("p", { className: "sum " + mood }, el("b", { textContent: title }), more && el("span", { textContent: more }));
+  sum.setAttribute("role", "status");
   $("dns-out").replaceChildren(
+    sum,
     el(
       "div",
-      { className: "card" },
-      el(
-        "table",
-        { className: "table" },
-        el("thead", {}, el("tr", {}, el("th", { textContent: tr("服务器") }), el("th", { textContent: tr("结果") }), el("th", { className: "num", textContent: tr("耗时") }))),
+      { className: "card groups" },
+      ...[...kinds, ...rest].map((group) =>
         el(
-          "tbody",
-          {},
-          ...list.map(({ label, server, r }) =>
-            el(
-              "tr",
-              {},
-              el("td", {}, label, server && el("small", { textContent: server })),
-              !r
-                ? el("td", { className: "hint", textContent: tr("查询中…") })
-                : el("td", {}, ...r.records.map((t) => el("span", { className: "record", textContent: t })), r.note && el("small", { className: r.records.length ? "warn" : "", textContent: said(r.note) }), r.error && el("span", { className: "warn", textContent: said(r.error) })),
-              el("td", { className: "num", textContent: r && !r.error ? r.ms + " ms" : "" }),
-            ),
-          ),
+          "div",
+          { className: "group" },
+          !(none && !waiting && group === kinds[0]) && answer(group[0].r),
+          el("div", { className: "who" }, ...group.map(({ label, server, r }) => el("span", { title: server }, label, r && !r.error && el("i", { textContent: r.ms + " ms" })))),
         ),
       ),
-      list.every((x) => x.r) && kinds.size > 1 && hint(tr("结果不同不一定有问题：大网站会按你的位置给出不同的地址。")),
     ),
   );
 }
+$("dns-type").onchange = () => $("dns-name").value.trim() && dnsStart();
 $("dns-go").onclick = dnsStart;
 $("dns-own").onclick = () =>
   ask(tr("自己的解析服务器"), {
@@ -448,7 +472,7 @@ $("speed-own").onclick = () =>
 // ---- 页面 ----
 
 function drawLinks() {
-  $("dns-own").textContent = state.settings.dns ? tr("修改自己的解析服务器") : tr("添加自己的解析服务器");
+  $("dns-own").textContent = state.settings.dns ? tr("修改解析服务器") : tr("添加解析服务器");
   $("speed-own").textContent = state.settings.speed ? tr("修改自己的下载地址") : tr("添加自己的下载地址");
 }
 const tabs = { routes: null, ping: "ping-host", dns: "dns-name", speed: null };

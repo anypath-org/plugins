@@ -114,15 +114,32 @@ func init() {
 		}
 		return time.Duration(20+n.Load()%3*5) * time.Millisecond, nil
 	}
-	askSystem = func(ctx context.Context, name, kind string) ([]string, error) { return []string{"198.18.0.9"}, nil }
+	askSystem = func(ctx context.Context, name, kind string) ([]string, error) {
+		switch kind {
+		case "CNAME":
+			return nil, notFound("没有这种记录")
+		case "NS":
+			return []string{"ns1.example.com", "ns2.example.com"}, nil
+		}
+		return []string{"198.18.0.9"}, nil
+	}
 	askServer = func(ctx context.Context, server, name string, t dnsmessage.Type) ([]string, error) {
+		if t == dnsmessage.TypeCNAME {
+			return nil, notFound("没有这种记录")
+		}
 		switch server {
 		case "8.8.8.8:53":
 			return nil, context.DeadlineExceeded
 		case "1.1.1.1:53":
+			if t == dnsmessage.TypeNS {
+				break
+			}
 			return []string{"192.0.2.2", "192.0.2.1"}, nil
 		case "9.9.9.9:53":
 			return nil, notFound("没有这个域名")
+		}
+		if t == dnsmessage.TypeNS {
+			return []string{"ns2.example.com", "ns1.example.com"}, nil
 		}
 		if t == dnsmessage.TypeTXT {
 			return []string{fmt.Sprint("v=spf1 include:", name)}, nil
