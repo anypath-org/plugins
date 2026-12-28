@@ -171,7 +171,11 @@ function ask(title, { value, note, lines, reset, keep }) {
         error.hidden = false;
       }
     };
-    if (!lines) input.onkeydown = (e) => e.key === "Enter" && !e.isComposing && (e.preventDefault(), ok());
+    if (!lines) input.onkeydown = (e) => {
+      if (e.key !== "Enter" || e.isComposing) return;
+      e.preventDefault();
+      ok();
+    };
     return el(
       "div",
       { className: "body" },
@@ -461,7 +465,11 @@ for (const [id, run] of [
   ["ping-host", pingStart],
   ["dns-name", dnsStart],
 ])
-  $(id).onkeydown = (e) => e.key === "Enter" && !e.isComposing && (e.preventDefault(), run());
+  $(id).onkeydown = (e) => {
+    if (e.key !== "Enter" || e.isComposing) return;
+    e.preventDefault();
+    run();
+  };
 
 // 铺到宿主的标题栏那一行，告诉它哪一段空着、可以拖动窗口。宿主自己显示标题栏时
 // （给出的高度为 0），这里不再重复名称。

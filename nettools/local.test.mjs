@@ -115,7 +115,7 @@ try {
 
   // 延迟：统计丢包，可以停
   await a.go("延迟");
-  await a.view.getByLabel("主机").fill("example.com");
+  await a.view.getByLabel("主机").pressSequentially("example.com");
   await a.tab.keyboard.press("Enter");
   await a.has(a.view.locator("#ping-out"), "192.0.2.10，ICMP，共 4 次，最近一次：超时");
   await a.has(a.view.locator("#ping-out"), "丢包25 %");
@@ -134,7 +134,7 @@ try {
 
   // DNS：并排，一个超时不影响其他；自己的服务器
   await a.go("DNS");
-  await a.view.getByLabel("域名", { exact: true }).fill("example.com");
+  await a.view.getByLabel("域名", { exact: true }).pressSequentially("example.com");
   await a.tab.keyboard.press("Enter");
   await a.has(a.row("系统"), "198.18.0.9这是代理软件给的虚拟地址");
   await a.has(a.row("阿里"), "192.0.2.1192.0.2.2");
@@ -143,7 +143,7 @@ try {
   await a.has(a.view.locator("#dns-out"), "结果不同不一定有问题");
   await shot(a, "dns");
   await a.click("添加自己的解析服务器");
-  await a.view.getByRole("textbox", { name: "自己的解析服务器" }).fill("9.9.9.9");
+  await a.view.getByRole("textbox", { name: "自己的解析服务器" }).pressSequentially("9.9.9.9");
   await a.click("保存");
   await a.click("查询");
   await a.has(a.row("自己的"), "9.9.9.9没有这个域名");

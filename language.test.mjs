@@ -11,6 +11,9 @@ const read = (name) => readFileSync(join(here, name), "utf8");
 const plugins = readdirSync(here).filter((d) => existsSync(join(here, d, "manifest.json")));
 const go = read("files-service/english.go");
 for (const plugin of plugins) {
+  // 处理函数返回 false 会取消按键，用户就打不进字：onkeydown 写成语句块，不直接返回表达式。
+  for (const f of readdirSync(join(here, plugin)).filter((f) => f.endsWith(".js") && f !== "vendor.js"))
+    assert.doesNotMatch(read(join(plugin, f)), /\.onkey\w+ = (async )?\(?\w*\)? =>\s*[^{\s]/, `${plugin}/${f} 的按键处理返回了值，会取消按键`);
   const { embedded, ...rest } = compare(plugin);
   assert.deepEqual(rest, { missing: [], loose: [], wrong: [], extra: [] }, `${plugin}：node language.mjs ${plugin}`);
   if (embedded) assert.equal(read(plugin + "-service/en.json"), embedded, `${plugin}：运行 node language.mjs ${plugin} 更新 en.json`);

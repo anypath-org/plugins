@@ -3,12 +3,12 @@
   "view": "native",
   "id": "org.anypath.business.rss",
   "name": "RSS 阅读",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "engines": {
     "anypath": ">=1.0.12"
   },
   "description": "订阅网站和博客的更新，订阅、已读和收藏在你的设备间同步。可从内置目录里挑选，输入网站地址也能自动找到订阅源，可导入和导出 OPML。文章由电脑或服务器抓取，手机和浏览器经在线的电脑阅读。",
-  "changelog": "增加英文界面，随 AnyPath 的语言切换。英文界面下，「发现」把英文订阅源排在前面。",
+  "changelog": "修正「修改订阅」里名称和分组打不进英文和数字。",
   "icon": "M4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16M4 19a1 1 0 1 0 2 0a1 1 0 1 0-2 0",
   "network": true,
   "permissions": [
@@ -30,7 +30,7 @@
     "en": {
       "name": "RSS Reader",
       "description": "Follow websites and blogs; feeds, read and starred articles sync across your devices. Pick from the built-in catalog or enter a website to find its feeds. OPML import and export. A computer or server fetches the articles; phones and browsers read through it.",
-      "changelog": "Added an English interface that follows the language of AnyPath. In English, Discover lists English feeds first."
+      "changelog": "Fixed the name and group boxes for editing a feed, which did not accept typed letters and digits."
     }
   }
 }

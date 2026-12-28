@@ -186,7 +186,7 @@ try {
   await b.view.getByRole("tab", { name: "查询" }).click();
   await b.click("后缀（12）");
   await shot(b, "suffixes");
-  await b.view.getByLabel("其他后缀").fill(".nosuchtld");
+  await b.view.getByLabel("其他后缀").pressSequentially(".nosuchtld");
   await b.click("添加");
   await b.click("保存");
   await b.has(b.view.locator("#box .error"), "没有这个后缀：nosuchtld");

@@ -365,6 +365,9 @@ try {
   assert.equal(await c.view.locator("#list-title").textContent(), "新闻");
   await c.feed("新闻评论").click();
   await c.click("修改订阅");
+  await c.view.getByLabel("名称").fill("");
+  await c.view.getByLabel("名称").pressSequentially("abc 1");
+  assert.equal(await c.view.getByLabel("名称").inputValue(), "abc 1");
   await c.view.getByLabel("名称").fill("我的评论");
   await c.view.getByLabel("分组").fill("");
   await c.click("保存");

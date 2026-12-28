@@ -673,7 +673,11 @@ $("feed-edit").onclick = () => {
       close();
       draw();
     };
-    for (const x of [title, group]) x.onkeydown = (e) => e.key === "Enter" && !e.isComposing && (e.preventDefault(), ok());
+    for (const x of [title, group]) x.onkeydown = (e) => {
+      if (e.key !== "Enter" || e.isComposing) return;
+      e.preventDefault();
+      ok();
+    };
     let sure = false;
     const remove = button(tr("取消订阅"), () => {
       if (!sure) return ((sure = true), (remove.textContent = tr("确定取消订阅")), remove.classList.add("danger"));

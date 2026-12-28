@@ -3,12 +3,12 @@
   "view": "native",
   "id": "org.anypath.business.nettools",
   "name": "网络工具箱",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "engines": {
     "anypath": ">=1.0.12"
   },
   "description": "查网络问题出在哪里：比较代理和直连的出口 IP 与常用网站的耗时，测延迟、丢包和网速，对照多个 DNS 服务器的结果。只在你打开或点击时联网。",
-  "changelog": "增加英文界面，随 AnyPath 的语言切换。",
+  "changelog": "修正主机、域名等输入框里打不进英文和数字。",
   "icon": "M12 3v3M3 13a9 9 0 0 1 18 0M12 13l4-4M10.5 13a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0M5 20h14",
   "network": true,
   "permissions": [],
@@ -16,7 +16,7 @@
     "en": {
       "name": "Network Tools",
       "description": "Find out where a network problem is: compare exit IPs and website times with and without the proxy, test latency, loss and speed, and compare DNS servers. Goes online only when you open it or press a button.",
-      "changelog": "Added an English interface that follows the language of AnyPath."
+      "changelog": "Fixed text boxes, such as host and domain, that did not accept typed letters and digits."
     }
   }
 }

@@ -512,7 +512,11 @@ function chooseSuffixes() {
       }
       other.value = "";
     };
-    other.onkeydown = (e) => e.key === "Enter" && !e.isComposing && (e.preventDefault(), add());
+    other.onkeydown = (e) => {
+      if (e.key !== "Enter" || e.isComposing) return;
+      e.preventDefault();
+      add();
+    };
     const save = async () => {
       add();
       try {
