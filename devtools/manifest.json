@@ -3,7 +3,7 @@
   "view": "web",
   "id": "org.anypath.business.devtools",
   "name": "开发工具箱",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "engines": {
     "anypath": ">=1.0.12"
   },

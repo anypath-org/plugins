@@ -3,7 +3,7 @@
   "view": "native",
   "id": "org.anypath.business.domains",
   "name": "域名",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "engines": {
     "anypath": ">=1.0.12"
   },

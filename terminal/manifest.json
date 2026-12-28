@@ -3,7 +3,7 @@
   "view": "native",
   "id": "org.anypath.business.terminal",
   "name": "终端",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "engines": {
     "anypath": ">=1.0.12"
   },

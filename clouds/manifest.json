@@ -3,7 +3,7 @@
   "view": "native",
   "id": "org.anypath.business.clouds",
   "name": "云资源",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "engines": {
     "anypath": ">=1.0.13"
   },

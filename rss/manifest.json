@@ -3,7 +3,7 @@
   "view": "native",
   "id": "org.anypath.business.rss",
   "name": "RSS 阅读",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "engines": {
     "anypath": ">=1.0.12"
   },

@@ -3,7 +3,7 @@
   "view": "native",
   "id": "org.anypath.business.launcher",
   "name": "代理启动",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "engines": {
     "anypath": ">=1.0.12"
   },
