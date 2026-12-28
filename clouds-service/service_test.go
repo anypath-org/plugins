@@ -445,34 +445,21 @@ func TestSync(t *testing.T) {
 	}
 	id := a.must("account/save", ali)["id"].(string)
 	a.settle(id)
-	key := a.must("sync/start", nil)["key"].(string)
+	a.must("sync/start", nil)
 	if a.sync(s, false) != "ok" || s.revision != 1 {
 		t.Fatal(s)
 	}
-	for _, w := range []string{fakecloud.KeyID, fakecloud.KeySecret, "公司", strings.ReplaceAll(key, "-", "")} {
-		if strings.Contains(s.value, w) {
-			t.Error("shows", w)
-		}
-	}
-	// Nothing changed, nothing is written.
+	// Nothing changed, nothing is written, unless the key was changed.
 	a.sync(s, false)
 	if s.revision != 1 {
 		t.Error("wrote again")
 	}
-	// Wrong keys change nothing.
-	typo := strings.Replace(key, key[:1], map[bool]string{true: "1", false: "0"}[key[0] == '0'], 1)
-	other := formatKey([]byte("0123456789abcdef"))
-	for text, want := range map[string]string{typo: "有错字", other: "不是这份同步数据的密钥", "abc": "28 个"} {
-		if _, e := b.do("sync/join", map[string]any{"text": text, "value": s.value}); !strings.Contains(e, want) {
-			t.Error(text, e)
-		}
-	}
-	if b.store.Snapshot().Sync.On {
-		t.Error("joined with a wrong key")
+	if p := a.must("sync/pull", map[string]any{"value": s.value, "revision": 1, "again": true}); p["write"] == nil {
+		t.Error("did not write again")
 	}
 	// B has an account and a note of its own; both computers end up equal.
 	gid := b.must("account/save", map[string]any{"kind": "google", "secret": c.GoogleKey()})["id"].(string)
-	b.must("sync/join", map[string]any{"text": strings.ToLower(strings.ReplaceAll(key, "-", " ")), "value": s.value})
+	b.must("sync/start", nil)
 	b.sync(s, false)
 	b.settle(id)
 	if len(b.store.List()) != 2 {
@@ -515,31 +502,18 @@ func TestSync(t *testing.T) {
 	if a.sync(s, true) != "ok" || b.sync(s, false) != "ok" || len(b.store.List()) != 1 || s.value == now.value {
 		t.Error("did not write anew")
 	}
-	// Another key on the server locks, and stopping keeps the accounts.
-	a.must("sync/stop", nil)
-	a.must("sync/start", nil)
-	a.sync(s, true)
-	if st := b.sync(s, false); st != "locked" {
-		t.Error(st)
-	}
 	b.must("sync/stop", nil)
 	if len(b.store.List()) != 1 {
 		t.Error("lost accounts")
 	}
-	// A changed byte does not pass.
-	k, _ := a.store.syncKey()
-	if _, err := openDocument(k, s.value[:80]+"AAAA"+s.value[84:]); err != errWrongKey {
-		t.Error(err)
+	// Not what this version writes.
+	if _, err := parseDocument(`{"accounts":{"x":{"id":"x","kind":"other"}}}`); err == nil {
+		t.Error("took an unknown account")
 	}
-}
-
-func TestSyncKey(t *testing.T) {
-	for range 200 {
-		k := []byte(newID())
-		text := formatKey(k)
-		got, err := parseKey(text)
-		if err != nil || string(got) != string(k) || len(text) != 34 {
-			t.Fatal(text, err)
-		}
+	// Synced by 1.6 with a key of its own: goes on once AnyPath has the key.
+	a.store.change(func(v *saved) error { v.Sync.Key, v.Sync.Seq = "sealed", 9; return nil })
+	n, err := NewStore(a.store.data)
+	if y := n.saved.Sync; err != nil || !y.On || y.Key != "" || y.Seq != 0 || !y.Dirty {
+		t.Error(err, y)
 	}
 }

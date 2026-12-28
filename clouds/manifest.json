@@ -3,23 +3,24 @@
   "view": "native",
   "id": "org.anypath.business.clouds",
   "name": "云资源",
-  "version": "1.6.1",
+  "version": "1.7.0",
   "engines": {
-    "anypath": ">=1.0.12"
+    "anypath": ">=1.0.13"
   },
   "description": "一处查看阿里云和谷歌云的服务器、费用和余额，快到期或花费异常时提醒。只读取、不修改；密钥只发往云厂商。可选端到端加密，把配置同步到自己的其他电脑。",
-  "changelog": "没填名称的云账号按界面语言命名。",
+  "changelog": "配置同步改用 AnyPath 统一保管的同步密钥，和其他插件共用。已开启同步的电脑要重新设置一次密钥，本机的配置不受影响。",
   "icon": "server",
   "network": true,
   "permissions": [
     "notifications",
-    "sync"
+    "sync",
+    "secret"
   ],
   "locales": {
     "en": {
       "name": "Cloud Resources",
       "description": "See the servers, costs and balances of Alibaba Cloud and Google Cloud in one place, with notifications before servers expire or when costs jump. Read-only; keys go only to the provider. Settings can sync to your other computers, encrypted end to end.",
-      "changelog": "Accounts added without a name are named in the interface language."
+      "changelog": "Syncing now uses the sync key that AnyPath keeps for all plugins. Computers that already sync need to set up the key once; the settings on them are unaffected."
     }
   }
 }

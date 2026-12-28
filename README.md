@@ -12,10 +12,11 @@
 | [终端](manifests/org.anypath.business.terminal.json) | 本机终端与 SSH | 原生 | 1.0.12 起 |
 | [截图](manifests/org.anypath.business.screenshot.json) | 截图、长截图与标注 | 原生 | 1.0.12 起 |
 | [邮箱](manifests/org.anypath.business.mail.json) | IMAP 收发与提醒 | 原生 | 1.0.12 起 |
-| [云资源](manifests/org.anypath.business.clouds.json) | 阿里云和谷歌云，只读 | 原生 | 1.0.12 起 |
+| [云资源](manifests/org.anypath.business.clouds.json) | 阿里云和谷歌云，只读 | 原生 | 1.0.13 起 |
 | [域名](manifests/org.anypath.business.domains.json) | 查询与比价 | 原生 | 1.0.12 起 |
 | [模型价格](manifests/org.anypath.business.models.json) | 大模型价格与费用估算 | 网页 | 1.0.12 起 |
 | [RSS 阅读](manifests/org.anypath.business.rss.json) | 订阅网站更新，各设备同步已读 | 原生 | 1.0.12 起 |
+| [两步验证器](manifests/org.anypath.business.authenticator.json) | 两步验证码，可加密同步 | 网页 | 1.0.13 起 |
 | [端口转发](manifests/org.anypath.business.forward.json) | 使用其他设备开放的端口 | 原生 | 1.0.12 起 |
 | [网络工具箱](manifests/org.anypath.business.nettools.json) | 代理与直连比较、延迟、DNS、测速 | 原生 | 1.0.12 起 |
 | [开发工具箱](manifests/org.anypath.business.devtools.json) | JSON、时间、编码、正则、二维码 | 网页 | 1.0.12 起 |
@@ -121,10 +122,10 @@
 
 ## 云资源（AnyPath 1.0.11 起）
 
-官方原生插件「云资源」（`org.anypath.business.clouds`），需求与取舍见主仓库 `openspec/changes/clouds-plugin`。在电脑上查看阿里云和谷歌云的服务器、费用和余额，只调用查询接口；密钥加密保存在本机，加密密钥在 Windows、macOS 的系统凭据库，Linux 为数据目录中的 `key` 文件。配置同步默认关闭，开启后端到端加密。申请 `notifications` 和 `sync` 权限，需要 1.0.11-beta.15 及以上的客户端。
+官方原生插件「云资源」（`org.anypath.business.clouds`），需求与取舍见主仓库 `openspec/changes/clouds-plugin`。在电脑上查看阿里云和谷歌云的服务器、费用和余额，只调用查询接口；密钥加密保存在本机，加密密钥在 Windows、macOS 的系统凭据库，Linux 为数据目录中的 `key` 文件。配置同步默认关闭，开启后端到端加密，用 AnyPath 保管的同步密钥。申请 `notifications`、`sync` 和 `secret` 权限，1.7.0 起需要 1.0.13 及以上的客户端。
 
-- [clouds](clouds/)：界面。`main.js` 是总览、服务器和费用，`settings.js` 是账号、提醒和同步。同步的密文由页面经 `anypath.sync` 搬运，加密解密都在程序里。
-- [clouds-service](clouds-service/)：程序，Go 只用标准库、go-keyring 和代理解析。`aliyun.go`、`google.go` 列出了会调用的全部接口，新增接口必须是只读的；`data.go` 定时读取并缓存结果，`load.go` 在打开某台服务器时读取正在看的那一组监控（不在后台读取，一分钟内不重复读），`alert.go` 判断提醒，`sync.go` 是同步的格式、密钥与合并。
+- [clouds](clouds/)：界面。`main.js` 是总览、服务器和费用，`settings.js` 是账号、提醒和同步。同步时页面请 AnyPath 加密解密（`anypath.secret`），经 `anypath.sync` 搬运，合并在程序里。
+- [clouds-service](clouds-service/)：程序，Go 只用标准库、go-keyring 和代理解析。`aliyun.go`、`google.go` 列出了会调用的全部接口，新增接口必须是只读的；`data.go` 定时读取并缓存结果，`load.go` 在打开某台服务器时读取正在看的那一组监控（不在后台读取，一分钟内不重复读），`alert.go` 判断提醒，`sync.go` 是同步的格式与合并。
 
 测试：`cd clouds-service && go test ./...`（含阿里云签名的官方示例），另用 `GOOS=windows go vet ./...`、`GOOS=darwin go vet ./...` 检查两个平台的代码；在主仓库根目录运行 `node ../plugins/clouds/local.test.mjs`（以 `-tags fake` 构建程序，两家云是本机的模拟服务 `fakecloud`）。真实账号的权限、账单口径、系统通知和钥匙串只能在真机上验证。
 
@@ -176,6 +177,14 @@ anypath-agent plugin exec org.anypath.business.forward close <编号>
 测试：`cd nettools-service && go test ./...`，`REAL=1 go test -run TestReal -v .` 用真实的测速点；在主仓库根目录运行 `node ../plugins/nettools/local.test.mjs`（以 `-tags fake` 构建程序，网络是模拟的）。
 
 这三个原生插件改动依赖后，运行各自 `<名称>-service/licenses.mjs` 更新许可清单，它会拒绝 GPL/LGPL 依赖。构建步骤与「文件」相同。
+
+## 两步验证器（AnyPath 1.0.13 起）
+
+官方网页插件「两步验证器」（`org.anypath.business.authenticator`），需求与取舍见主仓库 `openspec/changes/authenticator-plugin`。账号由 AnyPath 加密保存在本机，可选用账号的同步密钥加密后同步，插件拿不到密钥（主仓库 `openspec/changes/sync-key`）。电脑和 Android 可用，浏览器不行。
+
+- [authenticator](authenticator/)：`logic.js` 是验证码、链接和导出二维码的解析、合并，都是纯函数；`main.js` 是界面和同步。
+
+测试：在主仓库根目录运行 `node ../plugins/authenticator/test.mjs`（RFC 4226、6238 的测试向量）和 `node --experimental-strip-types ../plugins/authenticator/browser.test.mjs`。
 
 ## 开发工具箱（AnyPath 1.0.11 起）
 

@@ -1,4 +1,4 @@
-// Packs an official web plugin (currency, devtools, models, pomodoro) as a
+// Packs an official web plugin (authenticator, currency, devtools, models, pomodoro) as a
 // manifest with the page inlined; run from the AnyPath main repository:
 //   node --experimental-strip-types ../plugins/web.mjs <插件> <输出文件>
 // Then sign it with the official key (packages/sdk-js/sign.mjs pack).

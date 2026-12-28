@@ -82,7 +82,7 @@ type saved struct {
 	Auto   bool            `json:"auto,omitempty"`   // keep the curves of an open server current
 	Sync   struct {
 		On    bool   `json:"on"`
-		Key   string `json:"key,omitempty"` // sealed
+		Key   string `json:"key,omitempty"` // before 1.7.0, when this program had its own
 		Seq   int    `json:"seq"`           // the newest version seen
 		Dirty bool   `json:"dirty"`         // changes that were not written yet
 	} `json:"sync"`
@@ -109,6 +109,10 @@ func NewStore(data string) (*Store, error) {
 		err = nil
 	}
 	s.saved.fill()
+	if y := &s.saved.Sync; y.Key != "" {
+		// What the server holds was sealed with that key; it is written anew.
+		y.Key, y.Seq, y.Dirty = "", 0, true
+	}
 	if s.saved.Device == "" {
 		s.saved.Device = newID()
 	}
@@ -144,7 +148,7 @@ func (s *Store) key() (*vault, error) {
 	if s.vault != nil {
 		return s.vault, nil
 	}
-	v, err := openVault(s.data, len(s.saved.Secrets) == 0 && s.saved.Sync.Key == "")
+	v, err := openVault(s.data, len(s.saved.Secrets) == 0)
 	s.vault = v
 	return v, err
 }

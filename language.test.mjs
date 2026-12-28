@@ -25,6 +25,6 @@ for (const plugin of plugins) {
   assert.ok(en.name && en.description && (!changelog || en.changelog), plugin + " 的清单英文不全");
   for (const h of hotkeys) assert.ok(en.hotkeys?.[h.id], `${plugin} 的快捷键「${h.title}」没有英文`);
   assert.doesNotMatch(JSON.stringify(en), /[\u4e00-\u9fff]/, plugin);
-  assert.match(engines?.anypath ?? "", /1\.0\.12/, plugin + " 需要 1.0.12 起的客户端");
+  assert.match(engines?.anypath ?? "", /1\.0\.1[2-9]/, plugin + " 需要 1.0.12 起的客户端");
 }
 console.log("language ok", plugins.length);

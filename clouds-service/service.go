@@ -144,6 +144,7 @@ type request struct {
 	Value    string
 	Revision int
 	Force    bool
+	Again    bool
 	Seq      int
 }
 
@@ -335,21 +336,12 @@ func (s *Service) operation(ctx context.Context, name string, body []byte) (any,
 			return nil
 		})
 	case "sync/start":
-		key, err := s.store.SyncStart()
-		return map[string]string{"key": key}, err
-	case "sync/join":
-		return ok, s.store.SyncJoin(r.Text, r.Value)
-	case "sync/key":
-		key, err := s.store.syncKey()
-		if err != nil {
-			return nil, err
-		}
-		return map[string]string{"key": formatKey(key)}, nil
+		return ok, s.store.SyncStart()
 	case "sync/stop":
 		return ok, s.store.SyncStop()
 	case "sync/pull":
 		before := s.store.Snapshot()
-		reply, err := s.store.SyncPull(r.Value, r.Revision, r.Force)
+		reply, err := s.store.SyncPull(r.Value, r.Revision, r.Force, r.Again)
 		if err == nil && reply.Changed {
 			var changed []string
 			for id, a := range s.store.Snapshot().Accounts {

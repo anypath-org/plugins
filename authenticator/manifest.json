@@ -1,0 +1,20 @@
+{
+  "apiVersion": 1,
+  "view": "web",
+  "id": "org.anypath.business.authenticator",
+  "name": "两步验证器",
+  "version": "1.0.0",
+  "engines": {
+    "anypath": ">=1.0.13"
+  },
+  "platforms": ["windows", "macos", "linux", "android"],
+  "description": "在电脑和手机上生成登录网站用的两步验证码，断网也能用。可扫码添加，或导入 Google 身份验证器的账号。内容加密保存在本机，可选端到端加密同步。",
+  "icon": "M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6zM9 12l2 2 4-4",
+  "permissions": ["secret", "sync", "qr.scan"],
+  "locales": {
+    "en": {
+      "name": "Authenticator",
+      "description": "Two-step verification codes for your sign-ins, on computers and phones, even offline. Scan QR codes or import from Google Authenticator. Accounts are encrypted on the device and can sync, encrypted end to end."
+    }
+  }
+}

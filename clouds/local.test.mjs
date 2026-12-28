@@ -71,6 +71,22 @@ function synced(op, value, revision) {
   return { ok: true, revision: space.revision, time: Date.now() };
 }
 
+// AnyPath 保管的同步密钥：加密由主仓库测试，这里只标明用的是哪个密钥。
+const account = { key: 0 };
+const vaults = new Map();
+function secret(name, op, text) {
+  const own = vaults.get(name) ?? [];
+  vaults.set(name, own);
+  if (op === "setup") {
+    account.key ||= 1;
+    if (own[0] !== account.key) own.unshift(account.key);
+    return { value: true };
+  }
+  if (op === "seal") return own.length ? { value: "2." + own[0] + "." + Buffer.from(text).toString("base64") } : { error: "这台设备还没有同步密钥" };
+  const [, key, body] = text.split(".");
+  return { value: text.startsWith("2.") && own.includes(Number(key)) ? { text: Buffer.from(body, "base64").toString(), current: Number(key) === own[0] } : null };
+}
+
 const read = reader(here);
 const page = (theme, title) => {
   const bridge = `(() => { let n = 0, listen; const waiting = new Map();
@@ -81,6 +97,7 @@ const page = (theme, title) => {
       ready: Promise.resolve({ local: true, platform: "windows" }),
       local: (path, init) => send({ path, init }),
       sync: { get: () => send({ sync: "get" }), set: (value, revision) => send({ sync: "set", value, revision }), onChange: (f) => { listen = f; } },
+      secret: Object.fromEntries(["setup", "seal", "open"].map((op) => [op, async (text) => { const r = await send({ secret: op, text }); if (r.error) throw Error(r.error); return r.value; }])),
     }; })()`;
   assert.deepEqual(names, ["index.html", "language.js", "en.js", "main.js", "settings.js", "style.css"]);
   let html = read("index.html").replace('<link rel="stylesheet" href="style.css" />', () => `<style>${theme || ""}</style><style>${read("style.css")}</style>`);
@@ -99,12 +116,13 @@ async function open(p, theme, width = 1100, title = { height: 56, left: 0, right
   tab.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   await tab.exposeFunction("toProgram", p.local);
   await tab.exposeFunction("toSpace", synced);
+  await tab.exposeFunction("toVault", (op, text) => secret(p, op, text));
   await tab.setContent(`<style>body{margin:0;background:${theme ? "#12171d" : "#f7f9fb"}}iframe{border:0;width:100%;height:100vh;display:block}</style><iframe sandbox="allow-scripts"></iframe>`);
   await tab.evaluate((html) => {
     const f = document.querySelector("iframe");
     addEventListener("message", async (e) => {
-      const { n, path, init, sync, value, revision } = e.data;
-      const r = sync ? await window.toSpace(sync, value, revision) : await window.toProgram(path, init);
+      const { n, path, init, sync, value, revision, secret, text } = e.data;
+      const r = secret ? await window.toVault(secret, text) : sync ? await window.toSpace(sync, value, revision) : await window.toProgram(path, init);
       f.contentWindow.postMessage({ n, r }, "*");
     });
     f.srcdoc = html;
@@ -324,24 +342,16 @@ try {
   await shot(a, "settings");
   await a.click("开启同步");
   await a.click("开启");
-  const key = await a.view.locator("#sync-key").textContent();
-  assert.match(key, /^([0-9A-Z]{4}-){6}[0-9A-Z]{4}$/);
-  await shot(a, "sync-key");
-  await a.click("我记好了");
   await a.sees("已同步");
   assert.equal(space.writes, 1);
-  for (const t of [cloud.id, cloud.secret, "Company", "website", key]) assert.ok(!space.value.includes(t), t);
+  assert.match(space.value, /^2\.1\./);
 
-  // 第二台电脑：错字被发现，输对后得到账号和备注
+  // 第二台电脑开启后得到账号和备注
   const p2 = await program("two");
   const b = await open(p2, dark, 390, { height: 56, left: 52, right: 0 });
-  await b.click("已在另一台电脑上开启同步？输入同步密钥");
-  const field = "在已开启同步的电脑上，从「设置 → 配置同步」查看";
-  await b.type(field, key.slice(0, -1) + (key.endsWith("0") ? "1" : "0"));
-  await b.click("开启同步");
-  await b.sees("同步密钥有错字");
-  await b.type(field, key.toLowerCase());
-  await b.tab.keyboard.press("Enter");
+  await b.click("已在另一台电脑上开启同步？在这里也开启");
+  await b.sees("账号里已有的配置会和本机的合并");
+  await b.click("开启");
   await b.sees("¥220.05");
   await b.sees("本月花费（USD）");
   await shot(b, "narrow-overview");
@@ -382,6 +392,29 @@ try {
   await a.sees("已同步");
   await b.sees("已同步");
   assert.ok(space.value);
+
+  // 换过密钥：换的那台自动用新密钥重写，另一台要先输入
+  account.key = 2;
+  secret(p1, "setup");
+  await a.click("立即同步");
+  await b.sees("没有账号现在的同步密钥");
+  assert.match(space.value, /^2\.2\./);
+  await shot(b, "locked");
+  await b.click("设置同步密钥");
+  await b.sees("已同步");
+  // 密钥丢了：确认后用本机的配置覆盖
+  synced("set", "2.9.AAAA", space.revision);
+  await a.sees("没有账号现在的同步密钥");
+  await a.click("设置同步密钥");
+  await a.sees("用的是已经换掉的密钥");
+  await a.click("上传");
+  await a.sees("已同步");
+  await b.sees("已同步");
+  assert.match(space.value, /^2\.2\./);
+  // 1.6 写的内容：用本机的配置重新写
+  synced("set", "1.AAAA", space.revision);
+  for (let i = 0; !space.value.startsWith("2.") && i < 50; i++) await a.tab.waitForTimeout(100);
+  assert.match(space.value, /^2\.2\./);
 
   // 关闭并删除密文
   await a.click("关闭同步");

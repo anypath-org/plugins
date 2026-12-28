@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>两步验证器</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main id="app" hidden>
+      <header>
+        <input id="query" type="search" placeholder="搜索" aria-label="搜索" autocomplete="off" autocapitalize="off" spellcheck="false" />
+        <span class="space"></span>
+        <button id="arrange" class="btn" type="button" aria-pressed="false">整理</button>
+        <button id="settings" class="btn" type="button">同步与备份</button>
+        <button id="add" class="btn primary" type="button">添加</button>
+      </header>
+      <div id="notice" class="notice" role="status" hidden></div>
+      <ul id="list"></ul>
+      <div id="empty" class="empty" hidden></div>
+    </main>
+    <div id="trouble" class="empty" role="alert" hidden></div>
+    <dialog id="box"></dialog>
+    <div id="toasts" class="toasts"></div>
+    <script src="language.js"></script>
+    <script src="en.js"></script>
+    <script src="logic.js"></script>
+    <script src="main.js"></script>
+  </body>
+</html>

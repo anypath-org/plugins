@@ -207,7 +207,7 @@ function drawOverview() {
         el("h3", { textContent: tr("先添加一个云账号") }),
         hint(tr("支持阿里云（国内站、国际站）和谷歌云。只读取信息，不会改动任何资源；密钥加密保存在本机，只发往云厂商。")),
         el("div", { className: "row" }, button(tr("添加阿里云"), () => editAccount("aliyun"), "primary"), button(tr("添加谷歌云"), () => editAccount("google"), "primary")),
-        button(tr("已在另一台电脑上开启同步？输入同步密钥"), startSync, "link"),
+        button(tr("已在另一台电脑上开启同步？在这里也开启"), startSync, "link"),
       ),
     );
     return;

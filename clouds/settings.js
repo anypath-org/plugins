@@ -171,13 +171,14 @@ async function removeAccount(a) {
 }
 
 // ---- 同步 ----
-// 加密解密都在本机程序里，页面只在程序和空间服务器之间搬运密文。
+// 合并在本机程序里；页面请 AnyPath 用账号的同步密钥加密后存到空间服务器，
+// 密钥由 AnyPath 保管，插件拿不到。
 
 const sync = { running: false, again: false, state: "", error: "", time: 0 };
 const troubles = {
   old: tr("空间服务器上的同步数据比本机见过的旧，没有采用。可能是服务器从备份恢复过。"),
   empty: tr("空间服务器上的同步数据已被清空，本机的配置没有变。"),
-  locked: tr("同步数据换过密钥，这台电脑打不开。请输入新的同步密钥，或关闭同步。"),
+  locked: tr("这台电脑没有账号现在的同步密钥，暂时不能同步。"),
 };
 
 async function syncNow(force = false) {
@@ -191,10 +192,24 @@ async function syncNow(force = false) {
     let doc = await anypath.sync.get();
     if (doc.offline) throw Error(tr("连不上空间服务器，下次打开时再同步"));
     for (let i = 0; ; i++) {
-      const p = await call("sync/pull", { value: doc.value, revision: doc.revision, force });
+      // 1.6 及以前用插件自己的密钥加密的，用本机的配置重新写。
+      const old = doc.value.startsWith("1.");
+      const plain = doc.value && !old && !force ? await anypath.secret.open(doc.value) : { text: "", current: true };
+      if (!plain) {
+        sync.state = "locked";
+        break;
+      }
+      const p = await call("sync/pull", { value: plain.text, revision: doc.revision, force: force || old, again: !plain.current });
       sync.state = p.state;
       if (p.state !== "ok" || !p.write) break;
-      const r = await anypath.sync.set(p.write, p.revision);
+      const sealed = await anypath.secret.seal(p.write).catch((e) => {
+        if (!/还没有同步密钥/.test(e.message)) throw e;
+      });
+      if (!sealed) {
+        sync.state = "locked";
+        break;
+      }
+      const r = await anypath.sync.set(sealed, p.revision);
       if (r.ok) {
         await call("sync/written", { seq: p.seq });
         break;
@@ -216,73 +231,32 @@ async function syncNow(force = false) {
 }
 anypath.sync?.onChange(() => syncNow());
 
-const showKey = (key) =>
-  dialog(tr("同步密钥"), (close) =>
-    el(
-      "div",
-      { className: "body" },
-      el("p", { textContent: tr("把它抄下来或存进密码管理器。在另一台电脑登录同一个 AnyPath 账号，安装「云资源」后输入一次即可。") }),
-      el("div", { className: "secret", id: "sync-key", textContent: key }),
-      hint(tr("AnyPath 不保存这个密钥，也无法找回；忘记时可以在已开启同步的电脑上再看。拿到它并能登录你账号的人，可以读到这些云账号的密钥。")),
-      el("div", { className: "row end" }, button(tr("复制"), () => copy(key)), button(tr("我记好了"), () => close(true), "primary")),
-    ),
-  );
-
 async function startSync() {
   try {
     const doc = await anypath.sync.get();
     if (doc.offline) throw Error(tr("连不上空间服务器，请稍后再试"));
-    if (doc.value) return joinSync(doc);
-    if (!state.accounts.length) throw Error(tr("账号里还没有同步数据，请先在另一台电脑上开启同步"));
-    const ok = await ask(tr("开启配置同步？"), tr("会把云账号（包括只读密钥）、备注和提醒设置加密后存到空间服务器。加密在本机完成，服务器只有密文，没有同步密钥就打不开。"), tr("开启"));
-    if (!ok) return;
-    await beginSync(false);
+    if (!doc.value && !state.accounts.length) throw Error(tr("账号里还没有同步数据，请先在另一台电脑上开启同步"));
+    const text = tr("会把云账号（包括只读密钥）、备注和提醒设置加密后存到空间服务器。加密在本机完成，服务器只有密文，没有同步密钥就打不开。");
+    const ok = await ask(tr("开启配置同步？"), doc.value ? text + tr("账号里已有的配置会和本机的合并。") : text, tr("开启"));
+    if (!ok || !(await anypath.secret.setup())) return;
+    await call("sync/start");
+    await load();
+    await syncNow();
+    if (sync.state === "ok" && !sync.error) toast(tr("已开启同步"));
   } catch (e) {
     failed(e);
   }
 }
-async function beginSync(force) {
-  const { key } = await call("sync/start");
-  await load();
-  await syncNow(force);
-  await showKey(key);
-}
 
-function joinSync() {
-  return dialog(tr("输入同步密钥"), (close) => {
-    const key = field(tr("在已开启同步的电脑上，从「设置 → 配置同步」查看"), { placeholder: "XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" });
-    const error = el("p", { className: "error", hidden: true });
-    error.setAttribute("role", "alert");
-    const go = async () => {
-      try {
-        const doc = await anypath.sync.get();
-        if (doc.offline) throw Error(tr("连不上空间服务器，请稍后再试"));
-        await call("sync/join", { text: key.input.value, value: doc.value });
-        close(true);
-        await load();
-        await syncNow();
-        toast(tr("已开启同步"));
-      } catch (e) {
-        error.textContent = said(e);
-        error.hidden = false;
-      }
-    };
-    key.input.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && !e.isComposing) go();
-    });
-    const renew = async () => {
-      close(false);
-      if (await ask(tr("放弃原来的同步数据？"), tr("服务器上的旧数据会被本机的配置覆盖，并换用新的同步密钥。其他电脑要重新输入新密钥。"), tr("覆盖"), "danger")) beginSync(true).catch(failed);
-    };
-    return el(
-      "div",
-      { className: "body" },
-      hint(tr("你的账号里已有「云资源」的同步数据。输入密钥后，两边的配置会合并。")),
-      key.node,
-      error,
-      el("div", { className: "row end" }, button(tr("密钥丢了，重新开始"), renew, "link"), button(tr("取消"), () => close(false)), button(tr("开启同步"), go, "primary")),
-    );
-  });
+// 请用户输入现在的密钥。仍打不开说明数据是用已经丢掉的密钥加密的。
+async function unlock() {
+  try {
+    if (!(await anypath.secret.setup())) return;
+    await syncNow();
+    if (sync.state === "locked" && (await ask(tr("重新上传？"), tr("空间服务器上的旧数据用的是已经换掉的密钥，打不开了。用这台电脑的配置覆盖它。"), tr("上传"), "danger"))) await syncNow(true);
+  } catch (e) {
+    failed(e);
+  }
 }
 
 function stopSync() {
@@ -323,7 +297,7 @@ function syncCard() {
   if (trouble) card.append(el("p", { className: "error", textContent: trouble }));
   else card.append(hint(sync.error || (state.sync.dirty ? tr("有改动还没有同步") : sync.time ? tr("已同步 · {0}", ago(sync.time)) : tr("已开启"))));
   const row = el("div", { className: "row" });
-  if (sync.state === "locked") row.append(button(tr("输入新密钥"), () => joinSync(), "primary"));
+  if (sync.state === "locked") row.append(button(tr("设置同步密钥"), unlock, "primary"));
   else if (trouble)
     row.append(
       button(
@@ -335,15 +309,8 @@ function syncCard() {
       ),
     );
   else row.append(button(tr("立即同步"), () => syncNow()));
-  row.append(
-    button(tr("查看同步密钥"), () =>
-      call("sync/key")
-        .then((r) => showKey(r.key))
-        .catch(failed),
-    ),
-    button(tr("关闭同步"), stopSync),
-  );
-  card.append(row, hint(tr("打开「云资源」页面时同步；在一台电脑上的修改，其他电脑打开页面后生效。")));
+  row.append(button(tr("关闭同步"), stopSync));
+  card.append(row, hint(tr("打开「云资源」页面时同步；在一台电脑上的修改，其他电脑打开页面后生效。同步密钥在 AnyPath 的「设置 → 同步密钥」里查看。")));
   return card;
 }
 
