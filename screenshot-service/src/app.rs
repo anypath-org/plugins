@@ -2,11 +2,11 @@
 //! thread; reading the screen for a long screenshot and writing files happen
 //! on threads of their own that report back.
 use crate::card::{self, Act, Card};
-use crate::editor::{Editor, Input, Key as EditKey, Out, Tool};
+use crate::editor::{Editor, Input, Key as EditKey, Out};
 use crate::img::{Img, Rect};
 use crate::language::say;
 use crate::stitch::{Step, Stitcher};
-use crate::store::{Change, Format, Store};
+use crate::store::{Change, Store};
 use crate::surface::Surface;
 use crate::sys::{self, Front, Mon, Role};
 use crate::text::Fonts;
@@ -815,7 +815,8 @@ impl ApplicationHandler<Msg> for App {
 #[cfg(feature = "drive")]
 impl App {
     fn drive(&mut self, el: &ActiveEventLoop, v: Value) -> Reply {
-        use crate::editor::Button;
+        use crate::editor::{Button, Tool};
+        use crate::store::Format;
         let kind = |w: &Win| match &w.view {
             View::Editor(_) if w.page => "page",
             View::Editor(_) => "overlay",
