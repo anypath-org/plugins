@@ -99,10 +99,10 @@ fn lines(icon: Icon) -> &'static str {
         Icon::Arrow => "M 5 19 L 19 5 M 10 5 L 19 5 L 19 14",
         Icon::Pen => "M 4 20 L 5 15.5 L 16 4.5 L 19.5 8 L 8.5 19 Z M 13.5 7 L 17 10.5",
         Icon::Text => "M 5 7 L 5 5 L 19 5 L 19 7 M 12 5 L 12 19 M 9 19 L 15 19",
-        Icon::Mosaic => "M 4 4 L 20 4 L 20 20 L 4 20 Z M 4 9.3 L 20 9.3 M 4 14.6 L 20 14.6 M 9.3 4 L 9.3 20 M 14.6 4 L 14.6 20",
+        Icon::Mosaic => "M 3.5 3.5 L 20.5 3.5 L 20.5 20.5 L 3.5 20.5 Z",
         Icon::Undo => "M 8 5 L 4 9 L 8 13 M 4 9 L 14 9 C 18 9 20 11.5 20 14 C 20 17 18 19 14 19 L 10 19",
         Icon::Redo => "M 16 5 L 20 9 L 16 13 M 20 9 L 10 9 C 6 9 4 11.5 4 14 C 4 17 6 19 10 19 L 14 19",
-        Icon::Long => "M 6 3 L 18 3 M 6 3 L 6 14 M 18 3 L 18 14 M 12 8 L 12 21 M 8 17 L 12 21 L 16 17",
+        Icon::Long => "M 4 7 L 4 4 L 7 4 M 17 4 L 20 4 L 20 7 M 20 17 L 20 20 L 17 20 M 7 20 L 4 20 L 4 17 M 12 7 L 12 17 M 9 9.7 L 12 7 L 15 9.7 M 9 14.3 L 12 17 L 15 14.3",
         Icon::Close => "M 6 6 L 18 18 M 18 6 L 6 18",
         Icon::Save => "M 12 4 L 12 15 M 7 10.5 L 12 15 L 17 10.5 M 5 19.5 L 19 19.5",
         Icon::Copy => "M 4.5 12.5 L 10 18 L 20 6.5",
@@ -126,5 +126,14 @@ pub fn icon(img: &mut Img, icon: Icon, x: f32, y: f32, size: f32, c: Color) {
     }
     if let Some(path) = p.finish() {
         stroke(img, &path, (1.7 * k).max(1.0), c);
+    }
+    if icon == Icon::Mosaic {
+        // A chessboard in the frame.
+        for i in (0..16).filter(|i| (i % 4 + i / 4) % 2 == 0) {
+            let (left, top) = (x + (4 + i % 4 * 4) as f32 * k, y + (4 + i / 4 * 4) as f32 * k);
+            if let Some(r) = tiny_skia::Rect::from_xywh(left, top, 4.0 * k, 4.0 * k) {
+                fill(img, &PathBuilder::from_rect(r), c);
+            }
+        }
     }
 }

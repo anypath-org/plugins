@@ -53,6 +53,32 @@ fn distance(p: Point, a: Point, b: Point) -> f32 {
     (p.0 - a.0 - t * dx).hypot(p.1 - a.1 - t * dy)
 }
 
+/// Whether the picture just outside of `r` is dark. This is all a mosaic
+/// takes from the picture, to fit in; the area itself is never read.
+fn dark_around(base: &Img, r: Rect) -> bool {
+    let outer = Rect::new(r.x - 1, r.y - 1, r.w + 2, r.h + 2).clip(&base.rect());
+    let (mut sum, mut n) = (0u64, 0u64);
+    for y in outer.y..outer.bottom() {
+        let inside = (r.y..r.bottom()).contains(&y);
+        let step = if inside { (r.w + 1).max(1) as usize } else { 1 };
+        for x in (outer.x..outer.right()).step_by(step) {
+            if !r.contains(x as f32, y as f32) {
+                sum += base.row(y as usize)[x as usize * 4..][..3].iter().map(|v| *v as u64).sum::<u64>();
+                n += 3;
+            }
+        }
+    }
+    n > 0 && sum / n < 110
+}
+/// The grey of a tile, mixed from its place alone.
+fn shade(x: i32, y: i32, dark: bool) -> [u8; 4] {
+    let mut h = (x as u32).wrapping_mul(0x9e37_79b1) ^ (y as u32).wrapping_mul(0x85eb_ca77);
+    h = (h ^ (h >> 15)).wrapping_mul(0x2c1b_3c6d);
+    h = (h ^ (h >> 12)).wrapping_mul(0x297a_2d39);
+    let v = if dark { 45 } else { 145 } + ((h ^ (h >> 15)) % 90) as u8;
+    [v, v, v, 255]
+}
+
 impl Mark {
     /// The area it covers, without the width of its line.
     pub fn bounds(&self, fonts: &mut Fonts) -> (Point, Point) {
@@ -169,13 +195,15 @@ impl Mark {
         }
     }
 
-    /// Covers whole tiles with their mean colour. It is taken from the
-    /// picture itself, so nothing under it shows, other objects included.
+    /// Covers the area with a pattern of tiles that has nothing to do with
+    /// what is under it: from mean colours a text can be found again by
+    /// pixelating guesses and comparing.
     fn mosaic(&self, to: &mut Img, base: &Img, view: View) {
         let tile = (self.size.round() as i32).max(8);
         let (x0, y0) = (self.a.0.min(self.b.0).floor() as i32, self.a.1.min(self.b.1).floor() as i32);
         let (x1, y1) = (self.a.0.max(self.b.0).ceil() as i32, self.a.1.max(self.b.1).ceil() as i32);
         let area = Rect::new(x0, y0, x1 - x0, y1 - y0).clip(&base.rect());
+        let dark = dark_around(base, area);
         let seen = view.from((to.w as f32, to.h as f32));
         for y in (area.y..area.bottom()).step_by(tile as usize) {
             if ((y + tile) as f32) < view.origin.1 || y as f32 > seen.1 {
@@ -186,23 +214,11 @@ impl Mark {
                     continue;
                 }
                 let r = Rect::new(x, y, tile, tile).clip(&area);
-                let (mut s, mut n) = ([0u32; 3], 0);
-                for yy in r.y..r.bottom() {
-                    for p in base.row(yy as usize)[r.x as usize * 4..r.right() as usize * 4].chunks_exact(4) {
-                        for k in 0..3 {
-                            s[k] += p[k] as u32;
-                        }
-                        n += 1;
-                    }
-                }
-                if n == 0 {
-                    continue;
-                }
                 let (a, b) = (view.to((r.x as f32, r.y as f32)), view.to((r.right() as f32, r.bottom() as f32)));
                 // Outwards, so that no edge shows through at any scale.
                 let (left, top) = (a.0.floor() as i32, a.1.floor() as i32);
                 let cover = Rect::new(left, top, b.0.ceil() as i32 - left, b.1.ceil() as i32 - top);
-                paint::block(to, cover, [(s[0] / n) as u8, (s[1] / n) as u8, (s[2] / n) as u8, 255]);
+                paint::block(to, cover, shade((x - area.x) / tile, (y - area.y) / tile, dark));
             }
         }
     }
@@ -304,6 +320,35 @@ mod tests {
         below.change(|l| l.push(mark(Kind::Arrow, (60.0, 50.0), (140.0, 110.0))));
         below.change(|l| l.push(m.list[0].clone()));
         assert_eq!(below.export(&base, Rect::new(51, 40, 99, 80), &mut fonts), out.crop(Rect::new(51, 40, 99, 80)));
+    }
+
+    #[test]
+    fn a_mosaic_tells_nothing_of_what_it_covers() {
+        let mut fonts = Fonts::new();
+        let area = Rect::new(51, 40, 99, 80);
+        for around in [[250; 3], [20; 3]] {
+            for size in [8.0, 16.0, 28.0] {
+                let mut m = Marks::default();
+                m.change(|l| l.push(Mark { size, ..mark(Kind::Mosaic, (51.0, 40.0), (150.0, 120.0)) }));
+                let mut outs = Vec::new();
+                for inside in [[0; 3], [255; 3], [200, 10, 90]] {
+                    let mut base = Img::new(200, 200, around);
+                    paint::block(&mut base, area, [inside[0], inside[1], inside[2], 255]);
+                    outs.push(m.export(&base, base.rect(), &mut fonts));
+                }
+                // The very same picture, whatever was there.
+                assert!(outs.windows(2).all(|o| o[0] == o[1]));
+                // It still looks like a mosaic and fits in.
+                let tiles: Vec<u8> = (0..99 / size as usize).map(|i| outs[0].at(51 + i * size as usize, 40)[0]).collect();
+                assert!(tiles.iter().any(|t| *t != tiles[0]), "{tiles:?}");
+                assert!(tiles.iter().all(|t| (*t < 140) == (around[0] < 100)), "{tiles:?}");
+            }
+        }
+        // Up to the edges of the picture there is nothing around it.
+        let mut m = Marks::default();
+        m.change(|l| l.push(Mark { size: 16.0, ..mark(Kind::Mosaic, (-5.0, -5.0), (300.0, 300.0)) }));
+        let (a, b) = (Img::new(200, 200, [0; 3]), noise(200, 200));
+        assert_eq!(m.export(&a, a.rect(), &mut fonts), m.export(&b, b.rect(), &mut fonts));
     }
 
     #[test]
