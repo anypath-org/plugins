@@ -160,6 +160,46 @@ try {
   await drive({ window: "overlay", input: [["escape"]] });
   await until("关闭", async () => !(await overlay()));
 
+  // 默认颜色和粗细：新的截图用它画
+  const pick = (name) => v.getByRole("radio", { name, exact: true });
+  assert.ok((await pick("红色").isChecked()) && (await pick("中").isChecked()));
+  await v.getByLabel("默认工具").selectOption("rect");
+  await toast("已保存");
+  await pick("蓝色").click();
+  await toast("已保存");
+  await pick("粗").click();
+  await toast("已保存");
+  for (const bad of ['{"color":"pink"}', '{"width":9}']) assert.equal((await local("settings", { method: "PUT", body: bad })).status, 400);
+  const now = JSON.parse((await local("state")).body);
+  assert.deepEqual([now.tool, now.color, now.width], ["rect", "blue", "thick"]);
+  await region();
+  await drive({ window: "overlay", input: [["move", 200, 200], ["down"], ["move", 250, 250], ["move", 300, 300], ["up"]] });
+  await press("save");
+  await until("保存", async () => readdirSync(other).length === 1);
+  const drawn = join(other, readdirSync(other)[0]);
+  // 选区从 (100, 100) 开始，矩形的左边在图里 x = 100，粗 8 像素
+  const line = await tab.evaluate(async (b64) => {
+    const bmp = await createImageBitmap(await (await fetch("data:image/jpeg;base64," + b64)).blob());
+    const g = new OffscreenCanvas(bmp.width, bmp.height).getContext("2d");
+    g.drawImage(bmp, 0, 0);
+    return [97, 100, 102].map((x) => [...g.getImageData(x, 150, 1, 1).data.slice(0, 3)]);
+  }, readFileSync(drawn).toString("base64"));
+  for (const p of line) p.forEach((c, i) => assert.ok(Math.abs(c - [30, 118, 230][i]) < 40, String(line)));
+  rmSync(drawn);
+  // 用方向键连续改动，停在最后一个
+  await pick("蓝色").press("ArrowLeft");
+  await pick("绿色").press("ArrowLeft");
+  await pick("黄色").press("ArrowLeft");
+  await until("保存最后一个", async () => JSON.parse((await local("state")).body).color === "red");
+  await pick("中").click();
+  await v.getByLabel("默认工具").selectOption("pointer");
+  await until("都存上", async () => {
+    const s = JSON.parse((await local("state")).body);
+    return s.tool === null && s.width === "medium";
+  });
+  assert.ok(await pick("红色").isChecked());
+  await v.locator("#toasts").evaluate((n) => n.replaceChildren());
+
   // 点按钮立即出现选区界面；保存后回到这里就能看到
   assert.equal(await v.getByRole("checkbox").count(), 0);
   await button("全屏截图").click();

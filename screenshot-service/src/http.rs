@@ -1,7 +1,8 @@
 //! /local/: the plugin's view on this machine and its hotkeys. Every
 //! request carries the token the device program gave this run.
 use crate::app::{Ask, Proxy, Reply};
-use crate::store::Format;
+use crate::store::Change;
+use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use std::sync::mpsc;
 use std::time::Duration;
@@ -43,6 +44,11 @@ pub fn serve(server: Server, token: String, app: Proxy) {
     }
 }
 
+/// A setting to change; none when it is not given.
+fn setting<T: DeserializeOwned>(v: &Value) -> Result<Option<T>, u16> {
+    if v.is_null() { Ok(None) } else { serde_json::from_value(v.clone()).map(Some).map_err(|_| 400) }
+}
+
 fn parse(r: &mut Request) -> Result<Ask, u16> {
     let path = r.url().to_string();
     let method = r.method().clone();
@@ -56,18 +62,17 @@ fn parse(r: &mut Request) -> Result<Ask, u16> {
             Ask::Action(word("action").ok_or(400u16)?)
         }
         (Method::Put, "/local/settings") => {
-            let format = match body["format"].as_str() {
-                None => None,
-                Some("png") => Some(Format::Png),
-                Some("jpg") => Some(Format::Jpg),
-                Some(_) => return Err(400),
-            };
             let tool = match &body["tool"] {
-                Value::Null => None,
                 v if v == "pointer" => Some(None),
-                v => Some(Some(serde_json::from_value(v.clone()).map_err(|_| 400u16)?)),
+                v => setting(v)?.map(Some),
             };
-            Ask::Settings(word("dir"), format, tool)
+            Ask::Settings(Change {
+                dir: word("dir"),
+                format: setting(&body["format"])?,
+                tool,
+                color: setting(&body["color"])?,
+                width: setting(&body["width"])?,
+            })
         }
         (Method::Post, "/local/open") => Ask::Open(word("id").ok_or(400u16)?, body["folder"] == true),
         (Method::Post, "/local/permission") => Ask::Permission,

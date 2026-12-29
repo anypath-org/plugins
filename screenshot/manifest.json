@@ -3,12 +3,12 @@
   "view": "native",
   "id": "org.anypath.business.screenshot",
   "name": "截图",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "engines": {
     "anypath": ">=1.0.12"
   },
   "description": "用快捷键截取区域、窗口、全屏和长页面，截完直接标注、复制或保存，图片只留在本机。Mac 版为试用：首次使用要允许录屏，插件更新后可能需要重新允许。",
-  "changelog": "可以选择默认工具：选好范围后直接是矩形、箭头、马赛克等，不用再点一次。画第一笔之前仍可拖动边框调整范围。",
+  "changelog": "可以选择标注的默认颜色和粗细，区域、全屏和长截图都适用。截图时仍可随时更换。",
   "icon": "camera",
   "permissions": [
     "hotkeys"
@@ -29,7 +29,7 @@
     "en": {
       "name": "Screenshot",
       "description": "Capture a region, window, the full screen or a long page with shortcuts, then mark up, copy or save it. Pictures stay on this computer. The Mac version is a trial: allow screen recording at first use, and perhaps again after updates.",
-      "changelog": "Choose a default tool, such as rectangle, arrow or mosaic, that is ready once you select an area. Until you draw, you can still drag the border to adjust the area.",
+      "changelog": "Choose the default color and width for annotations, used in region, full-screen and long screenshots. You can still change them while capturing.",
       "hotkeys": {
         "region": "Region screenshot",
         "long": "Long screenshot"

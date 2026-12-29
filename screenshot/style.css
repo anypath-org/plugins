@@ -139,6 +139,72 @@ select {
   flex: 1 1 200px;
   min-width: 0;
 }
+.picks {
+  display: flex;
+  gap: 4px;
+}
+.picks input {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  width: 32px;
+  height: 32px;
+  margin: 0;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.picks input:hover {
+  background: var(--hover);
+}
+.picks input:checked {
+  border-color: var(--accent);
+  background: var(--wash);
+}
+.picks input::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--dot, 18px);
+  height: var(--dot, 18px);
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: var(--ink, currentColor);
+}
+/* 与 screenshot-service/src/editor.rs 的 COLORS 一致 */
+.red {
+  --ink: rgb(229 57 53);
+}
+.yellow {
+  --ink: rgb(251 176 5);
+}
+.green {
+  --ink: rgb(34 168 84);
+}
+.blue {
+  --ink: rgb(30 118 230);
+}
+.black {
+  --ink: rgb(20 20 22);
+}
+.white {
+  --ink: #fff;
+}
+/* 黑、白两色在相近的底色上也看得出 */
+.picks .black::before,
+.picks .white::before {
+  box-shadow: 0 0 0 1px var(--muted);
+}
+.thin {
+  --dot: 5px;
+}
+.medium {
+  --dot: 9px;
+}
+.thick {
+  --dot: 14px;
+}
 .list {
   display: grid;
   gap: 8px;

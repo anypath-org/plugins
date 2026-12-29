@@ -9,6 +9,8 @@
   };
   let shown = "";
   let busy = false;
+  let pending = 0; // 还没存完的设置
+  const picks = document.querySelectorAll(".picks input");
 
   function toast(text, type = "ok") {
     const node = el("div", { className: "toast " + type, textContent: text });
@@ -50,6 +52,7 @@
       .catch(() => {});
 
   function draw(state) {
+    if (pending) return;
     const text = JSON.stringify(state);
     if (text === shown) return;
     shown = text;
@@ -57,6 +60,7 @@
     $("dir").textContent = state.dir;
     $("format").value = state.format;
     $("tool").value = state.tool ?? "pointer";
+    for (const n of picks) n.checked = state[n.name] === n.value;
     $("empty").hidden = state.recent.length > 0;
     $("recent").replaceChildren(
       ...state.recent.map((s) => {
@@ -108,8 +112,24 @@
       await call("settings", "PUT", { dir });
     }, tr("已更改保存目录"));
   $("standard").onclick = () => run(() => call("settings", "PUT", { dir: "" }), tr("已恢复默认目录"));
-  $("format").onchange = () => run(() => call("settings", "PUT", { format: $("format").value }), tr("已保存"));
-  $("tool").onchange = () => run(() => call("settings", "PUT", { tool: $("tool").value }), tr("已保存"));
+  // 设置逐个保存，连着改几项也不会漏；全部存完才按程序里的状态重画。
+  let saving = Promise.resolve();
+  function save(change) {
+    pending++;
+    saving = saving.then(async () => {
+      try {
+        await call("settings", "PUT", change);
+        toast(tr("已保存"));
+      } catch (e) {
+        toast(said(e) || tr("操作失败"), "error");
+        shown = ""; // 没存上的选择要改回去
+      }
+      if (!--pending) await refresh();
+    });
+  }
+  $("format").onchange = () => save({ format: $("format").value });
+  $("tool").onchange = () => save({ tool: $("tool").value });
+  for (const n of picks) n.onchange = () => save({ [n.name]: n.value });
 
   (async () => {
     const info = await anypath.ready;

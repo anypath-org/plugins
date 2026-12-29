@@ -6,7 +6,7 @@ use crate::editor::{Editor, Input, Key as EditKey, Out, Tool};
 use crate::img::{Img, Rect};
 use crate::language::say;
 use crate::stitch::{Step, Stitcher};
-use crate::store::{Format, Store};
+use crate::store::{Change, Format, Store};
 use crate::surface::Surface;
 use crate::sys::{self, Front, Mon, Role};
 use crate::text::Fonts;
@@ -29,7 +29,7 @@ pub enum Ask {
     State,
     /// What to take.
     Action(String),
-    Settings(Option<String>, Option<Format>, Option<Option<Tool>>),
+    Settings(Change),
     Open(String, bool),
     Permission,
     #[cfg(feature = "drive")]
@@ -262,6 +262,7 @@ impl App {
         for (i, (mon, img, windows)) in screens.into_iter().enumerate() {
             let mut e = Editor::screen(img, mon.scale as f32, windows, action == "long");
             e.prefer(self.store.tool());
+            e.style(self.store.color(), self.store.width());
             if action == "full" && i == main {
                 e.select(mon.rect());
             }
@@ -398,6 +399,7 @@ impl App {
         let window = el.create_window(a).map_err(|e| format!("未能打开长截图窗口：{e}"))?;
         let size: PhysicalSize<u32> = window.inner_size();
         let mut e = Editor::page(img, window.scale_factor() as f32, size.width as usize, size.height as usize);
+        e.style(self.store.color(), self.store.width());
         if full {
             e.toast("已到最大高度，长截图自动停止");
         }
@@ -574,11 +576,12 @@ impl App {
                     .collect();
                 Reply::Ok(json!({
                     "platform": sys::NAME, "dir": self.store.dir(), "format": self.store.format(), "tool": self.store.tool(),
+                    "color": self.store.color(), "width": self.store.width(),
                     "permitted": sys_permitted(), "recent": recent,
                 }))
             }
             Ask::Action(a) => self.act(el, &a).into(),
-            Ask::Settings(dir, format, tool) => self.store.set(dir.as_deref(), format, tool).into(),
+            Ask::Settings(change) => self.store.set(change).into(),
             Ask::Open(id, folder) => match self.store.find(&id) {
                 None => Reply::Err("找不到这张截图".into()),
                 // Explorer would silently show another folder.

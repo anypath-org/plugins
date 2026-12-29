@@ -20,6 +20,27 @@ pub enum Tool {
     Mosaic,
 }
 const TOOLS: [Tool; 6] = [Tool::Rect, Tool::Ellipse, Tool::Arrow, Tool::Pen, Tool::Text, Tool::Mosaic];
+/// The colours to draw with, in the order of the buttons.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Color {
+    #[default]
+    Red,
+    Yellow,
+    Green,
+    Blue,
+    Black,
+    White,
+}
+/// How thick lines are, and how large texts and mosaics.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Width {
+    Thin,
+    #[default]
+    Medium,
+    Thick,
+}
 const COLORS: [[u8; 3]; 6] = [[229, 57, 53], [251, 176, 5], [34, 168, 84], [30, 118, 230], [20, 20, 22], [255, 255, 255]];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -190,8 +211,8 @@ impl Editor {
             tool: None,
             start: None,
             fresh: false,
-            color: 0,
-            width: 1,
+            color: Color::default() as usize,
+            width: Width::default() as usize,
             marks: Marks::default(),
             chosen: None,
             drag: Drag::None,
@@ -267,6 +288,12 @@ impl Editor {
     /// Starts with `tool` instead of the pointer once a region is chosen.
     pub fn prefer(&mut self, tool: Option<Tool>) {
         self.start = tool;
+    }
+    /// The colour and width to draw with until others are chosen.
+    pub fn style(&mut self, color: Color, width: Width) {
+        self.color = color as usize;
+        self.width = width as usize;
+        self.dirty = true;
     }
     fn take_up(&mut self) {
         if let Some(t) = self.start.take() {
@@ -1335,6 +1362,21 @@ mod tests {
             assert_eq!(u.go(Input::Key(Key::Escape)), None);
             assert_eq!(u.e.tool, None);
         }
+    }
+    #[test]
+    fn starts_with_the_preferred_colour_and_width() {
+        let mut u = User::screen(vec![], false);
+        u.e.prefer(Some(Tool::Pen));
+        u.e.style(Color::Blue, Width::Thick);
+        u.drag((100.0, 100.0), (900.0, 600.0));
+        u.drag((200.0, 200.0), (400.0, 300.0));
+        // Another choice holds for what is drawn next.
+        u.press(Button::Color(Color::Green as usize));
+        u.press(Button::Width(Width::Thin as usize));
+        u.drag((200.0, 400.0), (400.0, 500.0));
+        let l = &u.e.marks.list;
+        assert_eq!((l[0].color, l[1].color), ([30, 118, 230], [34, 168, 84]));
+        assert_eq!(l[0].size, 4.0 * l[1].size);
     }
     #[test]
     fn a_preferred_tool_does_not_get_in_the_way() {
