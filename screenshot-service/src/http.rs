@@ -62,7 +62,12 @@ fn parse(r: &mut Request) -> Result<Ask, u16> {
                 Some("jpg") => Some(Format::Jpg),
                 Some(_) => return Err(400),
             };
-            Ask::Settings(word("dir"), format)
+            let tool = match &body["tool"] {
+                Value::Null => None,
+                v if v == "pointer" => Some(None),
+                v => Some(Some(serde_json::from_value(v.clone()).map_err(|_| 400u16)?)),
+            };
+            Ask::Settings(word("dir"), format, tool)
         }
         (Method::Post, "/local/open") => Ask::Open(word("id").ok_or(400u16)?, body["folder"] == true),
         (Method::Post, "/local/permission") => Ask::Permission,

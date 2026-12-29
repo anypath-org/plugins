@@ -135,6 +135,31 @@ try {
   await v.getByLabel("图片格式").selectOption("jpg");
   await toast("已保存");
 
+  // 默认工具：选好范围后直接能画，改回后和原来一样
+  assert.equal(await v.getByLabel("默认工具").inputValue(), "pointer");
+  const region = async () => {
+    await button("区域截图").click();
+    await until("选区界面", overlay);
+    await drive({ window: "overlay", input: [["move", 100, 100], ["down"], ["move", 300, 250], ["move", 500, 400], ["up"]] });
+    return overlay();
+  };
+  await v.getByLabel("默认工具").selectOption("arrow");
+  await toast("已保存");
+  const chosen = await region();
+  assert.deepEqual([chosen.sel, chosen.tool, chosen.marks], [[100, 100, 400, 300], "arrow", 0]);
+  await drive({ window: "overlay", input: [["move", 200, 200], ["down"], ["move", 300, 300], ["up"]] });
+  assert.equal((await overlay()).marks, 1);
+  await press("cancel");
+  await until("关闭", async () => !(await overlay()));
+  assert.equal((await local("settings", { method: "PUT", body: '{"tool":"brush"}' })).status, 400);
+  await v.locator("html").dispatchEvent("pointerenter");
+  assert.equal(await v.getByLabel("默认工具").inputValue(), "arrow");
+  await v.getByLabel("默认工具").selectOption("pointer");
+  await toast("已保存");
+  assert.equal((await region()).tool, null);
+  await drive({ window: "overlay", input: [["escape"]] });
+  await until("关闭", async () => !(await overlay()));
+
   // 点按钮立即出现选区界面；保存后回到这里就能看到
   assert.equal(await v.getByRole("checkbox").count(), 0);
   await button("全屏截图").click();

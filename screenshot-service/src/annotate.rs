@@ -113,6 +113,8 @@ impl Mark {
         match &self.kind {
             Kind::Rect | Kind::Ellipse => {
                 let r = tiny_skia::Rect::from_ltrb(a.0.min(b.0), a.1.min(b.1), a.0.max(b.0), a.1.max(b.1));
+                // Without a size yet, just after the press, there is nothing.
+                let r = r.filter(|r| r.width() > 0.0 && r.height() > 0.0);
                 let path = r.and_then(|r| if self.kind == Kind::Rect { Some(PathBuilder::from_rect(r)) } else { PathBuilder::from_oval(r) });
                 if let Some(p) = path {
                     paint::stroke(to, &p, width, ink);

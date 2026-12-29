@@ -6,9 +6,11 @@ use crate::annotate::{Kind, Mark, Marks, Point, View};
 use crate::img::{Img, Rect};
 use crate::paint::{self, Icon};
 use crate::text::Fonts;
+use serde::{Deserialize, Serialize};
 use winit::window::CursorIcon;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Tool {
     Rect,
     Ellipse,
@@ -122,6 +124,11 @@ pub struct Editor {
     pub sel: Option<Rect>,
     view: View,
     pub tool: Option<Tool>,
+    /// The tool to take up when the first region is chosen.
+    start: Option<Tool>,
+    /// The tool was taken up that way and nothing is drawn yet: the region
+    /// can still be changed at its edges, and Escape ends the screenshot.
+    fresh: bool,
     color: usize,
     width: usize,
     pub marks: Marks,
@@ -181,6 +188,8 @@ impl Editor {
             sel: None,
             view: View { origin: (0.0, 0.0), scale: 1.0 },
             tool: None,
+            start: None,
+            fresh: false,
             color: 0,
             width: 1,
             marks: Marks::default(),
@@ -255,9 +264,20 @@ impl Editor {
         self.commit();
         self.marks.export(&self.base, self.area(), fonts)
     }
+    /// Starts with `tool` instead of the pointer once a region is chosen.
+    pub fn prefer(&mut self, tool: Option<Tool>) {
+        self.start = tool;
+    }
+    fn take_up(&mut self) {
+        if let Some(t) = self.start.take() {
+            self.tool = Some(t);
+            self.fresh = true;
+        }
+    }
     /// Selects a region without the pointer.
     pub fn select(&mut self, r: Rect) {
         self.sel = Some(r.clip(&self.base.rect()));
+        self.take_up();
         self.dirty = true;
     }
     pub fn deselect(&mut self) {
@@ -360,11 +380,13 @@ impl Editor {
             Button::Pointer => {
                 self.commit();
                 self.tool = None;
+                self.fresh = false;
             }
             Button::Tool(t) => {
                 self.commit();
                 self.chosen = None;
                 self.tool = if self.tool == Some(t) { None } else { Some(t) };
+                self.fresh = false;
             }
             Button::Undo => {
                 self.commit();
@@ -439,6 +461,7 @@ impl Editor {
         let caret = if let Kind::Text(t) = &mark.kind { t.len() } else { 0 };
         self.edit = Some(Edit { index, mark, caret, compose: String::new() });
         self.tool = Some(Tool::Text);
+        self.fresh = false;
     }
 
     // Input
@@ -576,7 +599,7 @@ impl Editor {
             if self.sel.is_none() {
                 return CursorIcon::Crosshair;
             }
-            if self.tool.is_none()
+            if (self.tool.is_none() || self.fresh)
                 && let Some(e) = self.edge(p)
             {
                 return match e {
@@ -614,7 +637,9 @@ impl Editor {
         self.commit();
         let slack = 5.0 * self.ui / self.fix();
         let inside = self.area().contains(at.0, at.1);
-        match self.tool {
+        // What does not draw goes to the region.
+        let region = self.fresh && (!inside || self.edge(p).is_some());
+        match self.tool.filter(|_| !region) {
             // A click beside a text being written only finishes it.
             Some(Tool::Text) if writing => {}
             Some(tool) if inside => {
@@ -732,6 +757,7 @@ impl Editor {
             Drag::Move(..) | Drag::Size(..) => {}
             Drag::Draw(m) => {
                 if !m.is_empty() {
+                    self.fresh = false;
                     self.marks.change(|l| l.push(m));
                 }
             }
@@ -740,7 +766,11 @@ impl Editor {
         None
     }
     fn chosen_region(&mut self) -> Option<Out> {
-        if self.long { self.sel.map(Out::Long) } else { None }
+        if self.long {
+            return self.sel.map(Out::Long);
+        }
+        self.take_up();
+        None
     }
 
     fn double(&mut self, fonts: &mut Fonts) -> Option<Out> {
@@ -751,7 +781,7 @@ impl Editor {
             return if matches!(b, Button::Undo | Button::Redo) { self.press(b) } else { None };
         }
         let at = self.at(p);
-        if self.tool.is_some() || self.on_panel() || !self.area().contains(at.0, at.1) || self.sel.is_none() && !self.page {
+        if (self.tool.is_some() && !self.fresh) || self.on_panel() || !self.area().contains(at.0, at.1) || self.sel.is_none() && !self.page {
             return self.down(fonts);
         }
         match self.marks.at(at, 5.0 * self.ui / self.fix(), fonts) {
@@ -796,7 +826,7 @@ impl Editor {
             return None;
         }
         match k {
-            Key::Escape if self.tool.is_some() || self.chosen.is_some() => {
+            Key::Escape if (self.tool.is_some() && !self.fresh) || self.chosen.is_some() => {
                 self.tool = None;
                 self.chosen = None;
                 None
@@ -1002,7 +1032,7 @@ impl Editor {
         if around.clip(&img.rect()) != around {
             paint::frame(img, s, t, ACCENT);
         }
-        if self.sel.is_some() && self.tool.is_none() {
+        if self.sel.is_some() && (self.tool.is_none() || self.fresh) {
             for (x, y) in [(0, 0), (1, 0), (2, 0), (0, 1), (2, 1), (0, 2), (1, 2), (2, 2)] {
                 let (cx, cy) = ((s.x + s.w * x / 2) as f32, (s.y + s.h * y / 2) as f32);
                 paint::circle(img, cx, cy, 5.0 * self.ui, LIGHT);
@@ -1271,6 +1301,70 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn starts_with_the_preferred_tool() {
+        for tool in TOOLS {
+            let mut u = User::screen(vec![], false);
+            u.e.prefer(Some(tool));
+            u.go(Input::Move(10.0, 10.0));
+            assert_eq!(u.e.tool, None, "only once a region is chosen");
+            u.drag((200.0, 150.0), (800.0, 500.0));
+            assert_eq!(u.e.tool, Some(tool));
+            u.shot(&format!("prefer-{tool:?}"));
+            // The edges and the outside still belong to the region.
+            u.drag((800.0, 300.0), (900.0, 300.0));
+            assert_eq!(u.e.sel, Some(Rect::new(200, 150, 700, 350)));
+            u.drag((950.0, 600.0), (100.0, 100.0));
+            assert_eq!((u.e.sel, u.e.tool), (Some(Rect::new(100, 100, 850, 500)), Some(tool)));
+            assert!(u.e.marks.list.is_empty());
+            // Inside, it draws.
+            u.drag((300.0, 300.0), (400.0, 380.0));
+            if tool == Tool::Text {
+                u.go(Input::Text("a".into()));
+                u.go(Input::Key(Key::Escape));
+            }
+            assert_eq!(u.e.marks.list.len(), 1);
+            // Now the edges are for drawing too.
+            if tool != Tool::Text {
+                u.drag((948.0, 300.0), (850.0, 400.0));
+                assert_eq!(u.e.marks.list.len(), 2);
+            }
+            assert_eq!(u.e.sel, Some(Rect::new(100, 100, 850, 500)));
+            assert_eq!(u.go(Input::Key(Key::Escape)), None);
+            assert_eq!(u.e.tool, None);
+        }
+    }
+    #[test]
+    fn a_preferred_tool_does_not_get_in_the_way() {
+        let user = || {
+            let mut u = User::screen(vec![Rect::new(300, 200, 300, 200)], false);
+            u.e.prefer(Some(Tool::Rect));
+            u
+        };
+        // Escape ends the screenshot at once, a double click copies it.
+        let mut u = user();
+        u.click((400.0, 300.0));
+        assert_eq!((u.e.sel, u.e.tool), (Some(Rect::new(300, 200, 300, 200)), Some(Tool::Rect)));
+        assert_eq!(u.go(Input::Key(Key::Escape)), Some(Out::Cancel));
+        let mut u = user();
+        u.click((400.0, 300.0));
+        assert_eq!(u.go(Input::Double), Some(Out::Copy));
+        // Another choice stays, also for a new region.
+        let mut u = user();
+        u.click((400.0, 300.0));
+        u.press(Button::Pointer);
+        u.drag((700.0, 500.0), (900.0, 700.0));
+        assert_eq!((u.e.sel, u.e.tool), (Some(Rect::new(700, 500, 200, 200)), None));
+        // The whole screen starts with it as well, a long screenshot not.
+        let mut u = user();
+        u.e.select(Rect::new(0, 0, 1280, 800));
+        assert_eq!(u.e.tool, Some(Tool::Rect));
+        let mut u = User::screen(vec![], true);
+        u.e.prefer(Some(Tool::Rect));
+        assert!(matches!(u.drag((200.0, 150.0), (800.0, 500.0)), Some(Out::Long(_))));
+        assert_eq!(u.e.tool, None);
     }
 
     #[test]

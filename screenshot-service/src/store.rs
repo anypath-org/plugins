@@ -1,5 +1,6 @@
 //! Settings, saved files and the list of recent ones, in the plugin's data
 //! directory. Pictures never leave this machine.
+use crate::editor::Tool;
 use crate::img::Img;
 use image::{ExtendedColorType, ImageEncoder};
 use serde::{Deserialize, Serialize};
@@ -19,6 +20,8 @@ pub enum Format {
 struct Settings {
     dir: Option<PathBuf>,
     format: Format,
+    /// The tool a chosen region starts with; none is the pointer.
+    tool: Option<Tool>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -140,8 +143,12 @@ impl Store {
     pub fn format(&self) -> Format {
         self.settings.format
     }
-    /// Changes the directory (an empty one is the standard) or the format.
-    pub fn set(&mut self, dir: Option<&str>, format: Option<Format>) -> Result<(), String> {
+    pub fn tool(&self) -> Option<Tool> {
+        self.settings.tool
+    }
+    /// Changes the directory (an empty one is the standard), the format or
+    /// the tool to start with.
+    pub fn set(&mut self, dir: Option<&str>, format: Option<Format>, tool: Option<Option<Tool>>) -> Result<(), String> {
         let mut s = self.settings.clone();
         if let Some(d) = dir {
             let path = PathBuf::from(d);
@@ -154,6 +161,7 @@ impl Store {
             }
         }
         s.format = format.unwrap_or(s.format);
+        s.tool = tool.unwrap_or(s.tool);
         write(&self.data.join("settings.json"), &s)?;
         self.settings = s;
         Ok(())
@@ -235,6 +243,22 @@ mod tests {
     }
 
     #[test]
+    fn keeps_the_tool_to_start_with() {
+        let dir = temp("tool");
+        // Settings written before there was one.
+        std::fs::write(dir.join("settings.json"), r#"{"dir":null,"format":"jpg"}"#).unwrap();
+        let mut s = Store::open(&dir, dir.clone());
+        assert_eq!((s.tool(), s.format()), (None, Format::Jpg));
+        s.set(None, None, Some(Some(Tool::Arrow))).unwrap();
+        s.set(None, Some(Format::Png), None).unwrap();
+        let mut s = Store::open(&dir, dir.clone());
+        assert_eq!((s.tool(), s.format()), (Some(Tool::Arrow), Format::Png));
+        s.set(None, None, Some(None)).unwrap();
+        assert_eq!(Store::open(&dir, dir.clone()).tool(), None);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn never_overwrites() {
         let dir = temp("names");
         let a = write_new(&dir, "截图", "png", b"1").unwrap();
@@ -250,15 +274,15 @@ mod tests {
         let usb = dir.join("usb");
         std::fs::create_dir(&usb).unwrap();
         let mut s = Store::open(&dir, dir.clone());
-        assert!(s.set(Some("relative"), None).is_err());
-        s.set(Some(usb.to_str().unwrap()), Some(Format::Jpg)).unwrap();
+        assert!(s.set(Some("relative"), None, None).is_err());
+        s.set(Some(usb.to_str().unwrap()), Some(Format::Jpg), None).unwrap();
         let img = Img::new(20, 20, [250, 10, 10]);
         let p = s.target().save(&img).unwrap();
         assert_eq!(p.extension().unwrap(), "jpg");
         std::fs::remove_dir_all(&usb).unwrap();
         assert!(s.target().save(&img).unwrap_err().contains("保存目录不存在"));
         assert!(!usb.exists(), "not made in the place of a missing drive");
-        s.set(Some(""), None).unwrap();
+        s.set(Some(""), None, None).unwrap();
         assert!(s.target().save(&img).is_ok());
         std::fs::remove_dir_all(dir).unwrap();
     }

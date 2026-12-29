@@ -2,7 +2,7 @@
 //! thread; reading the screen for a long screenshot and writing files happen
 //! on threads of their own that report back.
 use crate::card::{self, Act, Card};
-use crate::editor::{Editor, Input, Key as EditKey, Out};
+use crate::editor::{Editor, Input, Key as EditKey, Out, Tool};
 use crate::img::{Img, Rect};
 use crate::language::say;
 use crate::stitch::{Step, Stitcher};
@@ -29,7 +29,7 @@ pub enum Ask {
     State,
     /// What to take.
     Action(String),
-    Settings(Option<String>, Option<Format>),
+    Settings(Option<String>, Option<Format>, Option<Option<Tool>>),
     Open(String, bool),
     Permission,
     #[cfg(feature = "drive")]
@@ -261,6 +261,7 @@ impl App {
         let mut focus = None;
         for (i, (mon, img, windows)) in screens.into_iter().enumerate() {
             let mut e = Editor::screen(img, mon.scale as f32, windows, action == "long");
+            e.prefer(self.store.tool());
             if action == "full" && i == main {
                 e.select(mon.rect());
             }
@@ -572,12 +573,12 @@ impl App {
                     })
                     .collect();
                 Reply::Ok(json!({
-                    "platform": sys::NAME, "dir": self.store.dir(), "format": self.store.format(),
+                    "platform": sys::NAME, "dir": self.store.dir(), "format": self.store.format(), "tool": self.store.tool(),
                     "permitted": sys_permitted(), "recent": recent,
                 }))
             }
             Ask::Action(a) => self.act(el, &a).into(),
-            Ask::Settings(dir, format) => self.store.set(dir.as_deref(), format).into(),
+            Ask::Settings(dir, format, tool) => self.store.set(dir.as_deref(), format, tool).into(),
             Ask::Open(id, folder) => match self.store.find(&id) {
                 None => Reply::Err("找不到这张截图".into()),
                 // Explorer would silently show another folder.
@@ -811,7 +812,7 @@ impl ApplicationHandler<Msg> for App {
 #[cfg(feature = "drive")]
 impl App {
     fn drive(&mut self, el: &ActiveEventLoop, v: Value) -> Reply {
-        use crate::editor::{Button, Tool};
+        use crate::editor::Button;
         let kind = |w: &Win| match &w.view {
             View::Editor(_) if w.page => "page",
             View::Editor(_) => "overlay",
@@ -830,6 +831,7 @@ impl App {
                     match &w.view {
                         View::Editor(e) => {
                             o["sel"] = json!(e.sel.map(|r| [r.x, r.y, r.w, r.h]));
+                            o["tool"] = json!(e.tool);
                             o["marks"] = json!(e.marks.list.len());
                             o["base"] = json!([e.base.w, e.base.h]);
                         }

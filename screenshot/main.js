@@ -56,6 +56,7 @@
     $("permission").hidden = state.permitted;
     $("dir").textContent = state.dir;
     $("format").value = state.format;
+    $("tool").value = state.tool ?? "pointer";
     $("empty").hidden = state.recent.length > 0;
     $("recent").replaceChildren(
       ...state.recent.map((s) => {
@@ -108,6 +109,7 @@
     }, tr("已更改保存目录"));
   $("standard").onclick = () => run(() => call("settings", "PUT", { dir: "" }), tr("已恢复默认目录"));
   $("format").onchange = () => run(() => call("settings", "PUT", { format: $("format").value }), tr("已保存"));
+  $("tool").onchange = () => run(() => call("settings", "PUT", { tool: $("tool").value }), tr("已保存"));
 
   (async () => {
     const info = await anypath.ready;
