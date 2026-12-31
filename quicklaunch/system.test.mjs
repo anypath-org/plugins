@@ -84,7 +84,7 @@ const query = (text) => until("输入 " + text, async () => (await win()).query 
 // 另一个应用在前台
 function other() {
   if (mac) return run("osascript", ["-e", 'tell application "TextEdit" to activate']);
-  shell("$w=New-Object -ComObject WScript.Shell; $p=Get-Process charmap -ErrorAction SilentlyContinue; if (-not $p) { Start-Process charmap; for ($i=0; $i -lt 50 -and -not ($p.MainWindowHandle -gt 0); $i++) { Start-Sleep -Milliseconds 200; $p=Get-Process charmap -ErrorAction SilentlyContinue } }; $w.SendKeys('%'); if (-not $w.AppActivate($p.Id)) { throw 'charmap' }");
+  shell("$w=New-Object -ComObject WScript.Shell; $p=Get-Process charmap -ErrorAction SilentlyContinue; if (-not $p) { Start-Process charmap; for ($i=0; $i -lt 50 -and -not [long]$p.MainWindowHandle; $i++) { Start-Sleep -Milliseconds 200; $p=Get-Process charmap -ErrorAction SilentlyContinue } }; $w.SendKeys('%'); if (-not $w.AppActivate($p.Id)) { throw 'charmap' }");
 }
 const running = (name) => {
   try {
