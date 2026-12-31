@@ -46,12 +46,14 @@ impl Service {
             return;
         }
         std::thread::spawn(move || {
+            // Some programs keep an unseen window on the level of menus.
+            let before = sys::menus();
             std::thread::sleep(Duration::from_secs(seconds.into()));
             loop {
                 if self.turn.load(Ordering::SeqCst) != turn {
                     return;
                 }
-                if !sys::in_use() {
+                if !sys::pointed() && sys::menus().iter().all(|m| before.contains(m)) {
                     break;
                 }
                 std::thread::sleep(Duration::from_secs(1));

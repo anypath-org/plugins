@@ -29,6 +29,10 @@ execFileSync("swiftc", [join(here, "probe.swift"), "-o", join(bundle, "Contents/
 execFileSync("codesign", ["-s", "-", bundle]);
 execFileSync("open", [bundle]);
 
+const pointer = join(work, "pointer");
+execFileSync("swiftc", [join(here, "pointer.swift"), "-o", pointer], { stdio: "inherit" });
+const point = (x, y) => execFileSync(pointer, [String(x), String(y)], { stdio: "inherit" });
+
 // 截图里洋红色的像素数。
 let n = 0;
 function seen(name) {
@@ -100,9 +104,13 @@ print(plistlib.loads(t) if isinstance(t,bytes) else t)`;
   await wait("folded", false);
   await local("POST", "hotkey", { action: "toggle" });
   await wait("unfolded", true);
+  // 指针在菜单栏上时推迟，移开后收起
+  point(500, 10);
   await local("PUT", "settings", { seconds: 5 });
-  // 指针不在菜单栏上，5 秒后自动收起
-  await wait("auto", false, 20000);
+  await sleep(8000);
+  assert.ok(seen("pointed") > 50, "指针在菜单栏上，不应收起");
+  point(500, 400);
+  await wait("auto", false);
 
   run.child.kill("SIGINT");
   assert.equal(await run.ended, 0);

@@ -12,7 +12,7 @@ use core_foundation_sys::preferences::{kCFPreferencesAnyHost, kCFPreferencesCurr
 use core_graphics::display::CGDisplay;
 use core_graphics::event::CGEvent;
 use core_graphics::event_source::{CGEventSource, CGEventSourceStateID};
-use core_graphics::window::{copy_window_info, kCGNullWindowID, kCGWindowLayer, kCGWindowListOptionOnScreenOnly};
+use core_graphics::window::{copy_window_info, kCGNullWindowID, kCGWindowLayer, kCGWindowListOptionOnScreenOnly, kCGWindowNumber};
 use dispatch2::DispatchQueue;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
@@ -245,21 +245,23 @@ fn draw(main: MainThreadMarker) {
     });
 }
 
-/// True while the pointer is on the menu bar or a menu is open.
-pub fn in_use() -> bool {
+/// True while the pointer is on the menu bar.
+pub fn pointed() -> bool {
     let at = CGEventSource::new(CGEventSourceStateID::CombinedSessionState).and_then(CGEvent::new).map(|e| e.location());
-    if let (Ok(p), Ok(screens)) = (at, CGDisplay::active_displays()) {
-        let on = |b: core_graphics::geometry::CGRect| p.x >= b.origin.x && p.x < b.origin.x + b.size.width && p.y >= b.origin.y && p.y < b.origin.y + 40.0;
-        if screens.into_iter().any(|s| on(CGDisplay::new(s).bounds())) {
-            return true;
-        }
-    }
+    let (Ok(p), Ok(screens)) = (at, CGDisplay::active_displays()) else { return false };
+    let on = |b: core_graphics::geometry::CGRect| p.x >= b.origin.x && p.x < b.origin.x + b.size.width && p.y >= b.origin.y && p.y < b.origin.y + 40.0;
+    screens.into_iter().any(|s| on(CGDisplay::new(s).bounds()))
+}
+
+/// The open menus, by window number.
+pub fn menus() -> Vec<i64> {
     // kCGPopUpMenuWindowLevel
-    const MENU: i32 = 101;
-    let Some(windows) = copy_window_info(kCGWindowListOptionOnScreenOnly, kCGNullWindowID) else { return false };
+    const MENU: i64 = 101;
+    let Some(windows) = copy_window_info(kCGWindowListOptionOnScreenOnly, kCGNullWindowID) else { return vec![] };
     let windows: CFArray<CFDictionary<CFString, CFType>> = unsafe { CFArray::wrap_under_get_rule(windows.as_concrete_TypeRef()) };
-    let layer = unsafe { CFString::wrap_under_get_rule(kCGWindowLayer) };
-    windows.iter().any(|w| w.find(&layer).and_then(|v| v.downcast::<CFNumber>()).and_then(|n| n.to_i32()) == Some(MENU))
+    let [layer, number] = unsafe { [kCGWindowLayer, kCGWindowNumber].map(|k| CFString::wrap_under_get_rule(k)) };
+    let read = |w: &CFDictionary<CFString, CFType>, k: &CFString| w.find(k).and_then(|v| v.downcast::<CFNumber>()).and_then(|n| n.to_i64());
+    windows.iter().filter(|w| read(w, &layer) == Some(MENU)).filter_map(|w| read(&w, &number)).collect()
 }
 
 pub fn running() -> Vec<String> {

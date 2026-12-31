@@ -33,8 +33,11 @@ pub fn grant() -> bool {
 }
 pub fn language(_: &str) {}
 pub fn arrow(_: bool) {}
-pub fn in_use() -> bool {
+pub fn pointed() -> bool {
     false
+}
+pub fn menus() -> Vec<i64> {
+    vec![]
 }
 pub fn running() -> Vec<String> {
     APPS[..3].iter().map(|a| a.0.into()).collect()

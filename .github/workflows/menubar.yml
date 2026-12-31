@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["menubar-service/**", "menubar/system.test.mjs", "menubar/probe.swift", "menubar/build.mjs", "native.mjs", ".github/workflows/menubar.yml"]
+    paths: ["menubar-service/**", "menubar/system.test.mjs", "menubar/*.swift", "menubar/build.mjs", "native.mjs", ".github/workflows/menubar.yml"]
 
 permissions:
   contents: read
