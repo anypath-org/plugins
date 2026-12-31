@@ -202,6 +202,10 @@ fn leads(link: &Path) -> Option<PathBuf> {
         Some(PathBuf::from(String::from_utf16_lossy(&path[..path.iter().position(|c| *c == 0)?])))
     }
 }
+/// The system may write a path in another way, such as without short names.
+fn same(a: &Path, b: &Path) -> bool {
+    a == b || matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b)
+}
 fn shortcut(at: &Path, program: &Path, icon: &Path) -> windows::core::Result<()> {
     unsafe {
         let l: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
@@ -225,13 +229,13 @@ pub fn install(dir: &Path, s: &mut Settings) -> Result<(), String> {
     if s.plain {
         return Ok(());
     }
-    if s.icon.as_ref().is_some_and(|i| leads(Path::new(i)).is_some_and(|p| p == program)) {
+    if s.icon.as_ref().is_some_and(|i| leads(Path::new(i)).is_some_and(|p| same(&p, &program))) {
         return Ok(());
     }
     let menu = unsafe { text(SHGetKnownFolderPath(&FOLDERID_Programs, KNOWN_FOLDER_FLAG(0), Some(HANDLE::default()))) }.ok_or("找不到开始菜单")?;
     // Another program may have one with this name.
     let title = super::title(s);
-    let free = |p: &PathBuf| !p.exists() || leads(p).is_some_and(|l| l == program);
+    let free = |p: &PathBuf| !p.exists() || leads(p).is_some_and(|l| same(&l, &program));
     let at = [title.to_string(), format!("AnyPath {title}")].map(|n| Path::new(&menu).join(n + ".lnk")).into_iter().find(free).ok_or("开始菜单里已有同名的快捷方式")?;
     shortcut(&at, &program, &icon).map_err(|e| format!("无法添加图标：{e}"))?;
     // So that the Start menu takes it up at once.
