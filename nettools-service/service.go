@@ -105,6 +105,7 @@ type request struct {
 	Type   string
 	Server string
 	Point  string
+	Lang   string
 	Settings
 }
 
@@ -129,6 +130,8 @@ func (s *Service) operation(ctx context.Context, name string, body []byte) (any,
 		return visit(ctx, r.Proxy, u), nil
 	case "ping":
 		return ping(ctx, r.Host)
+	case "ip":
+		return ipInfo(ctx, r.Host, r.Lang)
 	case "dns":
 		return lookup(ctx, r.Server, r.Name, r.Type)
 	case "settings":

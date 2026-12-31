@@ -13,6 +13,7 @@
         <h1>网络工具箱</h1>
         <div id="tabs" role="tablist" aria-label="工具">
           <button type="button" role="tab" id="tab-routes">概况</button>
+          <button type="button" role="tab" id="tab-ip">IP 查询</button>
           <button type="button" role="tab" id="tab-ping">延迟</button>
           <button type="button" role="tab" id="tab-dns">DNS</button>
           <button type="button" role="tab" id="tab-speed">测速</button>
@@ -34,6 +35,14 @@
           <p class="hint">耗时从开始连接算到收到第一个字节，每次都新建连接。</p>
         </div>
         <div id="addresses" class="card"></div>
+      </section>
+
+      <section id="ip" role="tabpanel" aria-labelledby="tab-ip" hidden>
+        <div class="search">
+          <input type="text" id="ip-host" placeholder="IP 或域名" aria-label="IP 或域名" autocomplete="off" autocapitalize="off" spellcheck="false" />
+          <button type="button" class="btn primary" id="ip-go">查询</button>
+        </div>
+        <div id="ip-out"></div>
       </section>
 
       <section id="ping" role="tabpanel" aria-labelledby="tab-ping" hidden>

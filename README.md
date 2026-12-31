@@ -20,7 +20,7 @@
 | [RSS 阅读](manifests/org.anypath.business.rss.json) | 订阅网站更新，各设备同步已读 | 原生 | 1.0.12 起 |
 | [两步验证器](manifests/org.anypath.business.authenticator.json) | 两步验证码，可加密同步 | 网页 | 1.0.13 起 |
 | [端口转发](manifests/org.anypath.business.forward.json) | 使用其他设备开放的端口 | 原生 | 1.0.12 起 |
-| [网络工具箱](manifests/org.anypath.business.nettools.json) | 代理与直连比较、延迟、DNS、测速 | 原生 | 1.0.12 起 |
+| [网络工具箱](manifests/org.anypath.business.nettools.json) | 代理与直连比较、IP 查询、延迟、DNS、测速 | 原生 | 1.0.12 起 |
 | [开发工具箱](manifests/org.anypath.business.devtools.json) | JSON、时间、编码、正则、二维码 | 网页 | 1.0.12 起 |
 | [番茄钟](manifests/org.anypath.business.pomodoro.json) | 多设备共用的专注计时 | 网页 | 1.0.12 起 |
 
@@ -171,7 +171,7 @@ anypath-agent plugin exec org.anypath.business.forward close <编号>
 
 ## 网络工具箱（AnyPath 1.0.11 起）
 
-官方原生插件「网络工具箱」（`org.anypath.business.nettools`），需求与取舍见主仓库 `openspec/changes/nettools-plugin`。比较代理和直连的出口 IP 与网站耗时，测延迟、丢包、DNS 和网速。
+官方原生插件「网络工具箱」（`org.anypath.business.nettools`），需求与取舍见主仓库 `openspec/changes/nettools-plugin`。比较代理和直连的出口 IP 与网站耗时，查 IP 的位置和服务商，测延迟、丢包、DNS 和网速。
 
 - [nettools](nettools/)：界面。
 - [nettools-service](nettools-service/)：程序，Go。`web.go` 查出口 IP 和网站，`ping*.go` 用不需要管理员权限的 ICMP，不行时改用 TCP，`dns.go` 直接向各解析服务器查询，`speed.go` 测速：国内用苹果的 `mensura.cdn-apple.com`（macOS 的 networkQuality 用的那个），国外和代理用 Cloudflare，它会限制过大的请求，所以每次只取 1 MB。

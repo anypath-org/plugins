@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"golang.org/x/net/dns/dnsmessage"
+	"golang.org/x/text/encoding/simplifiedchinese"
 )
 
 // For the browser tests only (../nettools/local.test.mjs): no request
@@ -55,6 +56,21 @@ func (f fakeWeb) RoundTrip(r *http.Request) (*http.Response, error) {
 	}
 	time.Sleep(map[bool]time.Duration{false: 20, true: 60}[f.proxy] * time.Millisecond)
 	switch r.URL.Host {
+	case "ipwho.is":
+		switch r.URL.Path {
+		case "/8.8.8.8":
+			return answer(200, strings.NewReader(`{"success":true,"country_code":"US","region":"加利福尼亚州","city":"山景城","connection":{"asn":15169,"org":"Google LLC","isp":"Google LLC","type":"hosting"}}`))
+		case "/1.2.3.4":
+			return answer(429, strings.NewReader("{}"))
+		}
+		return answer(200, strings.NewReader(`{"success":true,"country_code":"CN","region":"江苏省","city":"南京","connection":{"asn":4134,"org":"Chinanet","isp":"China Telecom","type":"isp"}}`))
+	case "whois.pconline.com.cn":
+		text := `{"pro":"江苏省","city":"南京市","addr":"江苏省南京市 电信"}`
+		if ip := r.URL.Query().Get("ip"); ip == "8.8.8.8" || ip == "1.2.3.4" {
+			text = `{"pro":"","city":"","addr":" 美国"}`
+		}
+		text, _ = simplifiedchinese.GBK.NewEncoder().String(text)
+		return answer(200, strings.NewReader(text))
 	case "myip.ipip.net":
 		return answer(200, strings.NewReader(`{"ret":"ok","data":{"ip":"203.0.113.5","location":["中国","上海","上海","","电信"]}}`))
 	case "www.cloudflare.com":
@@ -101,10 +117,16 @@ func init() {
 	speedTime = 1500 * time.Millisecond
 	speedWarm = 200 * time.Millisecond
 	whereIs = func(context.Context, string) string { return "" }
+	reverse = func(_ context.Context, ip string) string {
+		return map[string]string{"8.8.8.8": "dns.google"}[ip]
+	}
 	var n atomic.Int64
 	resolve = func(_ context.Context, host string) ([]netip.Addr, error) {
 		if host == "nowhere.example" {
 			return nil, notFound("")
+		}
+		if host == "site.example" {
+			return []netip.Addr{netip.MustParseAddr("2001:4860:4860::8888"), netip.MustParseAddr("8.8.8.8"), netip.MustParseAddr("114.114.114.114")}, nil
 		}
 		return []netip.Addr{netip.MustParseAddr("192.0.2.10")}, nil
 	}

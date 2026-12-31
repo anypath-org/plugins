@@ -109,6 +109,26 @@ try {
   await a.has(a.row("example.com"), /\d+ ms/);
   assert.equal(await a.view.locator("#sites tbody tr").count(), 2);
 
+  // IP 查询：从出口 IP 进入、域名的几个地址、局域网地址、查不到
+  const info = a.view.locator("#ip-out");
+  await a.click("查询 198.51.100.7");
+  await a.has(info, "198.51.100.7复制这是保留地址，不在公网上使用");
+  const ask = async (text) => (await a.view.getByLabel("IP 或域名").fill(text), await a.tab.keyboard.press("Enter"));
+  await ask("https://site.example/a");
+  await a.has(info, "8.8.8.8复制位置美国 加利福尼亚州 山景城服务商Google LLC所属网络AS15169类型机房或云服务反向域名dns.google");
+  assert.deepEqual(await info.locator(".chip").allTextContents(), ["8.8.8.8", "114.114.114.114", "2001:4860:4860::8888"]);
+  await shot(a, "ip");
+  await a.click("114.114.114.114");
+  await a.has(info, "位置中国 江苏省南京市运营商电信服务商China Telecom所属网络AS4134 Chinanet类型宽带或移动网络");
+  assert.equal(await info.locator('.chip[aria-pressed="true"]').textContent(), "114.114.114.114");
+  await ask("192.168.1.1");
+  await a.has(info, "这是局域网地址");
+  assert.equal(await info.locator(".chip").count(), 0);
+  await ask("1.2.3.4");
+  await a.has(info, "今天查得太多");
+  await ask("a b");
+  await a.has(info, "请输入 IP 或域名");
+
   // 标题栏
   const bar = await a.view.locator("body").evaluate((x) => ({ free: window.free, tabs: x.querySelector("#tabs").getBoundingClientRect().right }));
   assert.ok(bar.free[0] >= bar.tabs && bar.free[1] <= 1100 - 138 + 1 && bar.free[1] - bar.free[0] > 100, JSON.stringify(bar));
@@ -206,8 +226,9 @@ try {
   assert.ok(await a.view.getByLabel("不限流量").isChecked());
 
   // 手机宽度的窗口
-  for (const [name, id] of [["概况", "routes"], ["延迟", "ping"], ["DNS", "dns"], ["测速", "speed"]]) {
+  for (const [name, id] of [["概况", "routes"], ["IP 查询", "ip"], ["延迟", "ping"], ["DNS", "dns"], ["测速", "speed"]]) {
     await b.go(name);
+    if (id === "ip") (await b.view.getByLabel("IP 或域名").fill("site.example"), await b.tab.keyboard.press("Enter"), await b.has(b.view.locator("#ip-out"), "dns.google"));
     if (id === "dns") (await b.view.getByLabel("域名", { exact: true }).fill("example.com"), await b.click("查询"), await b.has(b.view.locator("#dns-out .sum"), "种结果"));
     assert.ok(!(await b.wide()), name + "超出宽度");
     await shot(b, "narrow-" + id);

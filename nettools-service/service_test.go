@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -242,6 +243,116 @@ func TestExitIP(t *testing.T) {
 	}
 }
 
+func TestIPInfo(t *testing.T) {
+	oldClient, oldReverse, oldResolve, oldProxy := client, reverse, resolve, proxyOf
+	defer func() { client, reverse, resolve, proxyOf = oldClient, oldReverse, oldResolve, oldProxy }()
+	proxyOf = func(*url.URL) (*url.URL, error) { return nil, nil }
+	reverse = func(context.Context, string) string { return "host.example" }
+	asked := make(chan string, 100)
+	world, china := "", ""
+	status := 200
+	fails := false // the direct route
+	client = func(proxy bool) *http.Client {
+		return &http.Client{Transport: web(func(r *http.Request) (*http.Response, error) {
+			asked <- r.URL.Host
+			body, code := world, status
+			if r.URL.Host == "whois.pconline.com.cn" {
+				body, _ = simplifiedchinese.GBK.NewEncoder().String(china)
+				code = 200
+			} else if fails && !proxy {
+				return nil, context.DeadlineExceeded
+			}
+			return &http.Response{StatusCode: code, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+		})}
+	}
+	look := func(text, language string) Place {
+		t.Helper()
+		p, err := ipInfo(context.Background(), text, language)
+		if err != nil {
+			t.Fatal(text, err)
+		}
+		if p.All == nil {
+			t.Fatal("no list")
+		}
+		return *p
+	}
+	same := func(got, want Place) {
+		t.Helper()
+		got.All = nil
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("%+v", got)
+		}
+	}
+
+	// Never asked about: these say nothing to others.
+	for text, note := range map[string]string{
+		"192.168.1.1": "这是局域网地址", "10.0.0.1:80": "这是局域网地址", "fe80::1%eth0": "这是局域网地址", "::ffff:10.0.0.1": "这是局域网地址", "127.0.0.1": "这是本机地址", "[::1]:80": "这是本机地址",
+		"198.18.0.9": "这是代理软件给的虚拟地址，不是真实结果", "100.100.1.1": "这是运营商内部的共享地址，Tailscale 等组网软件也用它", "224.0.0.1": "这是组播地址", "0.0.0.0": "这是保留地址，不在公网上使用", "255.255.255.255": "这是保留地址，不在公网上使用", "2001:db8::1": "这是保留地址，不在公网上使用",
+	} {
+		if p := look(text, ""); p.Note != note || p.Name != "" {
+			t.Errorf("%s: %+v", text, p)
+		}
+	}
+	if len(asked) != 0 {
+		t.Fatal("asked about a private address")
+	}
+
+	world = `{"success":true,"country_code":"CN","region":"江苏省","city":"南京","connection":{"asn":4134,"org":"Chinanet","isp":"China Telecom","type":"isp"}}`
+	china = `{"pro":"江苏省","city":"南京市","addr":"江苏省南京市 电信"}`
+	same(look("114.114.114.114", ""), Place{IP: "114.114.114.114", Country: "CN", Region: "江苏省南京市", Carrier: "电信", ISP: "China Telecom", Org: "Chinanet", ASN: 4134, Kind: "isp", Name: "host.example"})
+	world = strings.NewReplacer("江苏省", "Jiangsu", "南京", "Nanjing").Replace(world)
+	if p := look("114.114.114.114", "en"); p.Region != "Jiangsu" || p.City != "Nanjing" || p.Carrier != "电信" {
+		t.Fatalf("%+v", p)
+	}
+	china = `{"pro":"北京市","city":"北京市","addr":"北京市 移动"}`
+	if p := look("117.136.0.1", ""); p.Region != "北京市" || p.Carrier != "移动" {
+		t.Fatalf("%+v", p)
+	}
+	// One service is enough.
+	world = "<html>"
+	same(look("117.136.0.1", ""), Place{IP: "117.136.0.1", Country: "CN", Region: "北京市", Carrier: "移动", Name: "host.example"})
+	world, china = `{"success":true,"country_code":"SG","region":"新加坡","city":"新加坡","connection":{}}`, "<html>"
+	same(look("8.8.8.8", ""), Place{IP: "8.8.8.8", Country: "SG", Region: "新加坡", Name: "host.example"})
+	// IPv6 is known to the first only.
+	for len(asked) > 0 {
+		<-asked
+	}
+	look("2400:3200::1", "")
+	if len(asked) != 1 || <-asked != "ipwho.is" {
+		t.Fatal("asked others")
+	}
+
+	resolve = func(_ context.Context, host string) ([]netip.Addr, error) {
+		if host != "xn--fsqu00a.example" {
+			return nil, notFound("")
+		}
+		return []netip.Addr{netip.MustParseAddr("2400:3200::1"), netip.MustParseAddr("::ffff:8.8.8.8")}, nil
+	}
+	if p := look("https://例子.example/a", ""); p.IP != "8.8.8.8" || strings.Join(p.All, " ") != "8.8.8.8 2400:3200::1" {
+		t.Fatalf("%+v", p)
+	}
+
+	want := func(text, message string) {
+		t.Helper()
+		if _, err := ipInfo(context.Background(), text, ""); err == nil || err.Error() != message {
+			t.Fatal(text, err)
+		}
+	}
+	want("nowhere.example", "没有这个域名")
+	want("", "请输入 IP 或域名")
+	want("a b", "请输入 IP 或域名")
+	status = 429
+	want("8.8.8.8", "今天查得太多，查询服务暂时不再回答，明天再试")
+	status, world = 200, `{"success":false,"message":"Reserved range"}`
+	want("8.8.8.8", "查询服务没有这个地址的资料")
+	world, fails = `{"success":true,"country_code":"US","connection":{}}`, true
+	want("8.8.8.8", "超时")
+	proxyOf = func(*url.URL) (*url.URL, error) { return url.Parse("http://127.0.0.1:1") }
+	if p := look("8.8.8.8", ""); p.Country != "US" {
+		t.Fatalf("%+v", p)
+	}
+}
+
 func TestSpeed(t *testing.T) {
 	oldClient, oldTime, oldWarm, oldQuiet := client, speedTime, speedWarm, speedQuiet
 	defer func() { client, speedTime, speedWarm, speedQuiet = oldClient, oldTime, oldWarm, oldQuiet }()
@@ -359,6 +470,10 @@ func TestSpeedPoints(t *testing.T) {
 func TestReal(t *testing.T) {
 	if os.Getenv("REAL") == "" {
 		t.Skip()
+	}
+	for _, text := range []string{"114.114.114.114", "8.8.8.8", "2400:3200::1", "www.baidu.com"} {
+		p, err := ipInfo(context.Background(), text, "")
+		t.Logf("%+v %v", p, err)
 	}
 	for _, name := range []string{"cn", "world"} {
 		p, _ := speedPoint(name, "", false)

@@ -376,6 +376,21 @@ label.tick {
 }
 
 /* 网络工具箱 */
+.btn.chip {
+  border-radius: 99px;
+  padding: 2px 11px;
+  font-size: 13px;
+}
+.btn.chip[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--wash);
+}
+.pairs .btn.link {
+  padding: 0;
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
 .search {
   display: flex;
   align-items: center;
@@ -589,6 +604,7 @@ label.tick {
   font-size: 13px;
   color: var(--muted);
 }
+#ip-out,
 #ping-out,
 #dns-out {
   display: grid;

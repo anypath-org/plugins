@@ -123,7 +123,8 @@ async function check() {
 function exitText(r) {
   if (!r) return el("span", { className: "hint", textContent: tr("查询中…") });
   if (r.error) return el("span", { className: "warn", textContent: said(r.error) });
-  return el("span", {}, el("code", { textContent: r.ip }), el("small", { textContent: r.where || countryName(r.country) }));
+  const look = button(r.ip, () => ipOpen(r.ip), "link", tr("查询 {0}", r.ip));
+  return el("span", {}, el("code", {}, look), el("small", { textContent: r.where || countryName(r.country) }));
 }
 function drawRoutes() {
   $("exits").replaceChildren(
@@ -198,6 +199,63 @@ $("sites-edit").onclick = () =>
     },
   });
 $("routes-again").onclick = check;
+
+// ---- IP 查询 ----
+
+const carriers = { 电信: tr("电信"), 联通: tr("联通"), 移动: tr("移动"), 铁通: tr("铁通"), 教育网: tr("教育网"), 广电网: tr("广电网") };
+const kinds = { hosting: tr("机房或云服务"), isp: tr("宽带或移动网络"), business: tr("企业"), education: tr("学校"), government: tr("政府") };
+let ipRound = 0,
+  ipAll = []; // 域名的所有地址，换着看时留着
+function ipOpen(ip) {
+  $("ip-host").value = ip;
+  go("ip");
+  ipStart();
+}
+async function ipStart(at) {
+  const host = $("ip-host").value.trim();
+  if (!host) return $("ip-host").focus();
+  const run = ++ipRound;
+  $("ip-out").replaceChildren(hint(tr("查询中…")));
+  try {
+    const r = await call("ip", { host: at || host, lang: LANG });
+    if (run !== ipRound) return;
+    if (!at) ipAll = r.all;
+    drawIp(r);
+  } catch (e) {
+    if (run === ipRound) drawIp(null, said(e));
+  }
+}
+function drawIp(r, error) {
+  const out = $("ip-out");
+  if (error) return out.replaceChildren(Object.assign(el("p", { className: "warn", textContent: error }), { role: "alert" }));
+  if (!r) return out.replaceChildren(hint(tr("查 IP 在哪里、属于哪家运营商或服务商；填域名时先解析成 IP。位置按 IP 登记资料估计，可能有偏差。查询时会把这个 IP 发给 ipwho.is 和太平洋电脑网，局域网地址不会发出。")));
+  const rows = [
+    [tr("位置"), [...new Set([countryName(r.country), r.region, r.city])].filter(Boolean).join(" ")],
+    [tr("运营商"), carriers[r.carrier] || r.carrier],
+    [tr("服务商"), r.isp],
+    [tr("所属网络"), [r.asn && "AS" + r.asn, r.org !== r.isp && r.org].filter(Boolean).join(" ")],
+    [tr("类型"), kinds[r.kind]],
+    [tr("反向域名"), r.name],
+  ].filter(([, v]) => v);
+  const others = ipAll.length > 1 && el(
+    "div",
+    { className: "who" },
+    ...ipAll.map((ip) => {
+      const b = button(ip, () => ipStart(ip), "chip");
+      b.setAttribute("aria-pressed", ip === r.ip);
+      return b;
+    }),
+  );
+  const card = el(
+    "div",
+    { className: "card" },
+    el("div", { className: "row between" }, el("h2", {}, el("code", { textContent: r.ip })), button(tr("复制"), () => copy([r.ip, ...rows.map((x) => x.join(tr("：")))].join("\n")), "quiet")),
+    r.note ? hint(said(r.note)) : el("dl", { className: "pairs" }, ...rows.flatMap(([k, v]) => [el("dt", { textContent: k }), el("dd", { textContent: v })])),
+  );
+  card.setAttribute("role", "status");
+  out.replaceChildren(...[others, card].filter(Boolean));
+}
+$("ip-go").onclick = () => ipStart();
 
 // ---- 延迟 ----
 
@@ -475,7 +533,7 @@ function drawLinks() {
   $("dns-own").textContent = state.settings.dns ? tr("修改解析服务器") : tr("添加解析服务器");
   $("speed-own").textContent = state.settings.speed ? tr("修改自己的下载地址") : tr("添加自己的下载地址");
 }
-const tabs = { routes: null, ping: "ping-host", dns: "dns-name", speed: null };
+const tabs = { routes: null, ip: "ip-host", ping: "ping-host", dns: "dns-name", speed: null };
 function go(name) {
   for (const t of Object.keys(tabs)) {
     $(t).hidden = t !== name;
@@ -486,6 +544,7 @@ function go(name) {
 }
 for (const t of Object.keys(tabs)) $("tab-" + t).onclick = () => go(t);
 for (const [id, run] of [
+  ["ip-host", () => ipStart()],
   ["ping-host", pingStart],
   ["dns-name", dnsStart],
 ])
@@ -526,6 +585,7 @@ async function begin() {
   $("app").hidden = !!problem;
   titleBar();
   if (problem) return;
+  drawIp();
   drawPing();
   drawDns();
   drawSpeed();
