@@ -180,7 +180,8 @@ try {
   assert.equal((await win()).pid, first.pid);
   step("点图标打开，再点关闭");
   if (mac) {
-    const dock = () => JSON.parse(run("sh", ["-c", "defaults export com.apple.dock - | plutil -extract persistent-apps json -o - -"])).map((t) => t["tile-data"]["file-label"]);
+    const labels = "import plistlib,sys,json; print(json.dumps([t['tile-data'].get('file-label') for t in plistlib.load(sys.stdin.buffer)['persistent-apps']]))";
+    const dock = () => JSON.parse(run("python3", ["-I", "-c", labels], { input: run("defaults", ["export", "com.apple.dock", "-"]) }));
     const before = dock();
     await local("dock", "POST", {});
     assert.deepEqual(dock(), [...before, "启动器"]);

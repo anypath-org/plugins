@@ -230,10 +230,13 @@ impl App {
         }
     }
 
-    fn paint(&mut self) {
+    fn load(&mut self) {
         if self.fonts.is_none() {
             self.fonts = Some(self.loading.take().and_then(|t| t.join().ok()).unwrap_or_default());
         }
+    }
+    fn paint(&mut self) {
+        self.load();
         let (Some(fonts), Some((window, surface))) = (self.fonts.as_mut(), self.window.as_mut()) else { return };
         let (w, h) = self.view.size();
         if window.inner_size() != PhysicalSize::new(w as u32, h as u32) {
@@ -455,6 +458,13 @@ impl ApplicationHandler<Msg> for App {
                 self.scanning = false;
                 if std::mem::take(&mut self.again) {
                     self.scan();
+                } else if !self.visible {
+                    // Drawn once unseen: the first time takes long, for the
+                    // fonts have to be read.
+                    self.load();
+                    if let Some(f) = self.fonts.as_mut() {
+                        self.view.render(f);
+                    }
                 }
             }
             Msg::Opened(Ok(())) => {
