@@ -324,13 +324,45 @@ try {
     assert.ok(changed.every((n) => n < (card.w * card.h) / 20), String(changed));
   }
 
-  // 真实的键盘：Esc 关闭选区界面
+  // 真实的键盘：什么都没选时按 Esc 关闭选区界面。打开前先让浏览器得到键盘；
+  // 第二次再把键盘从选区界面抢走，系统不给键盘时就是这样。
   if (os !== "linux") {
+    const shell = (text) => execFileSync("powershell", ["-NoProfile", "-Command", text], { encoding: "utf8" });
+    const browse = () => {
+      if (os === "darwin") return execFileSync("osascript", ["-e", 'tell application "Google Chrome" to activate']);
+      shell(`Add-Type -Namespace T -Name W -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h); [DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, UIntPtr e);'
+        $h = (Get-Process chrome | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1).MainWindowHandle
+        [T.W]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero); [T.W]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)
+        if (-not [T.W]::SetForegroundWindow($h)) { throw "浏览器没有到前面" }`);
+    };
+    const escape = () => (os === "win32" ? shell("Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('{ESC}')") : execFileSync("osascript", ["-e", 'tell application "System Events" to key code 53']));
+    const focused = async () => (await windows("overlay")).some((w) => w.focus);
+    for (const away of [false, true]) {
+      browse();
+      await sleep(500);
+      await act("region");
+      await until("选区界面得到键盘", focused);
+      if (away) {
+        browse();
+        await until("键盘到了浏览器", async () => !(await focused()));
+      }
+      assert.ok((await windows("overlay")).every((w) => !w.sel));
+      escape();
+      await until(away ? "键盘在别处时 Esc 关闭" : "Esc 关闭", async () => (await windows("overlay")).length === 0, 5000);
+    }
+    // 写字时 Esc 只结束写字，再按才取消
     await act("region");
-    await until("选区界面得到键盘", async () => (await windows("overlay")).some((w) => w.focus));
-    if (os === "win32") execFileSync("powershell", ["-NoProfile", "-Command", "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('{ESC}')"]);
-    else execFileSync("osascript", ["-e", 'tell application "System Events" to key code 53']);
-    await until("Esc 关闭", async () => (await windows("overlay")).length === 0, 5000);
+    await until("选区界面得到键盘", focused);
+    await drive({ window: "overlay", input: drag(region) });
+    await press("overlay", "text");
+    await drive({ window: "overlay", input: [["move", region.x + 100 * k, region.y + 100 * k], ["down"], ["up"], ["text", "字"]] });
+    escape();
+    await until("写完", async () => (await windows("overlay"))[0]?.marks === 1, 5000);
+    // 先放下工具，再取消
+    escape();
+    await until("放下工具", async () => (await windows("overlay"))[0]?.tool === null, 5000);
+    escape();
+    await until("取消", async () => (await windows("overlay")).length === 0, 5000);
   }
 
   // 保存目录没有了：不关闭，标注还在，换个目录后可以再存
