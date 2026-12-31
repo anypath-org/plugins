@@ -15,7 +15,8 @@ const text = (html) => html.trim().replace(/\s+/g, " ").replace(/&lt;/g, "<").re
 const chinese = /[\u4e00-\u9fff]/;
 
 // 「网盘」的页面用「文件」插件的脚本和对照表。
-const shared = { drives: ["files/main.js", "files/logic.js", "files/index.html"] };
+const rows = ["hotkeys.js"];
+const shared = { drives: ["files/main.js", "files/logic.js", "files/index.html"], screenshot: rows, menubar: rows, quicklaunch: rows };
 const inherited = { drives: "files" };
 
 const common = new Function("return " + readFileSync(join(here, "language.js"), "utf8").match(/COMMON = (\{[\s\S]*?\n  \});/)[1])();

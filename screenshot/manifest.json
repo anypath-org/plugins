@@ -3,12 +3,12 @@
   "view": "native",
   "id": "org.anypath.business.screenshot",
   "name": "截图",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "engines": {
-    "anypath": ">=1.0.12"
+    "anypath": ">=1.0.13"
   },
   "description": "用快捷键截取区域、窗口、全屏和长页面，截完直接标注、复制或保存，图片只留在本机。Mac 版为试用：首次使用要允许录屏，插件更新后可能需要重新允许。",
-  "changelog": "马赛克改用与原文无关的花纹，不能再从格子的颜色反推被遮住的内容。马赛克和长截图换了更好认的图标。",
+  "changelog": "改快捷键不再弹出窗口：点按键就能在原处换成新的，旁边可以关闭或恢复默认。",
   "icon": "camera",
   "permissions": [
     "hotkeys"
@@ -29,7 +29,7 @@
     "en": {
       "name": "Screenshot",
       "description": "Capture a region, window, the full screen or a long page with shortcuts, then mark up, copy or save it. Pictures stay on this computer. The Mac version is a trial: allow screen recording at first use, and perhaps again after updates.",
-      "changelog": "Mosaic now uses a pattern unrelated to what it covers, so the hidden content can no longer be worked out from the colors of the tiles. Clearer icons for mosaic and long screenshots.",
+      "changelog": "Changing a shortcut no longer opens a window: click the keys and press new ones in place, with a switch and a reset button beside them.",
       "hotkeys": {
         "region": "Region screenshot",
         "long": "Long screenshot"

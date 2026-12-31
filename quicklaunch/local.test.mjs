@@ -12,6 +12,7 @@ import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { english } from "../english.mjs";
+import { mockHotkeys } from "../hotkeys.mock.mjs";
 import { reader } from "../native.mjs";
 import { names } from "./build.mjs";
 
@@ -68,16 +69,15 @@ const read = reader(here);
 const page = (ready) => {
   const bridge = `let n = 0; const waiting = new Map();
     addEventListener("message", (e) => { waiting.get(e.data.n)?.(e.data.r); });
-    const keys = [{ id: "toggle", title: "打开或关闭启动器", key: "Ctrl+Alt+K", state: "busy" }];
     window.anypath = {
       ready: Promise.resolve(${JSON.stringify(ready)}),
       pickDirectory: async () => "/fake/我的项目",
-      hotkeys: { list: async () => keys, edit: async () => { Object.assign(keys[0], { key: "Ctrl+Alt+M", state: "ok" }); return keys; } },
+      hotkeys: ${mockHotkeys([{ id: "toggle", title: "打开或关闭启动器", key: "Ctrl+Alt+K", state: "busy" }])},
       local: (path, init) => new Promise((done) => { waiting.set(++n, done); parent.postMessage({ n, path, init }, "*"); }),
     };`;
-  assert.deepEqual(names, ["index.html", "language.js", "en.js", "main.js", "style.css"]);
+  assert.deepEqual(names, ["index.html", "language.js", "en.js", "hotkeys.js", "main.js", "style.css", "hotkeys.css"]);
   return read("index.html")
-    .replace('<link rel="stylesheet" href="style.css" />', () => `<style>${read("style.css")}</style>`)
+    .replace(/<link rel="stylesheet" href="([\w.-]+)" \/>/g, (_, name) => `<style>${read(name)}</style>`)
     .replace("<script src", () => `<script>${bridge}</script><script src`)
     .replace(/<script src="([\w.-]+)"><\/script>/g, (_, name) => `<script>${read(name)}</script>`);
 };
@@ -199,7 +199,9 @@ try {
   assert.deepEqual(json("settings.json").items.map((i) => [i.name, i.alias]), [["仓库", "gh"]]);
 
   await v.getByText("已被占用", { exact: false }).waitFor();
-  await button("修改快捷键").click();
+  await button("修改快捷键 · 打开或关闭启动器").click();
+  await v.getByText("请按下新按键").waitFor();
+  await tab.frames().at(-1).evaluate(() => pressHotkey("Ctrl+Alt+M"));
   await v.getByText("Ctrl+Alt+M").waitFor();
 
   // 无效的请求

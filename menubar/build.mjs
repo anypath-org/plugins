@@ -8,7 +8,7 @@ import { build, reader } from "../native.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const read = reader(here);
-export const names = ["index.html", "language.js", "en.js", "main.js", "style.css"];
+export const names = ["index.html", "language.js", "en.js", "hotkeys.js", "main.js", "style.css", "hotkeys.css"];
 const program = join(here, "../menubar-service");
 // 只发部分平台时用 TARGETS 列出，例如 TARGETS=macos-arm64。
 const triples = { "macos-arm64": "aarch64-apple-darwin", "macos-x64": "x86_64-apple-darwin" };

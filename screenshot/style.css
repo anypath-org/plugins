@@ -209,9 +209,6 @@ select {
   display: grid;
   gap: 8px;
 }
-.key {
-  font-weight: 600;
-}
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));

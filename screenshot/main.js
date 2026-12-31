@@ -74,33 +74,7 @@
     );
   }
 
-  // 按键由 AnyPath 保管：这里只显示，修改时打开 AnyPath 的窗口。
-  const notes = { busy: tr("已被占用，请换一个"), invalid: tr("按键无效，请换一个"), unsupported: tr("当前系统不支持"), off: tr("已停用") };
-  let drawn = "";
-  function drawKeys(list) {
-    // 没有变化就不重画，免得换掉正要点的按钮。
-    const text = JSON.stringify(list);
-    if (text === drawn) return;
-    drawn = text;
-    $("hotkeys").hidden = false;
-    $("keys").replaceChildren(
-      ...list.map((h) => {
-        const change = el("button", { type: "button", className: "btn", textContent: tr("修改"), onclick: () => editKey(h.id) });
-        change.setAttribute("aria-label", tr("修改快捷键 · {0}", h.title));
-        const about = el("div", {}, el("span", { textContent: h.title }));
-        if (notes[h.state]) about.append(el("small", { className: h.state === "off" ? "" : "error", textContent: notes[h.state] }));
-        return el("div", { className: "setting" }, about, el("div", { className: "row" }, el("span", { className: "key", textContent: h.key ?? "" }), change));
-      }),
-    );
-  }
-  const readKeys = () => anypath.hotkeys?.list().then(drawKeys, () => {});
-  async function editKey(id) {
-    try {
-      drawKeys(await anypath.hotkeys.edit(id));
-    } catch (e) {
-      toast(said(e) || tr("无法修改快捷键"), "error");
-    }
-  }
+  const readKeys = hotkeyRows({ box: $("keys"), failed: (text) => toast(text, "error"), shown: () => ($("hotkeys").hidden = false) });
 
   for (const action of ["region", "long", "full"])
     $(action).onclick = () => run(() => call("hotkey", "POST", { action }));

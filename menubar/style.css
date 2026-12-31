@@ -133,9 +133,6 @@ select {
   display: grid;
   gap: 8px;
 }
-.key {
-  font-weight: 600;
-}
 .app {
   display: flex;
   align-items: center;

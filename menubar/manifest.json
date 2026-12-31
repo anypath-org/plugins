@@ -3,12 +3,12 @@
   "view": "native",
   "id": "org.anypath.business.menubar",
   "name": "菜单栏",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "engines": {
-    "anypath": ">=1.0.12"
+    "anypath": ">=1.0.13"
   },
   "description": "把不常看的 Mac 菜单栏图标收起来，点箭头或按快捷键再展开。用的是系统自己的显示开关，停用后全部恢复。只支持 Mac，为试用版：首次使用要授权，更新后可能需要重新授权；以后的系统更新也可能使它失效。",
-  "changelog": "首个版本。",
+  "changelog": "改快捷键不再弹出窗口：点按键就能在原处换成新的，旁边可以关闭或恢复默认。",
   "icon": "M3 5h18v14H3zM3 9.5h18M17.5 7.2h.01M14.5 7.2h.01M9.5 12l-2.5 2.5L9.5 17M7 14.5h9",
   "permissions": [
     "hotkeys"
@@ -24,7 +24,7 @@
     "en": {
       "name": "Menu Bar",
       "description": "Put away Mac menu bar icons you rarely need and bring them back with an arrow or a shortcut. It uses the system's own switches; turning it off restores every icon. Mac only, a trial: it needs access at first use, perhaps again after updates, and a macOS update may break it.",
-      "changelog": "First version.",
+      "changelog": "Changing a shortcut no longer opens a window: click the keys and press new ones in place, with a switch and a reset button beside them.",
       "hotkeys": {
         "toggle": "Show or put away icons"
       }

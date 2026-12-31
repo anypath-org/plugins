@@ -3,6 +3,7 @@
 // 从主仓库根目录运行：xvfb-run -a node ../plugins/screenshot/local.test.mjs
 import assert from "node:assert/strict";
 import { english } from "../english.mjs";
+import { mockHotkeys } from "../hotkeys.mock.mjs";
 import { execFileSync, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -55,26 +56,16 @@ const page = (ready) => {
     addEventListener("message", (e) => { waiting.get(e.data.n)?.(e.data.r); });
     window.anypath = {
       ready: Promise.resolve(${JSON.stringify(ready)}),
-      hotkeys: (() => {
-        const keys = [
-          { id: "region", title: "区域截图", key: "Ctrl+Alt+A", state: "ok" },
-          { id: "long", title: "长截图", key: "Ctrl+Alt+S", state: "busy" },
-        ];
-        return {
-          list: async () => keys,
-          edit: async (id) => {
-            if (id === "region") Object.assign(keys[0], { key: null, state: "off" });
-            else Object.assign(keys[1], { key: "Ctrl+Alt+L", state: "ok" });
-            return keys;
-          },
-        };
-      })(),
+      hotkeys: ${mockHotkeys([
+        { id: "region", title: "区域截图", key: "Ctrl+Alt+A", state: "ok" },
+        { id: "long", title: "长截图", key: "Ctrl+Alt+S", state: "busy" },
+      ])},
       pickDirectory: () => Promise.resolve(${JSON.stringify(other)}),
       local: (path, init) => new Promise((done) => { waiting.set(++n, done); parent.postMessage({ n, path, init }, "*"); }),
     };`;
-  assert.deepEqual(names, ["index.html", "language.js", "en.js", "main.js", "style.css"]);
+  assert.deepEqual(names, ["index.html", "language.js", "en.js", "hotkeys.js", "main.js", "style.css", "hotkeys.css"]);
   return read("index.html")
-    .replace('<link rel="stylesheet" href="style.css" />', () => `<style>${read("style.css")}</style>`)
+    .replace(/<link rel="stylesheet" href="([\w.-]+)" \/>/g, (_, name) => `<style>${read(name)}</style>`)
     .replace("<script src", () => `<script>${bridge}</script><script src`)
     .replace(/<script src="([\w.-]+)"><\/script>/g, (_, name) => `<script>${read(name)}</script>`);
 };
@@ -111,15 +102,31 @@ try {
   await open({ platform: "windows", local: true });
   await v.getByText("还没有保存过截图。").waitFor();
 
-  // 快捷键：显示当前按键，经 AnyPath 的窗口修改
+  // 快捷键：在原处改键、取消、停用和恢复默认
   const keys = v.locator("#keys");
+  const frame = tab.frames().find((f) => f !== tab.mainFrame());
   await keys.getByText("Ctrl+Alt+A").waitFor();
   await keys.getByText("已被占用", { exact: false }).waitFor();
-  await shot(tab, "screenshot-keys");
+  assert.equal(await button("恢复默认 · 长截图").count(), 0);
   await button("修改快捷键 · 长截图").click();
+  await keys.getByText("请按下新按键").waitFor();
+  await keys.getByText("按 Esc 取消").waitFor();
+  await frame.evaluate(() => failHotkey("须包含 Ctrl 或 Alt"));
+  await keys.getByText("须包含 Ctrl 或 Alt").waitFor();
+  await shot(tab, "screenshot-recording");
+  await frame.evaluate(() => pressHotkey());
+  await keys.getByText("Ctrl+Alt+S").waitFor();
+  await keys.getByText("已被占用", { exact: false }).waitFor();
+  await button("修改快捷键 · 长截图").click();
+  await keys.getByText("请按下新按键").waitFor();
+  await frame.evaluate(() => pressHotkey("Ctrl+Alt+L"));
   await keys.getByText("Ctrl+Alt+L").waitFor();
   assert.equal(await keys.getByText("已被占用", { exact: false }).count(), 0);
-  await button("修改快捷键 · 区域截图").click();
+  await shot(tab, "screenshot-keys");
+  await button("恢复默认 · 长截图").click();
+  await keys.getByText("Ctrl+Alt+S").waitFor();
+  assert.equal(await button("恢复默认 · 长截图").count(), 0);
+  await button("快捷键开关 · 区域截图").click();
   await keys.getByText("已停用").waitFor();
   await v.locator("html").dispatchEvent("pointerenter");
   await keys.getByText("已停用").waitFor();

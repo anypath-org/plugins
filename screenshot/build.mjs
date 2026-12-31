@@ -9,7 +9,7 @@ import { build, reader } from "../native.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const read = reader(here);
-export const names = ["index.html", "language.js", "en.js", "main.js", "style.css"];
+export const names = ["index.html", "language.js", "en.js", "hotkeys.js", "main.js", "style.css", "hotkeys.css"];
 const program = join(here, "../screenshot-service");
 // 只发部分平台时用 TARGETS 列出，例如 TARGETS=windows-x64。
 const triples = {
