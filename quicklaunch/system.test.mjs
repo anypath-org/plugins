@@ -203,7 +203,10 @@ try {
     step("添加到程序坞，点程序坞图标打开和关闭");
     state = await local("icon", "PUT", { on: false });
     assert.equal(state.icon, null);
+    if (dock().includes(title)) console.log(run("defaults", ["read", "com.apple.dock", "persistent-apps"]).slice(-1500));
     assert.deepEqual(dock(), before);
+    await sleep(4000);
+    assert.deepEqual(dock(), before, "程序坞重启后也没有");
   } else {
     const id = () => shell("(New-Object -ComObject Shell.Application).NameSpace('shell:AppsFolder').Items() | Where-Object { $_.Path -eq 'org.anypath.quicklaunch' } | ForEach-Object { $_.Name }");
     console.log(state.icon, "标识", shell(`$f=(New-Object -ComObject Shell.Application).NameSpace('${dirname(state.icon)}'); $i=$f.ParseName('${title}.lnk'); $i.ExtendedProperty('System.AppUserModel.ID'); $i.ExtendedProperty('System.Link.TargetParsingPath')`));

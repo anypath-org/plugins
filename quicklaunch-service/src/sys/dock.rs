@@ -18,9 +18,16 @@ fn url(app: &Path) -> String {
 fn apps(prefs: &Value) -> &[Value] {
     prefs.as_dictionary().and_then(|d| d.get("persistent-apps")).and_then(Value::as_array).map_or(&[], Vec::as_slice)
 }
+pub const ID: &str = "org.anypath.quicklaunch";
+
+/// By its address, or by the identifier, which the Dock adds.
 fn is(tile: &Value, app: &str) -> bool {
     let at = |v: &Value, k: &str| v.as_dictionary().and_then(|d| d.get(k)).cloned();
-    at(tile, "tile-data")
+    let data = at(tile, "tile-data");
+    if data.as_ref().and_then(|d| at(d, "bundle-identifier")).and_then(Value::into_string).is_some_and(|i| i == ID) {
+        return true;
+    }
+    data
         .and_then(|d| at(&d, "file-data"))
         .and_then(|d| at(&d, "_CFURLString"))
         .and_then(Value::into_string)
@@ -66,6 +73,9 @@ mod tests {
         let both = add(mail.clone(), me).unwrap();
         assert!(has(&both, me) && !has(&mail, me) && apps(&both).len() == 2);
         assert!(add(both.clone(), me).is_none());
+        // As the Dock may write it later.
+        let other = plist::from_bytes(format!("<plist><dict><key>persistent-apps</key><array><dict><key>tile-data</key><dict><key>bundle-identifier</key><string>{ID}</string></dict></dict></array></dict></plist>").as_bytes()).unwrap();
+        assert!(has(&other, me) && drop(other, me).is_some_and(|p| apps(&p).is_empty()));
         assert_eq!(drop(both, me), Some(mail.clone()));
         assert!(drop(mail, me).is_none());
         assert!(add(Value::from(Dictionary::new()), me).is_none());

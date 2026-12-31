@@ -22,7 +22,6 @@ use winit::window::{Window, WindowAttributes};
 
 /// All a program started by us gets: nothing of the plugin's.
 const CLEAN: &[&str] = &["HOME", "USER", "LOGNAME", "PATH", "SHELL", "TMPDIR", "LANG", "__CF_USER_TEXT_ENCODING", "QUICKLAUNCH_IDLE"];
-const ID: &str = "org.anypath.quicklaunch";
 
 pub fn event_loop<T: 'static>(b: &mut EventLoopBuilder<T>) {
     b.with_activation_policy(ActivationPolicy::Accessory);
@@ -246,7 +245,7 @@ pub fn install(dir: &Path, s: &mut Settings) -> Result<(), String> {
     let at = if s.plain { bundle(dir, s) } else { place(dir, s) };
     let name = at.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let program = std::env::current_exe().and_then(std::fs::read).map_err(text)?;
-    let info = INFO.replace("ID<", &format!("{ID}<")).replace("NAME", &name).replace("VERSION", env!("CARGO_PKG_VERSION"));
+    let info = INFO.replace("ID<", &format!("{}<", list::ID)).replace("NAME", &name).replace("VERSION", env!("CARGO_PKG_VERSION"));
     let mark = mark(dir, &program, &info);
     if std::fs::read_to_string(at.join("Contents/Resources/quicklaunch")).is_ok_and(|m| m == mark) {
         if !s.plain {
@@ -296,9 +295,7 @@ pub fn remove(dir: &Path, s: &mut Settings) -> Result<(), String> {
     let Some(i) = s.icon.clone() else { return Ok(()) };
     let at = Path::new(&i);
     link::end(dir);
-    if let Some(prefs) = read().and_then(|p| list::drop(p, at)) {
-        write(&prefs)?;
-    }
+    change(|p| list::drop(p, at))?;
     if at.exists() {
         std::fs::remove_dir_all(at).map_err(|e| format!("无法移除图标：{e}"))?;
     }
@@ -337,8 +334,19 @@ fn write(prefs: &plist::Value) -> Result<(), String> {
         return Err(failed());
     }
     // It reads its preferences only when it starts, which it does at once.
-    let _ = quiet("/usr/bin/killall", &["Dock".as_ref()], CLEAN);
+    // Asked to end it could write back what it had.
+    let _ = quiet("/usr/bin/killall", &["-KILL".as_ref(), "Dock".as_ref()], CLEAN);
     Ok(())
+}
+/// Makes a change, None when there is nothing to change, and sees to it that
+/// the Dock does not undo it.
+fn change(f: impl Fn(plist::Value) -> Option<plist::Value>) -> Result<(), String> {
+    for _ in 0..4 {
+        let Some(next) = read().and_then(&f) else { return Ok(()) };
+        write(&next)?;
+        std::thread::sleep(std::time::Duration::from_millis(500));
+    }
+    Err("未能修改程序坞，可以把图标拖进去".into())
 }
 pub fn docked(s: &Settings) -> Option<bool> {
     let at = s.icon.as_deref()?;
@@ -347,8 +355,8 @@ pub fn docked(s: &Settings) -> Option<bool> {
 pub fn dock(s: &Settings) -> Result<(), String> {
     let at = Path::new(s.icon.as_deref().ok_or("请先添加图标")?);
     let prefs = read().ok_or("未能读取程序坞的设置，可以把图标拖进去")?;
-    if list::has(&prefs, at) {
-        return Ok(());
+    if !list::has(&prefs, at) && list::add(prefs, at).is_none() {
+        return Err("未能修改程序坞，可以把图标拖进去".into());
     }
-    write(&list::add(prefs, at).ok_or("未能修改程序坞，可以把图标拖进去")?)
+    change(|p| list::add(p, at))
 }
