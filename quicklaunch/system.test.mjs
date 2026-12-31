@@ -150,7 +150,7 @@ try {
   assert.ok(!/ANYPATH_|HTTPS_PROXY/i.test(env), env);
   if (!mac) {
     // 再打开一个真正的应用
-    const id = (await win()).names.find((x) => /^(Google Chrome|Microsoft Edge|Paint|画图|Notepad\+\+)$/.test(x));
+    const id = ready.names.find((x) => /^(Google Chrome|Microsoft Edge|Paint|画图|Notepad\+\+)$/.test(x));
     const process = { "Google Chrome": "chrome", "Microsoft Edge": "msedge", Paint: "mspaint", 画图: "mspaint", "Notepad++": "notepad++" }[id];
     assert.ok(process, "没有可用来测试的应用");
     await sleep(1000);
