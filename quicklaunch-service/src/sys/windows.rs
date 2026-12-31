@@ -234,6 +234,9 @@ pub fn install(dir: &Path, s: &mut Settings) -> Result<(), String> {
     let free = |p: &PathBuf| !p.exists() || leads(p).is_some_and(|l| l == program);
     let at = [title.to_string(), format!("AnyPath {title}")].map(|n| Path::new(&menu).join(n + ".lnk")).into_iter().find(free).ok_or("开始菜单里已有同名的快捷方式")?;
     shortcut(&at, &program, &icon).map_err(|e| format!("无法添加图标：{e}"))?;
+    // So that the Start menu takes it up at once.
+    let path = HSTRING::from(at.as_os_str());
+    unsafe { SHChangeNotify(SHCNE_CREATE, SHCNF_PATHW | SHCNF_FLUSHNOWAIT, Some(path.as_ptr().cast()), None) };
     s.icon = Some(at.to_string_lossy().into_owned());
     Ok(())
 }
