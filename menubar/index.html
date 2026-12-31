@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>菜单栏</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <p id="unsupported" class="hint" hidden>「菜单栏」只能在 Mac 上使用。</p>
+      <p id="failed" class="error" role="alert" hidden></p>
+      <section id="permission" class="notice" hidden>
+        <h3>需要授权</h3>
+        <p>插件通过系统自己的「在菜单栏中显示」开关收起图标，要先允许它读写这项设置。系统询问时点「允许」；如果弹出选择文件的窗口，文件已经选好，直接点「允许」。</p>
+        <p class="hint">如果每次重新打开都要授权，可在「系统设置 → 隐私与安全性 → 完全磁盘访问权限」里允许 AnyPath。</p>
+        <div class="row"><button type="button" id="allow" class="btn primary">授权</button></div>
+      </section>
+      <div id="home" hidden>
+        <section>
+          <div class="setting">
+            <div>
+              <span id="status"></span>
+              <small>也可以点菜单栏上的箭头或按快捷键。</small>
+            </div>
+            <button type="button" id="toggle" class="btn primary"></button>
+          </div>
+          <div id="keys" class="list"></div>
+          <div class="setting">
+            <div>
+              <label for="seconds">自动收起</label>
+              <small>正在使用菜单栏时会推迟。</small>
+            </div>
+            <select id="seconds">
+              <option value="5">展开 5 秒后</option>
+              <option value="10">展开 10 秒后</option>
+              <option value="30">展开 30 秒后</option>
+              <option value="60">展开 1 分钟后</option>
+              <option value="0">不自动收起</option>
+            </select>
+          </div>
+        </section>
+        <section>
+          <h3>应用</h3>
+          <p class="hint">Wi-Fi、声音、时钟等系统图标不在这里，请到系统设置里调整。停用插件后，收起和隐藏的图标都会恢复。</p>
+          <div id="apps" class="list"></div>
+          <p id="empty" class="hint" hidden>系统还没有记录任何菜单栏图标。</p>
+        </section>
+      </div>
+    </div>
+    <div id="toasts" class="toasts"></div>
+    <script src="language.js"></script>
+    <script src="en.js"></script>
+    <script src="main.js"></script>
+  </body>
+</html>

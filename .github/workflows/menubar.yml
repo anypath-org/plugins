@@ -1,0 +1,67 @@
+name: Menubar
+
+# The menu bar program on real macOS: puts a real icon away and brings it
+# back. Its programs can only be built on macOS; the artifact
+# macos-programs has them, unsigned.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["menubar-service/**", "menubar/system.test.mjs", "menubar/probe.swift", "menubar/build.mjs", "native.mjs", ".github/workflows/menubar.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: rustup toolchain install stable --profile minimal --component clippy --target aarch64-apple-darwin,x86_64-apple-darwin && rustup default stable
+      - working-directory: menubar-service
+        run: |
+          node licenses.mjs --check
+          cargo clippy --locked -- -D warnings
+          cargo test --locked
+      - run: node menubar/build.mjs programs programs
+      - run: file programs/* && programs/macos-arm64 licenses | head -3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-programs
+          path: programs
+
+  desktop:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, xcode-27]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos-programs
+          path: programs
+      - name: Fold and unfold
+        env:
+          SHOTS: shots
+        run: |
+          sw_vers
+          mkdir -p shots
+          chmod +x programs/*
+          node menubar/system.test.mjs programs/macos-arm64
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots-${{ matrix.os }}
+          path: shots
+          if-no-files-found: ignore
