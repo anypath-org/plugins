@@ -108,13 +108,20 @@ func server(t *testing.T) string {
 	}
 	var pc net.PacketConn
 	var ln net.Listener
-	for range 20 {
-		pc, _ = net.ListenPacket("udp", "127.0.0.1:0")
+	// TCP first: Windows keeps whole ranges of its ports for itself, and
+	// hands them out for UDP.
+	for i := 0; pc == nil; i++ {
 		var err error
-		if ln, err = net.Listen("tcp", pc.LocalAddr().String()); err == nil {
-			break
+		if ln, err = net.Listen("tcp", "127.0.0.1:0"); err != nil {
+			t.Fatal(err)
 		}
-		pc.Close()
+		if pc, err = net.ListenPacket("udp", ln.Addr().String()); err != nil {
+			pc = nil
+			ln.Close()
+			if i == 20 {
+				t.Fatal(err)
+			}
+		}
 	}
 	t.Cleanup(func() { pc.Close(); ln.Close() })
 	go func() {
