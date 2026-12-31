@@ -75,6 +75,22 @@ try {
     seen("permission");
   }
   assert.ok(state.permitted, "没有读取名单的权限");
+  // 系统过一会儿才登记新的图标。
+  for (let i = 0; i < 40 && !state.apps.some((a) => a.id === ID); i++) (await sleep(500), (state = await local("GET", "state")));
+  if (!state.apps.some((a) => a.id === ID)) {
+    const file = join(process.env.HOME, "Library/Group Containers/group.com.apple.controlcenter/Library/Preferences/group.com.apple.controlcenter.plist");
+    const script = `import plistlib,sys
+d=plistlib.load(open(sys.argv[1],"rb"))
+print({k:type(v).__name__ for k,v in d.items()})
+t=d.get("trackedApplications")
+print(plistlib.loads(t) if isinstance(t,bytes) else t)`;
+    try {
+      console.log(execFileSync("python3", ["-I", "-c", script, file], { encoding: "utf8" }));
+    } catch (e) {
+      console.log(String(e));
+    }
+    seen("missing");
+  }
   console.log(state.apps.map((a) => `${a.id} ${a.name} ${a.icon.length}`).join("\n"));
   const probe = state.apps.find((a) => a.id === ID);
   assert.ok(probe && probe.running && probe.icon.length > 100 && !probe.off, JSON.stringify(probe));

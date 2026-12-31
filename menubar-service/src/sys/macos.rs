@@ -98,7 +98,12 @@ impl Port for Prefs {
     fn read(&self) -> Option<Vec<u8>> {
         let [key, domain, user, host, container] = names();
         let refs = [&key, &domain, &user, &host, &container].map(|s| s.as_concrete_TypeRef());
-        let v = unsafe { functions()?.0(refs[0], refs[1], refs[2], refs[3], refs[4]) };
+        let (copy, _, sync) = functions()?;
+        // Apps the system noted since the last read would be missing.
+        let v = unsafe {
+            sync(refs[1], refs[2], refs[3], refs[4]);
+            copy(refs[0], refs[1], refs[2], refs[3], refs[4])
+        };
         if v.is_null() {
             return None;
         }
