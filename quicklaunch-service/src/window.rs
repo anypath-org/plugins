@@ -41,6 +41,8 @@ const TICK: Duration = Duration::from_secs(5);
 /// A click on the icon in the taskbar first takes the focus away, which
 /// hides the window, and must not open it again.
 const SAME: Duration = Duration::from_millis(800);
+/// While a window appears its focus may come and go.
+const SETTLED: Duration = Duration::from_millis(200);
 /// The system gives the front to what a program opens while it has it.
 const GRACE: Duration = Duration::from_millis(if cfg!(windows) { 300 } else { 0 });
 
@@ -58,6 +60,12 @@ struct App {
     /// It has had the focus since it was shown.
     focused: bool,
     shown: Instant,
+    /// The focus went away right after that; whether it is back is to be
+    /// looked at then.
+    doubt: Option<Instant>,
+    /// How long showing took, and until the focus came, in milliseconds.
+    #[cfg(feature = "drive")]
+    took: (u128, u128),
     hidden: Instant,
     /// When it was hidden because the focus went elsewhere.
     lost: Option<Instant>,
@@ -105,6 +113,9 @@ pub fn run(dir: &Path, start: bool) {
         visible: false,
         focused: false,
         shown: now,
+        doubt: None,
+        #[cfg(feature = "drive")]
+        took: (0, 0),
         hidden: now,
         lost: None,
         leaving: None,
@@ -201,11 +212,15 @@ impl App {
         if self.scanned.is_none_or(|t| t.elapsed() > FRESH) {
             self.scan();
         }
-        (self.visible, self.focused, self.shown, self.leaving) = (true, false, Instant::now(), None);
+        (self.visible, self.focused, self.shown, self.leaving, self.doubt) = (true, false, Instant::now(), None, None);
         window.set_ime_allowed(true);
         sys::show(&window, || self.paint());
         window.focus_window();
         window.request_redraw();
+        #[cfg(feature = "drive")]
+        {
+            self.took = (self.shown.elapsed().as_millis(), 0);
+        }
     }
     fn hide(&mut self) {
         let Some((window, _)) = &self.window else { return };
@@ -215,6 +230,11 @@ impl App {
             window.set_ime_allowed(false);
             sys::hide(window);
         }
+    }
+    /// The user went elsewhere.
+    fn leave(&mut self) {
+        self.lost = Some(Instant::now());
+        self.hide();
     }
     fn toggle(&mut self, el: &ActiveEventLoop) {
         match &self.window {
@@ -362,7 +382,7 @@ impl App {
                 let icons = names.len().min(self.known.len());
                 let at = self.window.as_ref().map(|(w, _)| (w.outer_position().unwrap_or_default(), w.inner_size(), w.has_focus()));
                 return json!({ "visible": self.visible, "focus": at.is_some_and(|a| a.2), "query": query, "chosen": chosen, "names": names, "icons": icons, "word": language::say("全部"),
-                    "x": at.map(|a| a.0.x), "y": at.map(|a| a.0.y), "w": at.map(|a| a.1.width), "h": at.map(|a| a.1.height), "pid": std::process::id(),
+                    "x": at.map(|a| a.0.x), "y": at.map(|a| a.0.y), "w": at.map(|a| a.1.width), "h": at.map(|a| a.1.height), "pid": std::process::id(), "took": [self.took.0 as u64, self.took.1 as u64],
                     "env": std::env::vars().map(|v| v.0).collect::<Vec<_>>() });
             }
             #[cfg(feature = "drive")]
@@ -509,10 +529,17 @@ impl ApplicationHandler<Msg> for App {
             }
             WindowEvent::Focused(on) => {
                 if on {
-                    self.focused = true;
-                } else if self.visible && self.focused && self.shown.elapsed() > Duration::from_millis(150) {
-                    self.lost = Some(Instant::now());
-                    self.hide();
+                    #[cfg(feature = "drive")]
+                    if !self.focused {
+                        self.took.1 = self.shown.elapsed().as_millis();
+                    }
+                    (self.focused, self.doubt) = (true, None);
+                } else if self.visible && self.focused {
+                    if self.shown.elapsed() > SETTLED {
+                        self.leave();
+                    } else {
+                        self.doubt = Some(self.shown + SETTLED);
+                    }
                 }
                 return;
             }
@@ -537,6 +564,12 @@ impl ApplicationHandler<Msg> for App {
         if self.leaving.is_some_and(|t| t <= now) {
             self.hide();
         }
+        if self.doubt.is_some_and(|t| t <= now) {
+            self.doubt = None;
+            if self.visible && !self.window.as_ref().is_some_and(|(w, _)| sys::focused(w)) {
+                self.leave();
+            }
+        }
         if self.tick <= now {
             self.tick = now + TICK;
             let alive = link::alive(&self.dir, link::SERVICE);
@@ -545,6 +578,6 @@ impl ApplicationHandler<Msg> for App {
             }
             self.served |= alive;
         }
-        el.set_control_flow(ControlFlow::WaitUntil(self.leaving.map_or(self.tick, |t| t.min(self.tick))));
+        el.set_control_flow(ControlFlow::WaitUntil([self.leaving, self.doubt].into_iter().flatten().fold(self.tick, Instant::min)));
     }
 }

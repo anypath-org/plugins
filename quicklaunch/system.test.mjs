@@ -114,7 +114,7 @@ try {
   began = Date.now();
   await hotkey();
   await opened();
-  console.log("打开", Date.now() - began, "ms");
+  console.log("打开", Date.now() - began, "ms，其中显示和得到键盘", (await win()).took);
   await sleep(500);
   screen("open");
   await ask({ do: "shot", file: join(shots, "window.png") });
@@ -125,8 +125,11 @@ try {
   await closed();
   step("其他应用在前台时打开，直接打字，Esc 关闭");
 
+  began = Date.now();
   await hotkey();
+  console.log("再次打开的请求", Date.now() - began, "ms");
   await opened();
+  console.log("再次打开", Date.now() - began, "ms", (await win()).took);
   other();
   await closed();
   step("点别处关闭");
@@ -180,7 +183,7 @@ try {
   assert.equal((await win()).pid, first.pid);
   step("点图标打开，再点关闭");
   if (mac) {
-    const labels = "import plistlib,sys,json; print(json.dumps([t['tile-data'].get('file-label') for t in plistlib.load(sys.stdin.buffer)['persistent-apps']]))";
+    const labels = "import plistlib,sys,json; print(json.dumps([t['tile-data'].get('file-label') for t in plistlib.loads(sys.stdin.buffer.read())['persistent-apps']]))";
     const dock = () => JSON.parse(run("python3", ["-I", "-c", labels], { input: run("defaults", ["export", "com.apple.dock", "-"]) }));
     const before = dock();
     await local("dock", "POST", {});
