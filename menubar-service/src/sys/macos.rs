@@ -266,9 +266,14 @@ pub fn running() -> Vec<String> {
     NSWorkspace::sharedWorkspace().runningApplications().iter().filter_map(|a| a.bundleIdentifier()).map(|s| s.to_string()).collect()
 }
 
-/// None when the app is not installed.
+/// None when the app is neither running nor installed.
 pub fn look(id: &str) -> Option<Look> {
-    let path = NSWorkspace::sharedWorkspace().URLForApplicationWithBundleIdentifier(&NSString::from_str(id))?.path()?;
+    let space = NSWorkspace::sharedWorkspace();
+    let id = NSString::from_str(id);
+    // The system does not find apps by name everywhere, but knows where
+    // the running ones are.
+    let run = space.runningApplications().iter().find(|a| a.bundleIdentifier().is_some_and(|i| i == id)).and_then(|a| a.bundleURL());
+    let path = run.or_else(|| space.URLForApplicationWithBundleIdentifier(&id))?.path()?;
     let name = NSFileManager::defaultManager().displayNameAtPath(&path).to_string();
     let name = name.strip_suffix(".app").unwrap_or(&name).to_string();
     let path = path.to_string();
