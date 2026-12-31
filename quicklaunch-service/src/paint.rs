@@ -61,8 +61,3 @@ pub fn panel(img: &mut Img, r: Rect, radius: f32, c: Color) {
         fill(img, &p, c);
     }
 }
-pub fn circle(img: &mut Img, x: f32, y: f32, r: f32, c: Color) {
-    if let Some(p) = PathBuilder::from_circle(x, y, r) {
-        fill(img, &p, c);
-    }
-}

@@ -91,7 +91,7 @@ try {
   assert.ok(!first.env.some((k) => /^ANYPATH|_proxy$/i.test(k)), first.env.join());
   await until("应用", async () => (await win()).names.length === 5);
 
-  // 快捷键开关；查找、组字、打开、置顶、计算
+  // 快捷键开关；查找、组字、打开、收藏、分组、计算
   await hotkey();
   await visible(true);
   await input(["compose", "w'x"]);
@@ -105,9 +105,20 @@ try {
   let now = await win();
   assert.equal(now.query, "", "再次打开时是空的");
   assert.equal(now.names[0], "微信", "用过的在前");
-  await input(["pin", 3]);
-  await until("置顶", async () => (await win()).names[0] === now.names[3]);
-  assert.equal(json("usage.json").pinned.length, 1);
+  // 右键只打开菜单，选了才改变；分组用搜索框起名
+  await input(["menu", 2]);
+  let after = await win();
+  assert.deepEqual([after.names, after.menu.map((l) => l[0])], [now.names, ["打开", "收藏", "新建分组…"]]);
+  if (process.env.SHOTS) await ask({ do: "shot", file: join(process.env.SHOTS, "quicklaunch-menu.png") });
+  await input(["pick", "收藏"]);
+  assert.equal((await win()).names[0], now.names[2]);
+  assert.deepEqual((await win()).parts, ["收藏", "常用", "全部"]);
+  await input(["text", "wechat"], ["menu", 0], ["pick", "新建分组…"], ["text", "聊天"], ["enter"]);
+  after = await win();
+  assert.deepEqual([after.visible, after.query, after.parts], [true, "", ["收藏", "聊天", "全部"]]);
+  assert.deepEqual(json("usage.json").groups, [{ name: "聊天", apps: ["WeChat"] }]);
+  await input(["heading", 1], ["pick", "改名…"], ["all"], ["text", "联系"], ["enter"]);
+  assert.deepEqual((await win()).parts, ["收藏", "联系", "全部"]);
   await input(["text", "128*0.85"]);
   assert.equal((await win()).names[0], "108.8");
   // 打不开时重新出现并说明
@@ -230,6 +241,7 @@ try {
   spawn(file("bin/quicklaunch"), [], { stdio: "ignore", env: { PATH: process.env.PATH, HOME: process.env.HOME, DISPLAY: process.env.DISPLAY, XAUTHORITY: process.env.XAUTHORITY ?? "", QUICKLAUNCH_IDLE: "2" } });
   await visible(true);
   await until("应用", async () => (await win()).names.length >= 6);
+  assert.deepEqual((await win()).parts.slice(0, 2), ["收藏", "联系"], "分组保留");
   await input(["escape"]);
   await until("闲置后结束", async () => !(await win()));
 

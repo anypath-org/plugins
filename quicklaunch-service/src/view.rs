@@ -1,10 +1,10 @@
 //! What the window shows and how it answers to keys and the pointer: a
 //! search box over a grid of apps, or over the list of what was found.
 use crate::calc::calc;
-use crate::config::Usage;
+use crate::config::{GROUPS, Usage};
 use crate::img::{Img, Pic, Rect};
 use crate::language::say;
-use crate::paint::{block, circle, panel, stroke};
+use crate::paint::{block, panel, stroke};
 use crate::search::{Entry, Kind, find};
 use crate::text::Fonts;
 use std::collections::HashMap;
@@ -20,8 +20,10 @@ const COLUMNS: usize = 6;
 const CELL: f32 = 94.0;
 const LABEL: f32 = 28.0;
 const ROW: f32 = 46.0;
-/// So many of the most used come first.
-const OFTEN: usize = 12;
+/// So many of the most used stand before all of them; fewer when there are
+/// favourites.
+const OFTEN: (usize, usize) = (12, 6);
+const LINE: f32 = 28.0;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Input {
@@ -42,8 +44,10 @@ pub enum Input {
     Move(f32, f32),
     Leave,
     Click,
-    /// The right button.
-    Pin,
+    /// The right button: what can be done with the one at the pointer.
+    Menu,
+    /// The same for the chosen one, by key.
+    MenuKey,
     /// In pixels, positive towards the top.
     Wheel(f32),
 }
@@ -54,8 +58,42 @@ pub enum Out {
     /// The number of the entry and where it leads.
     Open(String, String),
     Copy(String),
-    /// What is pinned has changed.
-    Pinned,
+    /// The favourites have changed.
+    Kept,
+}
+
+/// What a line of the menu does.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Act {
+    Open,
+    /// A favourite, in this group or in none.
+    Put(Option<usize>),
+    Remove,
+    New,
+    Rename(usize),
+    /// Changes places with the one before or after.
+    Swap(usize, usize),
+    Dissolve(usize),
+}
+struct Menu {
+    /// What it is about; empty for a group.
+    entry: Option<Entry>,
+    lines: Vec<(String, Act)>,
+    /// Lines with a rule above.
+    rules: Vec<usize>,
+    chosen: Option<usize>,
+    at: Rect,
+}
+/// The name of a group is being typed, in place of what is searched.
+enum Naming {
+    New(String),
+    Rename(usize),
+}
+/// A part of the grid with a title.
+struct Part {
+    title: String,
+    group: Option<usize>,
+    top: f32,
 }
 
 struct Colors {
@@ -88,9 +126,13 @@ pub struct View {
     caret: usize,
     marked: bool,
     composed: String,
-    /// What is offered, in order; the first `often` of a grid stand apart.
+    /// What is offered, in order.
     shown: Vec<Entry>,
-    often: usize,
+    /// The parts of the grid, and where each offer is in it.
+    parts: Vec<Part>,
+    spots: Vec<(f32, f32)>,
+    menu: Option<Menu>,
+    naming: Option<Naming>,
     chosen: usize,
     scroll: f32,
     pointer: Option<(f32, f32)>,
@@ -112,7 +154,10 @@ impl View {
             marked: false,
             composed: String::new(),
             shown: Vec::new(),
-            often: 0,
+            parts: Vec::new(),
+            spots: Vec::new(),
+            menu: None,
+            naming: None,
             chosen: 0,
             scroll: 0.0,
             pointer: None,
@@ -140,7 +185,10 @@ impl View {
     pub fn entries(&mut self, all: Vec<Entry>) {
         self.all = all;
         let kept = self.shown.get(self.chosen).map(|e| e.id.clone());
+        // Reading the apps again must not close the menu.
+        let menu = self.menu.take();
         self.refresh();
+        self.menu = menu;
         if let Some(i) = kept.and_then(|id| self.shown.iter().position(|e| e.id == id)) {
             self.chosen = i;
         }
@@ -155,6 +203,7 @@ impl View {
         self.query.clear();
         self.composed.clear();
         (self.caret, self.marked, self.scroll, self.pointer, self.note) = (0, false, 0.0, None, None);
+        (self.menu, self.naming) = (None, None);
         self.search();
     }
     pub fn tell(&mut self, note: String) {
@@ -162,7 +211,7 @@ impl View {
     }
 
     fn grid(&self) -> bool {
-        self.query.is_empty() && self.composed.is_empty()
+        self.naming.is_some() || (self.query.is_empty() && self.composed.is_empty())
     }
     /// With what an input method has: `wx` finds before a word is chosen.
     fn wanted(&self) -> String {
@@ -170,22 +219,35 @@ impl View {
         format!("{}{composed}{}", &self.query[..self.caret], &self.query[self.caret..])
     }
     fn search(&mut self) {
+        if self.naming.is_some() {
+            return;
+        }
         self.refresh();
         self.chosen = 0;
         self.scroll = 0.0;
     }
     fn refresh(&mut self) {
-        self.often = 0;
+        // What it was about may have moved.
+        self.menu = None;
         if self.grid() {
-            let place = |e: &Entry| self.usage.pinned.iter().position(|p| *p == e.id);
-            let mut first: Vec<&Entry> = self.all.iter().filter(|e| place(e).is_some()).collect();
-            first.sort_by_key(|e| place(e));
-            let mut used: Vec<(f32, &Entry)> = self.all.iter().filter(|e| place(e).is_none()).map(|e| (self.usage.weight(&e.id), e)).filter(|u| u.0 > 0.0).collect();
+            let of = |ids: &[String]| -> Vec<Entry> { ids.iter().filter_map(|id| self.all.iter().find(|e| e.id == *id)).cloned().collect() };
+            let mut parts = vec![(say("收藏"), None, of(&self.usage.pinned))];
+            parts.extend(self.usage.groups.iter().enumerate().map(|(i, g)| (g.name.clone(), Some(i), of(&g.apps))));
+            let kept = parts.iter().any(|p| !p.2.is_empty());
+            let mut used: Vec<(f32, &Entry)> = self.all.iter().filter(|e| !self.usage.favourite(&e.id)).map(|e| (self.usage.weight(&e.id), e)).filter(|u| u.0 > 0.0).collect();
             used.sort_by(|a, b| b.0.total_cmp(&a.0));
-            let room = OFTEN.saturating_sub(first.len());
-            first.extend(used.into_iter().take(room).map(|u| u.1));
-            self.often = first.len();
-            self.shown = first.into_iter().chain(&self.all).cloned().collect();
+            let room = if kept { OFTEN.1 } else { OFTEN.0 };
+            parts.push((say("常用"), None, used.into_iter().take(room).map(|u| u.1.clone()).collect()));
+            parts.push((say("全部"), None, self.all.clone()));
+            (self.shown, self.parts, self.spots) = Default::default();
+            let (cell, mut y) = ((SIZE.0 as f32 - 2.0 * PAD) / COLUMNS as f32, 0.0);
+            for (title, group, list) in parts.into_iter().filter(|p| !p.2.is_empty()) {
+                self.parts.push(Part { title, group, top: y });
+                y += LABEL;
+                self.spots.extend((0..list.len()).map(|n| (PAD + (n % COLUMNS) as f32 * cell, y + (n / COLUMNS) as f32 * CELL)));
+                y += list.len().div_ceil(COLUMNS) as f32 * CELL;
+                self.shown.extend(list);
+            }
         } else {
             let text = self.wanted();
             self.shown = find(&self.all, &text, |id| self.usage.weight(id)).into_iter().take(50).cloned().collect();
@@ -201,10 +263,8 @@ impl View {
     fn place(&self, i: usize) -> Rect {
         let s = self.scale;
         let (x, y, w, h) = if self.grid() {
-            let cell = (SIZE.0 as f32 - 2.0 * PAD) / COLUMNS as f32;
-            let top = LABEL + if self.often > 0 { self.often.div_ceil(COLUMNS) as f32 * CELL + LABEL } else { 0.0 };
-            let (n, top) = if i < self.often { (i, LABEL) } else { (i - self.often, top) };
-            (PAD + (n % COLUMNS) as f32 * cell, top + (n / COLUMNS) as f32 * CELL, cell, CELL)
+            let (x, y) = self.spots[i];
+            (x, y, (SIZE.0 as f32 - 2.0 * PAD) / COLUMNS as f32, CELL)
         } else {
             (PAD / 2.0, 6.0 + i as f32 * ROW, SIZE.0 as f32 - PAD, ROW)
         };
@@ -291,6 +351,24 @@ impl View {
         if !matches!(input, Input::Move(..) | Input::Leave) {
             self.note = None;
         }
+        if self.menu.is_some() {
+            match self.steer(&input) {
+                Some(out) => return out,
+                // Anything else closes it and counts as always.
+                None => self.menu = None,
+            }
+        }
+        if self.naming.is_some() {
+            match input {
+                Input::Enter => return self.name(),
+                Input::Escape => {
+                    self.reset();
+                    return None;
+                }
+                Input::Up | Input::Down | Input::Menu | Input::MenuKey | Input::Click => return None,
+                _ => {}
+            }
+        }
         match input {
             Input::Text(t) => {
                 let t: String = t.chars().map(|c| if c == '\n' || c == '\t' { ' ' } else { c }).filter(|c| !c.is_control()).collect();
@@ -298,11 +376,13 @@ impl View {
                 // A space at the start would only hide the grid.
                 let t = if self.query.is_empty() || self.marked { t.trim_start() } else { &t };
                 if t.is_empty() {
-                    self.refresh();
+                    if self.naming.is_none() {
+                        self.refresh();
+                    }
                     return None;
                 }
                 self.unmark();
-                if self.query.len() + t.len() <= 300 {
+                if self.query.len() + t.len() <= if self.naming.is_some() { 60 } else { 300 } {
                     self.query.insert_str(self.caret, t);
                     self.caret += t.len();
                 }
@@ -328,7 +408,7 @@ impl View {
                 }
                 self.search();
             }
-            Input::Left | Input::Right if self.grid() => self.step(if input == Input::Left { -1 } else { 1 }),
+            Input::Left | Input::Right if self.grid() && self.naming.is_none() => self.step(if input == Input::Left { -1 } else { 1 }),
             Input::Left => (self.caret, self.marked) = (if self.marked { 0 } else { self.before() }, false),
             Input::Right => (self.caret, self.marked) = (if self.marked { self.query.len() } else { self.after() }, false),
             Input::Home => (self.caret, self.marked) = (0, false),
@@ -348,19 +428,227 @@ impl View {
             }
             Input::Leave => self.pointer = None,
             Input::Click => return self.pointer.and_then(|p| self.at(p)).and_then(|i| self.open(i)),
-            Input::Pin => {
-                let e = self.pointer.and_then(|p| self.at(p)).map(|i| self.shown[i].clone())?;
-                if e.kind == Kind::Sum {
-                    return None;
+            Input::Menu => {
+                let p = self.pointer?;
+                match self.at(p) {
+                    Some(i) => {
+                        self.chosen = i;
+                        self.about(i, p);
+                    }
+                    None => self.about_group(p),
                 }
-                let on = self.usage.pin(&e.id);
-                self.refresh();
-                self.note = Some(say(&if on { format!("已置顶：{}", e.name) } else { format!("已取消置顶：{}", e.name) }));
-                return Some(Out::Pinned);
+            }
+            Input::MenuKey => {
+                if !self.shown.is_empty() {
+                    self.follow();
+                    let (r, top) = (self.place(self.chosen), self.area().y as f32 - self.scroll);
+                    let x = if self.grid() { r.x as f32 + r.w as f32 * 0.6 } else { r.x as f32 + 52.0 * self.scale };
+                    self.about(self.chosen, (x, r.y as f32 + top + r.h as f32 * 0.6));
+                    if let Some(m) = &mut self.menu {
+                        m.chosen = Some(0);
+                    }
+                }
             }
             Input::Wheel(d) => self.scroll = (self.scroll - d).clamp(0.0, self.reach()),
         }
         None
+    }
+
+    // The menu
+
+    fn about(&mut self, i: usize, at: (f32, f32)) {
+        let e = self.shown[i].clone();
+        if e.kind == Kind::Sum {
+            return;
+        }
+        let home = self.usage.home(&e.id);
+        let mut lines = vec![(say("打开"), Act::Open)];
+        let mut rules = vec![1];
+        if home != Some(None) {
+            lines.push((say(if home.is_none() { "收藏" } else { "移出分组" }), Act::Put(None)));
+        }
+        for (n, g) in self.usage.groups.iter().enumerate().filter(|(n, _)| home != Some(Some(*n))) {
+            lines.push((say(&if home.is_none() { format!("收藏到「{}」", g.name) } else { format!("移到「{}」", g.name) }), Act::Put(Some(n))));
+        }
+        if self.usage.groups.len() < GROUPS {
+            lines.push((say("新建分组…"), Act::New));
+        }
+        if home.is_some() {
+            rules.push(lines.len());
+            lines.push((say("取消收藏"), Act::Remove));
+        }
+        self.unfold(Some(e), lines, rules, at);
+    }
+    /// The title of a group has a menu too.
+    fn about_group(&mut self, at: (f32, f32)) {
+        let a = self.area();
+        if !self.grid() || !a.contains(at.0, at.1) {
+            return;
+        }
+        let y = (at.1 - a.y as f32 + self.scroll) / self.scale;
+        let groups: Vec<usize> = self.parts.iter().filter_map(|p| p.group).collect();
+        let Some(g) = self.parts.iter().find(|p| y >= p.top && y < p.top + LABEL).and_then(|p| p.group) else { return };
+        let here = groups.iter().position(|n| *n == g).unwrap_or(0);
+        let mut lines = vec![(say("改名…"), Act::Rename(g))];
+        if here > 0 {
+            lines.push((say("上移"), Act::Swap(g, groups[here - 1])));
+        }
+        if let Some(next) = groups.get(here + 1) {
+            lines.push((say("下移"), Act::Swap(g, *next)));
+        }
+        let rules = vec![lines.len()];
+        lines.push((say("解散分组"), Act::Dissolve(g)));
+        self.unfold(None, lines, rules, at);
+    }
+    fn unfold(&mut self, entry: Option<Entry>, lines: Vec<(String, Act)>, rules: Vec<usize>, at: (f32, f32)) {
+        let s = self.scale;
+        let (w, h) = ((210.0 * s) as i32, ((lines.len() as f32 * LINE + 10.0) * s) as i32);
+        let (wide, high) = self.size();
+        // Whole inside of the window.
+        let edge = (6.0 * s) as i32;
+        let x = (at.0 as i32).min(wide as i32 - w - edge).max(edge);
+        let y = (at.1 as i32).min(high as i32 - h - edge).max(edge);
+        self.menu = Some(Menu { entry, lines, rules, chosen: None, at: Rect::new(x, y, w, h) });
+    }
+    fn line_at(&self, m: &Menu, p: (f32, f32)) -> Option<usize> {
+        let i = ((p.1 - m.at.y as f32) / self.scale - 5.0) / LINE;
+        (m.at.contains(p.0, p.1) && i >= 0.0 && (i as usize) < m.lines.len()).then_some(i as usize)
+    }
+    /// Input while the menu is open; None when it is not for the menu.
+    fn steer(&mut self, input: &Input) -> Option<Option<Out>> {
+        let mut m = self.menu.take()?;
+        let n = m.lines.len();
+        let mut act = None;
+        match input {
+            Input::Move(x, y) => {
+                let moved = self.pointer != Some((*x, *y));
+                self.pointer = Some((*x, *y));
+                if moved {
+                    m.chosen = self.line_at(&m, (*x, *y));
+                }
+            }
+            Input::Leave => self.pointer = None,
+            Input::Up => m.chosen = Some(m.chosen.map_or(n - 1, |c| (c + n - 1) % n)),
+            Input::Down => m.chosen = Some(m.chosen.map_or(0, |c| (c + 1) % n)),
+            Input::Enter => act = m.chosen,
+            Input::Click => match self.pointer.filter(|p| m.at.contains(p.0, p.1)) {
+                Some(p) => act = self.line_at(&m, p),
+                // Beside it: closes it and opens nothing.
+                None => return Some(None),
+            },
+            Input::Escape | Input::MenuKey => return Some(None),
+            Input::Left | Input::Right | Input::Wheel(_) => {}
+            _ => return None,
+        }
+        let Some(i) = act else {
+            self.menu = Some(m);
+            return Some(None);
+        };
+        Some(self.act(m.lines[i].1, m.entry))
+    }
+    fn act(&mut self, act: Act, entry: Option<Entry>) -> Option<Out> {
+        let id = entry.as_ref().map(|e| e.id.clone()).unwrap_or_default();
+        match act {
+            Act::Open => return entry.map(|e| Out::Open(e.id, e.target)),
+            Act::New | Act::Rename(_) => {
+                self.reset();
+                if let Act::Rename(g) = act {
+                    self.query = self.usage.groups.get(g)?.name.clone();
+                    (self.caret, self.marked) = (self.query.len(), true);
+                    self.naming = Some(Naming::Rename(g));
+                } else {
+                    self.naming = Some(Naming::New(id));
+                }
+                return None;
+            }
+            Act::Put(g) => {
+                let name = entry.map(|e| e.name).unwrap_or_default();
+                let to = g.and_then(|g| self.usage.groups.get(g)).map(|g| g.name.clone());
+                self.usage.put(&id, g);
+                self.note = Some(say(&to.map_or_else(|| format!("已收藏：{name}"), |to| format!("{name} 已放进「{to}」"))));
+            }
+            Act::Remove => {
+                self.usage.remove(&id);
+                self.note = Some(say(&format!("已取消收藏：{}", entry.map(|e| e.name).unwrap_or_default())));
+            }
+            Act::Swap(a, b) => self.usage.groups.swap(a, b),
+            Act::Dissolve(g) => self.usage.dissolve(g),
+        }
+        self.settle(&id);
+        Some(Out::Kept)
+    }
+    /// After a change to the favourites: keeps in sight what was there, for
+    /// everything below moves with them.
+    fn settle(&mut self, id: &str) {
+        let old = self.shown.iter().position(|e| e.id == id).filter(|_| self.grid()).map(|_| self.place(self.chosen).y);
+        let last = self.shown.len().saturating_sub(self.chosen);
+        self.refresh();
+        // The same place in the list of all, counted from its end.
+        let all = self.shown.len().saturating_sub(last);
+        if self.shown.get(all).is_some_and(|e| e.id == id) {
+            self.chosen = all;
+        } else if let Some(i) = self.shown.iter().position(|e| e.id == id) {
+            self.chosen = i;
+        }
+        if let (Some(old), false) = (old, self.shown.is_empty()) {
+            self.scroll += (self.place(self.chosen).y - old) as f32;
+        }
+        self.scroll = self.scroll.clamp(0.0, self.reach());
+    }
+    /// The name of a group was entered.
+    fn name(&mut self) -> Option<Out> {
+        let name: String = self.query.trim().chars().take(20).collect();
+        if name.is_empty() {
+            self.note = Some(say("请填写名称"));
+            return None;
+        }
+        let note = match self.naming.take()? {
+            Naming::New(id) => {
+                self.usage.gather(&id, &name);
+                None
+            }
+            Naming::Rename(g) => {
+                if self.usage.groups.iter().enumerate().any(|(i, o)| i != g && o.name == name) {
+                    self.naming = Some(Naming::Rename(g));
+                    self.note = Some(say("已有同名的分组"));
+                    return None;
+                }
+                self.usage.groups.get_mut(g)?.name = name.clone();
+                None
+            }
+        };
+        self.reset();
+        self.note = note;
+        // Shows the group.
+        if let Some(y) = self.parts.iter().find(|p| p.group.is_some() && p.title == name).map(|p| p.top * self.scale) {
+            self.scroll = y.min(self.reach());
+            self.chosen = (0..self.shown.len()).find(|i| self.place(*i).y as f32 >= y).unwrap_or(0);
+        }
+        Some(Out::Kept)
+    }
+    fn unfolded(&self, img: &mut Img, fonts: &mut Fonts, c: &Colors) {
+        let Some(m) = &self.menu else { return };
+        let s = self.scale;
+        // A soft shadow, then an edge.
+        for i in (1..=9).rev() {
+            let d = (i as f32 * 1.2 * s) as i32;
+            panel(img, Rect::new(m.at.x - d, m.at.y - d + (2.0 * s) as i32, m.at.w + 2 * d, m.at.h + 2 * d), 9.0 * s + d as f32, [0, 0, 0, 5]);
+        }
+        let thin = s.round().max(1.0) as i32;
+        let line = if self.dark { [74, 83, 93, 255] } else { [214, 219, 225, 255] };
+        panel(img, Rect::new(m.at.x - thin, m.at.y - thin, m.at.w + 2 * thin, m.at.h + 2 * thin), 9.0 * s, line);
+        panel(img, m.at, 8.0 * s, if self.dark { [42, 49, 58, 255] } else { [255, 255, 255, 255] });
+        for (i, (text, _)) in m.lines.iter().enumerate() {
+            let y = m.at.y as f32 + (5.0 + i as f32 * LINE) * s;
+            if m.rules.contains(&i) {
+                block(img, Rect::new(m.at.x + (10.0 * s) as i32, y as i32, m.at.w - (20.0 * s) as i32, thin), c.line);
+            }
+            if m.chosen == Some(i) {
+                panel(img, Rect::new(m.at.x + (5.0 * s) as i32, (y + s) as i32, m.at.w - (10.0 * s) as i32, ((LINE - 2.0) * s) as i32), 6.0 * s, c.chosen);
+            }
+            let (text, _) = fonts.fit(text, 13.0 * s, m.at.w as f32 - 28.0 * s);
+            fonts.draw(img, &text, m.at.x as f32 + 14.0 * s, y + 5.5 * s, 13.0 * s, c.text);
+        }
     }
 
     fn open(&self, i: usize) -> Option<Out> {
@@ -394,6 +682,10 @@ impl View {
         let (w, h) = self.size();
         let mut img = Img::new(w, h, c.back);
         self.content(&mut img, fonts, &c);
+        if self.naming.is_some() {
+            let r = img.rect();
+            block(&mut img, r, [c.back[0], c.back[1], c.back[2], 170]);
+        }
         // The head and the foot cover what scrolls under them.
         let opaque = [c.back[0], c.back[1], c.back[2], 255];
         let area = self.area();
@@ -407,7 +699,7 @@ impl View {
         let caret = self.caret(fonts);
         let (left, top, size) = (52.0 * s, 15.0 * s, Self::TEXT * s);
         if text.is_empty() {
-            fonts.draw(&mut img, &say("搜索应用，或输入算式"), left + 3.0 * s, top, size, c.muted);
+            fonts.draw(&mut img, &say(if self.naming.is_some() { "分组名称" } else { "搜索应用，或输入算式" }), left + 3.0 * s, top, size, c.muted);
         } else {
             if self.marked {
                 let wide = fonts.width(&text, size);
@@ -427,9 +719,17 @@ impl View {
         // A magnifying glass
         let glass = {
             let mut p = tiny_skia::PathBuilder::new();
-            p.push_circle(27.0 * s, 28.0 * s, 6.5 * s);
-            p.move_to(32.0 * s, 33.0 * s);
-            p.line_to(37.0 * s, 38.0 * s);
+            if self.naming.is_some() {
+                // A folder
+                for (i, (x, y)) in [(19.5, 37.0), (19.5, 21.5), (26.0, 21.5), (28.5, 24.5), (37.5, 24.5), (37.5, 37.0)].into_iter().enumerate() {
+                    if i == 0 { p.move_to(x * s, y * s) } else { p.line_to(x * s, y * s) }
+                }
+                p.close();
+            } else {
+                p.push_circle(27.0 * s, 28.0 * s, 6.5 * s);
+                p.move_to(32.0 * s, 33.0 * s);
+                p.line_to(37.0 * s, 38.0 * s);
+            }
             p.finish()
         };
         if let Some(p) = glass {
@@ -439,11 +739,13 @@ impl View {
 
         let foot = match &self.note {
             Some(n) => n.clone(),
+            None if self.naming.is_some() => say("回车保存 · Esc 取消"),
             None if self.shown.first().is_some_and(|e| e.kind == Kind::Sum) && self.chosen == 0 => say("回车复制结果"),
-            None => say("方向键选择 · 回车打开 · 右键置顶 · Esc 关闭"),
+            None => say("方向键选择 · 回车打开 · 右键更多 · Esc 关闭"),
         };
         let (foot, _) = fonts.fit(&foot, 12.0 * s, (SIZE.0 as f32 - 2.0 * PAD) * s);
         fonts.draw(&mut img, &foot, PAD * s, h as f32 - 23.0 * s, 12.0 * s, if self.note.is_some() { c.text } else { c.muted });
+        self.unfolded(&mut img, fonts, &c);
         img
     }
 
@@ -457,16 +759,13 @@ impl View {
             return;
         }
         if grid {
-            let mut label = |text: &str, i: usize| {
-                if i < self.shown.len() {
-                    let y = (self.place(i).y + off) as f32 - LABEL * s;
-                    fonts.draw(img, &say(text), (PAD + 6.0) * s, y + 8.0 * s, 12.0 * s, c.muted);
+            for p in &self.parts {
+                let y = p.top * s + off as f32;
+                if y + LABEL * s > area.y as f32 && y < area.bottom() as f32 {
+                    let (title, _) = fonts.fit(&p.title, 12.0 * s, (SIZE.0 as f32 - 4.0 * PAD) * s);
+                    fonts.draw(img, &title, (PAD + 6.0) * s, y + 8.0 * s, 12.0 * s, c.muted);
                 }
-            };
-            if self.often > 0 {
-                label("常用", 0);
             }
-            label("全部", self.often);
         }
         for i in 0..self.shown.len() {
             let mut r = self.place(i);
@@ -505,9 +804,6 @@ impl View {
             if grid {
                 let (name, wide) = fonts.fit(&e.name, 12.0 * s, r.w as f32 - 12.0 * s);
                 fonts.draw(img, &name, r.x as f32 + (r.w as f32 - wide) / 2.0, r.y as f32 + 67.0 * s, 12.0 * s, c.text);
-                if self.usage.pinned.contains(&e.id) && i < self.often {
-                    circle(img, (r.right() as f32) - 14.0 * s, r.y as f32 + 14.0 * s, 3.0 * s, c.accent);
-                }
             } else {
                 let kind = match e.kind {
                     Kind::App => "应用",
@@ -531,6 +827,21 @@ impl View {
         }
     }
 
+    #[cfg(any(test, feature = "drive"))]
+    pub fn parts(&self) -> Vec<String> {
+        self.parts.iter().map(|p| p.title.clone()).collect()
+    }
+    /// The texts of the menu and the middle of each line.
+    #[cfg(any(test, feature = "drive"))]
+    pub fn menu(&self) -> Vec<(String, f32, f32)> {
+        let y = |i: usize, m: &Menu| m.at.y as f32 + (5.0 + (i as f32 + 0.5) * LINE) * self.scale;
+        self.menu.iter().flat_map(|m| m.lines.iter().enumerate().map(move |(i, l)| (l.0.clone(), m.at.x as f32 + m.at.w as f32 / 2.0, y(i, m)))).collect()
+    }
+    /// On the title of a part of the grid.
+    #[cfg(any(test, feature = "drive"))]
+    pub fn heading(&self, i: usize) -> (f32, f32) {
+        (60.0 * self.scale, self.area().y as f32 - self.scroll + (self.parts[i].top + LABEL / 2.0) * self.scale)
+    }
     #[cfg(any(test, feature = "drive"))]
     pub fn state(&self) -> (String, usize, Vec<String>) {
         (self.wanted(), self.chosen, self.shown.iter().map(|e| e.name.clone()).collect())
@@ -603,18 +914,17 @@ mod tests {
     fn arrows_walk_the_grid_and_scroll() {
         let mut v = view(40);
         for id in ["app3", "app5"] {
-            v.usage.pin(id);
+            v.usage.put(id, None);
         }
         v.usage.opened("app9");
         v.reset();
         assert_eq!(v.state().2[..4], ["App 03", "App 05", "App 09", "App 00"]);
         v.input(Input::Right);
         v.input(Input::Down);
-        assert_eq!((chosen(&v).as_str(), v.state().1), ("App 01", 4));
+        assert_eq!((chosen(&v).as_str(), v.state().1), ("App 09", 2), "the next part has a shorter row");
         v.input(Input::Up);
-        assert_eq!(chosen(&v), "App 05");
         v.input(Input::Up);
-        assert_eq!(chosen(&v), "App 05");
+        assert_eq!(chosen(&v), "App 03");
         for _ in 0..20 {
             v.input(Input::Down);
         }
@@ -626,17 +936,145 @@ mod tests {
     }
 
     #[test]
-    fn the_pointer_opens_and_pins() {
+    fn the_pointer_opens() {
         let mut v = view(8);
         let p = v.middle(2);
         v.input(Input::Move(p.0, p.1));
         assert_eq!(v.chosen, 0, "a resting pointer chooses nothing");
         v.input(Input::Move(p.0 + 1.0, p.1));
         assert_eq!(v.input(Input::Click), Some(Out::Open("app2".into(), "/app2".into())));
-        assert_eq!(v.input(Input::Pin), Some(Out::Pinned));
-        assert_eq!(v.state().2[0], "App 02");
         v.input(Input::Move(p.0, 5.0));
         assert_eq!(v.input(Input::Click), None);
+    }
+
+    fn point(v: &mut View, p: (f32, f32)) {
+        v.input(Input::Move(p.0 - 1.0, p.1));
+        v.input(Input::Move(p.0, p.1));
+    }
+    fn pick(v: &mut View, text: &str) -> Option<Out> {
+        let (_, x, y) = v.menu().into_iter().find(|l| l.0 == text).unwrap_or_else(|| panic!("{text} not in {:?}", v.menu()));
+        point(v, (x, y));
+        v.input(Input::Click)
+    }
+    fn lines(v: &View) -> Vec<String> {
+        v.menu().into_iter().map(|l| l.0).collect()
+    }
+
+    #[test]
+    fn the_right_button_only_opens_a_menu() {
+        let mut v = view(20);
+        let before = v.state().2;
+        let p = v.middle(2);
+        point(&mut v, p);
+        assert_eq!(v.input(Input::Menu), None);
+        v.entries(v.all.clone());
+        assert_eq!(lines(&v), ["打开", "收藏", "新建分组…"]);
+        assert_eq!((v.state().2, chosen(&v)), (before.clone(), "App 02".into()));
+        // Beside it: only closes.
+        point(&mut v, (5.0, 440.0));
+        assert_eq!((v.input(Input::Click), v.menu().len()), (None, 0));
+        point(&mut v, p);
+        v.input(Input::Menu);
+        assert_eq!(v.input(Input::Escape), None, "closes the menu, not the window");
+        assert_eq!((v.input(Input::Escape), v.state().2), (Some(Out::Close), before));
+        v.input(Input::Menu);
+        assert_eq!(pick(&mut v, "打开"), Some(Out::Open("app2".into(), "/app2".into())));
+        v.input(Input::Menu);
+        v.input(Input::Text("wx".into()));
+        assert_eq!((v.menu().len(), v.state().2), (0, vec!["微信".to_string()]));
+        v.input(Input::Text("1".into()));
+    }
+
+    #[test]
+    fn favourites_and_groups() {
+        let mut v = view(20);
+        let p = v.middle(2);
+        point(&mut v, p);
+        v.input(Input::Menu);
+        assert_eq!(pick(&mut v, "收藏"), Some(Out::Kept));
+        assert_eq!((v.parts(), v.state().2[0].as_str(), chosen(&v).as_str()), (vec!["收藏".into(), "全部".into()], "App 02", "App 02"));
+        // By key: from the search, into a new group.
+        v.input(Input::Text("wx".into()));
+        v.input(Input::MenuKey);
+        v.input(Input::Up);
+        assert_eq!(v.input(Input::Enter), None);
+        assert_eq!(v.input(Input::Enter), None, "a name is needed");
+        v.input(Input::Compose("gongzuo".into()));
+        v.input(Input::Text("工作".into()));
+        assert_eq!(v.state().2.len(), 22, "a name is not searched");
+        assert_eq!(v.input(Input::Enter), Some(Out::Kept));
+        assert_eq!((v.parts(), chosen(&v).as_str()), (vec!["收藏".into(), "工作".into(), "全部".into()], "微信"));
+        // Into it, and out again.
+        v.reset();
+        let p = v.middle(0);
+        point(&mut v, p);
+        v.input(Input::Menu);
+        assert_eq!(lines(&v), ["打开", "移到「工作」", "新建分组…", "取消收藏"]);
+        pick(&mut v, "移到「工作」");
+        assert_eq!((v.parts(), &v.state().2[..2]), (vec!["工作".into(), "全部".into()], &["微信".to_string(), "App 02".into()][..]));
+        v.reset();
+        let p = v.middle(1);
+        point(&mut v, p);
+        v.input(Input::Menu);
+        pick(&mut v, "移出分组");
+        assert_eq!(v.usage.home("app2"), Some(None));
+        // The title of a group.
+        v.reset();
+        let p = v.heading(1);
+        point(&mut v, p);
+        v.input(Input::Menu);
+        assert_eq!(lines(&v), ["改名…", "解散分组"]);
+        pick(&mut v, "改名…");
+        v.input(Input::Text("聊天".into()));
+        v.input(Input::Enter);
+        assert_eq!(v.parts()[1], "聊天");
+        v.reset();
+        let p = v.heading(1);
+        point(&mut v, p);
+        v.input(Input::Menu);
+        pick(&mut v, "解散分组");
+        assert_eq!((v.parts(), v.usage.pinned.len()), (vec!["收藏".into(), "全部".into()], 2));
+        v.reset();
+        let p = v.heading(0);
+        point(&mut v, p);
+        v.input(Input::Menu);
+        assert!(v.menu().is_empty(), "favourites are no group");
+    }
+
+    #[test]
+    fn groups_change_places_and_menus_fit() {
+        let mut v = view(20);
+        for i in 0..GROUPS {
+            v.usage.gather(&format!("app{i}"), &format!("组{i}"));
+        }
+        v.reset();
+        let p = v.heading(1);
+        point(&mut v, p);
+        v.input(Input::Menu);
+        pick(&mut v, "上移");
+        assert_eq!(v.parts()[..2], ["组1", "组0"]);
+        // The one furthest down has the longest menu.
+        v.input(Input::Wheel(-1e6));
+        let p = (630.0, 425.0);
+        v.usage.put("wx", None);
+        v.input(Input::Text("a".into()));
+        point(&mut v, p);
+        v.input(Input::Menu);
+        let m = v.menu.as_ref().unwrap();
+        assert!(!lines(&v).contains(&"新建分组…".to_string()));
+        assert_eq!(m.at.clip(&Rect::new(0, 0, 640, 460)), m.at);
+    }
+
+    #[test]
+    fn a_change_leaves_things_in_sight() {
+        let mut v = view(60);
+        v.input(Input::Wheel(-300.0));
+        let at = (0..60).find(|i| v.middle(*i).1 > 200.0).unwrap();
+        let p = v.middle(at);
+        point(&mut v, p);
+        v.input(Input::Menu);
+        pick(&mut v, "收藏");
+        assert_eq!(v.middle(v.chosen), p, "it stays under the pointer");
     }
 
     /// PICTURES=<directory> keeps them to look at.
@@ -647,16 +1085,30 @@ mod tests {
             let mut v = view(30);
             let _ = v.rescale(scale);
             v.dark = dark;
-            v.usage.pin("wx");
+            v.usage.put("wx", None);
+            v.usage.gather("app3", "工作");
+            v.usage.gather("app4", "工作");
+            v.usage.gather("app5", "游戏");
             v.usage.opened("app7");
             let size = v.icon_size();
             for i in 0..30 {
                 v.icon(format!("app{i}"), Pic { size, px: [(i * 8) as u8, 90, 160, 255].repeat(size * size) });
             }
-            for (name, text) in [("grid", ""), ("list", "a"), ("sum", "12*3.5"), ("none", "没有这个"), ("long", &"很长的输入 long text ".repeat(6))] {
+            for (name, text) in [("grid", ""), ("menu", ""), ("naming", ""), ("list", "a"), ("sum", "12*3.5"), ("none", "没有这个"), ("long", &"很长的输入 long text ".repeat(6))] {
                 v.reset();
                 if !text.is_empty() {
                     v.input(Input::Text(text.into()));
+                }
+                if name == "menu" || name == "naming" {
+                    let p = v.middle(1);
+                    point(&mut v, p);
+                    v.input(Input::Menu);
+                    if name == "naming" {
+                        pick(&mut v, "新建分组…");
+                    } else {
+                        v.input(Input::Down);
+                        v.input(Input::Down);
+                    }
                 }
                 let img = v.render(&mut fonts);
                 assert_eq!((img.w, img.h), v.size());

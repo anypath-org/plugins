@@ -291,7 +291,7 @@ impl App {
                 }
                 self.view.tell(language::say("未能复制"));
             }
-            Some(Out::Pinned) => self.keep(),
+            Some(Out::Kept) => self.keep(),
             Some(Out::Open(id, target)) => {
                 self.view.usage.opened(&id);
                 self.keep();
@@ -337,6 +337,8 @@ impl App {
                 NamedKey::Tab => Input::Down,
                 NamedKey::Home => Input::Home,
                 NamedKey::End => Input::End,
+                NamedKey::ContextMenu => Input::MenuKey,
+                NamedKey::F10 if self.mods.shift_key() => Input::MenuKey,
                 NamedKey::Space => Input::Text(" ".into()),
                 _ => return,
             },
@@ -381,8 +383,8 @@ impl App {
                 let (query, chosen, names) = self.view.state();
                 let icons = names.len().min(self.known.len());
                 let at = self.window.as_ref().map(|(w, _)| (w.outer_position().unwrap_or_default(), w.inner_size(), w.has_focus()));
-                return json!({ "visible": self.visible, "focus": at.is_some_and(|a| a.2), "query": query, "chosen": chosen, "names": names, "icons": icons, "word": language::say("全部"),
-                    "x": at.map(|a| a.0.x), "y": at.map(|a| a.0.y), "w": at.map(|a| a.1.width), "h": at.map(|a| a.1.height), "pid": std::process::id(), "took": [self.took.0 as u64, self.took.1 as u64],
+                return json!({ "visible": self.visible, "focus": at.is_some_and(|a| a.2), "query": query, "chosen": chosen, "names": names, "parts": self.view.parts(), "spots": (0..names.len().min(12)).map(|i| self.view.middle(i)).collect::<Vec<_>>(), "menu": self.view.menu(), "icons": icons, "word": language::say("全部"),
+                    "x": at.map(|a| a.0.x), "y": at.map(|a| a.0.y), "w": at.map(|a| a.1.width), "h": at.map(|a| a.1.height), "scale": self.view.icon_size() as f64 / 48.0, "pid": std::process::id(), "took": [self.took.0 as u64, self.took.1 as u64],
                     "env": std::env::vars().map(|v| v.0).collect::<Vec<_>>() });
             }
             #[cfg(feature = "drive")]
@@ -397,12 +399,23 @@ impl App {
                         "escape" => Input::Escape,
                         "down" => Input::Down,
                         "all" => Input::All,
-                        // Pins what has this place among the offers.
-                        "pin" | "click" => {
+                        // On what has this place among the offers.
+                        "menu" | "click" => {
                             let p = self.view.middle(n(1) as usize);
                             self.input(Input::Move(p.0 - 1.0, p.1));
                             self.input(Input::Move(p.0, p.1));
-                            if e[0] == "pin" { Input::Pin } else { Input::Click }
+                            if e[0] == "menu" { Input::Menu } else { Input::Click }
+                        }
+                        "heading" => {
+                            let p = self.view.heading(n(1) as usize);
+                            self.input(Input::Move(p.0, p.1));
+                            Input::Menu
+                        }
+                        // The line of the menu with this text.
+                        "pick" => {
+                            let Some((_, x, y)) = self.view.menu().into_iter().find(|l| l.0 == text) else { return Value::Null };
+                            self.input(Input::Move(x, y));
+                            Input::Click
                         }
                         _ => return Value::Null,
                     };
@@ -548,8 +561,10 @@ impl ApplicationHandler<Msg> for App {
             WindowEvent::Ime(Ime::Commit(t)) => Input::Text(t),
             WindowEvent::CursorMoved { position, .. } => Input::Move(position.x as f32, position.y as f32),
             WindowEvent::CursorLeft { .. } => Input::Leave,
+            // On a Mac a click with Control is the right button.
+            WindowEvent::MouseInput { state: ElementState::Pressed, button: MouseButton::Left, .. } if cfg!(target_os = "macos") && self.mods.control_key() => Input::Menu,
             WindowEvent::MouseInput { state: ElementState::Pressed, button: MouseButton::Left, .. } => Input::Click,
-            WindowEvent::MouseInput { state: ElementState::Pressed, button: MouseButton::Right, .. } => Input::Pin,
+            WindowEvent::MouseInput { state: ElementState::Pressed, button: MouseButton::Right, .. } => Input::Menu,
             WindowEvent::MouseWheel { delta, .. } => Input::Wheel(match delta {
                 MouseScrollDelta::LineDelta(_, y) => y * 60.0 * self.view.icon_size() as f32 / 48.0,
                 MouseScrollDelta::PixelDelta(p) => p.y as f32,

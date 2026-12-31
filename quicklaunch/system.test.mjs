@@ -28,6 +28,15 @@ if (mac) run("swiftc", [join(here, "keys.swift"), "-o", keys], { stdio: "inherit
 // 真实的按键，送给当前得到键盘的程序
 const type = (text) => (mac ? run(keys, ["text", text]) : shell(`Add-Type -AssemblyName System.Windows.Forms; [Windows.Forms.SendKeys]::SendWait('${text}')`));
 const key = (name) => (mac ? run(keys, ["code", { enter: "36", escape: "53" }[name]]) : type({ enter: "{ENTER}", escape: "{ESC}" }[name]));
+// 真实的点击，坐标从窗口左上角算起
+async function press(button, [x, y]) {
+  const w = await win();
+  const k = mac ? w.scale : 1;
+  const at = [(w.x + x) / k, (w.y + y) / k].map(Math.round);
+  if (mac) return run(keys, [button, ...at.map(String)]);
+  const [down, up] = button === "left" ? [2, 4] : [8, 16];
+  shell(`Add-Type -Namespace T -Name M -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern void mouse_event(uint f, int x, int y, uint d, System.UIntPtr e);'; [void][T.M]::SetCursorPos(${at[0]},${at[1]}); [T.M]::mouse_event(1,1,0,0,[UIntPtr]::Zero); Start-Sleep -Milliseconds 100; [T.M]::mouse_event(${down},0,0,0,[UIntPtr]::Zero); [T.M]::mouse_event(${up},0,0,0,[UIntPtr]::Zero)`);
+}
 let n = 0;
 function screen(name) {
   const file = join(shots, `${String(++n).padStart(2, "0")}-${name}.png`);
@@ -135,6 +144,24 @@ try {
   step("点别处关闭");
   await sleep(1000);
 
+  // 真实的右键打开菜单，再点其中的收藏，窗口一直开着
+  await hotkey();
+  await opened();
+  const spot = await win();
+  await press("right", spot.spots[1]);
+  const menu = await until("菜单", async () => ((w) => w.menu.length && w)(await win()));
+  assert.deepEqual([menu.visible, menu.names], [true, spot.names]);
+  screen("menu");
+  const line = menu.menu.find((l) => l[0] === "收藏");
+  await press("left", [line[1], line[2]]);
+  await until("收藏", async () => ((w) => w.visible && w.parts[0] === "收藏" && w.names[0] === spot.names[1])(await win()));
+  type("a");
+  await query("a");
+  key("escape");
+  await closed();
+  step("右键菜单和收藏");
+  await sleep(1000);
+
   // 打开一个应用，并看它的环境变量
   const [app, name] = mac ? ["Calculator", "Calculator"] : ["env-probe", ""];
   const out = join(work, "env.txt");
@@ -194,11 +221,11 @@ try {
     await sleep(4000);
     assert.deepEqual(dock(), [...before, title], "程序坞重启后还在");
     screen("dock");
-    const press = () => run("osascript", ["-e", 'tell application "System Events" to tell process "Dock" to perform action "AXPress" of UI element "' + title + '" of list 1']);
-    press();
+    const tile = () => run("osascript", ["-e", 'tell application "System Events" to tell process "Dock" to perform action "AXPress" of UI element "' + title + '" of list 1']);
+    tile();
     await opened();
     screen("dock-open");
-    press();
+    tile();
     await closed();
     step("添加到程序坞，点程序坞图标打开和关闭");
     state = await local("icon", "PUT", { on: false });

@@ -25,10 +25,22 @@ pub struct Settings {
     pub plain: bool,
 }
 
+/// Favourites under a name.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Group {
+    pub name: String,
+    pub apps: Vec<String>,
+}
+/// So many fit into the menu.
+pub const GROUPS: usize = 8;
+
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Usage {
+    /// Favourites in no group.
     pub pinned: Vec<String>,
+    pub groups: Vec<Group>,
     /// How often each was opened, worth half after two weeks, and when that
     /// was worked out.
     used: HashMap<String, (f64, u64)>,
@@ -67,15 +79,47 @@ impl Usage {
         let n = self.worth(id, now());
         (n / (n + 3.0)) as f32
     }
-    /// True when it is pinned now.
-    pub fn pin(&mut self, id: &str) -> bool {
-        let before = self.pinned.len();
+    pub fn favourite(&self, id: &str) -> bool {
+        self.home(id).is_some()
+    }
+    /// Where a favourite is: in the group with this number, or in none.
+    pub fn home(&self, id: &str) -> Option<Option<usize>> {
+        let has = |l: &Vec<String>| l.iter().any(|p| p == id);
+        if has(&self.pinned) { Some(None) } else { self.groups.iter().position(|g| has(&g.apps)).map(Some) }
+    }
+    fn take(&mut self, id: &str) {
         self.pinned.retain(|p| p != id);
-        if self.pinned.len() < before {
-            return false;
+        for g in &mut self.groups {
+            g.apps.retain(|p| p != id);
         }
-        self.pinned.push(id.into());
-        true
+    }
+    /// Makes it a favourite, or moves it, to the end.
+    pub fn put(&mut self, id: &str, group: Option<usize>) {
+        self.take(id);
+        match group.and_then(|g| self.groups.get_mut(g)) {
+            Some(g) => g.apps.push(id.into()),
+            None => self.pinned.push(id.into()),
+        }
+        self.groups.retain(|g| !g.apps.is_empty());
+    }
+    pub fn remove(&mut self, id: &str) {
+        self.take(id);
+        self.groups.retain(|g| !g.apps.is_empty());
+    }
+    /// Into a group of this name, which is made when there is none.
+    pub fn gather(&mut self, id: &str, name: &str) {
+        let at = self.groups.iter().position(|g| g.name == name).unwrap_or_else(|| {
+            self.groups.push(Group { name: name.into(), apps: vec![] });
+            self.groups.len() - 1
+        });
+        self.put(id, Some(at));
+    }
+    /// The favourites of a group stay, in none.
+    pub fn dissolve(&mut self, group: usize) {
+        if group < self.groups.len() {
+            let g = self.groups.remove(group);
+            self.pinned.extend(g.apps);
+        }
     }
 }
 
@@ -138,7 +182,18 @@ mod tests {
         assert!(u.weight("a") > one && u.weight("a") < 1.0);
         u.used.insert("old".into(), (4.0, now() - 28 * 86400));
         assert!((u.worth("old", now()) - 1.0).abs() < 0.01);
-        assert!(u.pin("x") && u.pin("y") && !u.pin("x"));
-        assert_eq!(u.pinned, ["y"]);
+        // As an older version wrote it.
+        let mut u: Usage = serde_json::from_str(r#"{"pinned":["y","x"],"used":{}}"#).unwrap();
+        assert!(u.home("x") == Some(None) && u.favourite("y") && !u.favourite("z"));
+        u.gather("x", "工作");
+        u.gather("z", "工作");
+        assert_eq!((u.groups.len(), u.home("z")), (1, Some(Some(0))));
+        u.put("x", None);
+        assert_eq!((u.pinned.clone(), u.groups[0].apps.clone()), (vec!["y".into(), "x".into()], vec!["z".to_string()]));
+        u.dissolve(0);
+        assert_eq!((u.pinned.len(), u.groups.len()), (3, 0));
+        u.gather("x", "a");
+        u.remove("x");
+        assert!(u.groups.is_empty() && !u.favourite("x"), "no empty group stays");
     }
 }
