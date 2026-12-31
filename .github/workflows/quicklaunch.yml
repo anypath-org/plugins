@@ -1,0 +1,119 @@
+name: Quicklaunch
+
+# The launcher on real desktops, with real keys. Its macOS programs can only
+# be built on macOS; the artifact macos-programs has them, unsigned and
+# without the test interface.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["quicklaunch-service/**", "quicklaunch/system.test.mjs", "quicklaunch/keys.swift", "quicklaunch/build.mjs", "native.mjs", ".github/workflows/quicklaunch.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, target: x86_64-pc-windows-gnu }
+          - { os: macos-26, target: aarch64-apple-darwin }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: quicklaunch-service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: rustup toolchain install stable --profile minimal --component clippy --target ${{ matrix.target }} && rustup default stable
+      # Line ends differ on Windows.
+      - if: runner.os == 'macOS'
+        run: node licenses.mjs --check
+      - run: cargo clippy --locked --target ${{ matrix.target }} -- -D warnings
+      - run: cargo test --locked --target ${{ matrix.target }}
+
+  # The Windows program is cross-compiled, as for a release.
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, target: x86_64-pc-windows-gnu, ext: .exe }
+          - { os: macos-26, target: aarch64-apple-darwin, ext: "" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -yq gcc-mingw-w64-x86-64
+      - run: rustup toolchain install stable --profile minimal --target ${{ matrix.target }} && rustup default stable
+      - name: Build with the test interface
+        working-directory: quicklaunch-service
+        run: cargo build --release --locked --target ${{ matrix.target }} --features drive
+      - uses: actions/upload-artifact@v4
+        with:
+          name: drive-${{ matrix.target }}
+          path: quicklaunch-service/target/${{ matrix.target }}/release/quicklaunch-service${{ matrix.ext }}
+
+  programs:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: rustup toolchain install stable --profile minimal --target aarch64-apple-darwin,x86_64-apple-darwin && rustup default stable
+      - run: node quicklaunch/build.mjs programs programs
+      - run: file programs/* && programs/macos-arm64 licenses | head -3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-programs
+          path: programs
+
+  desktop:
+    needs: build
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, target: x86_64-pc-windows-gnu, ext: .exe }
+          - { os: macos-26, target: aarch64-apple-darwin, ext: "" }
+          - { os: xcode-27, target: aarch64-apple-darwin, ext: "" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: drive-${{ matrix.target }}
+          path: program
+      - name: Open, type and launch
+        env:
+          SHOTS: shots
+        run: |
+          mkdir -p shots
+          chmod +x program/*
+          node quicklaunch/system.test.mjs program/quicklaunch-service${{ matrix.ext }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots-${{ matrix.os }}
+          path: shots
+          if-no-files-found: ignore

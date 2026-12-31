@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>启动器</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <p id="unsupported" class="hint" hidden>「启动器」只能在 Windows 和 Mac 电脑上使用。</p>
+      <p id="failed" class="error" role="alert" hidden></p>
+      <div id="home" hidden>
+        <section>
+          <div class="setting">
+            <div>
+              <span>打开应用</span>
+              <small>输入名称、拼音或首字母，回车打开；也可以直接输入算式。右键点应用可置顶。</small>
+            </div>
+            <button type="button" id="open" class="btn primary">打开启动器</button>
+          </div>
+          <div id="keys" class="list"></div>
+        </section>
+        <section>
+          <h3>独立图标</h3>
+          <p id="about" class="hint"></p>
+          <ol id="steps" class="hint" hidden>
+            <li id="search"></li>
+            <li>右键点它，选「固定到任务栏」。</li>
+          </ol>
+          <div class="row">
+            <button type="button" id="dock" class="btn primary">添加到程序坞</button>
+            <button type="button" id="icon" class="btn"></button>
+          </div>
+        </section>
+        <section>
+          <div class="head">
+            <h3>自定义条目</h3>
+            <button type="button" id="add" class="btn">添加</button>
+          </div>
+          <p class="hint">把常用的网址、文件夹或文件放进启动器，可以设一个短名快速找到。</p>
+          <div id="form" class="notice" hidden>
+            <label>名称<input id="name" maxlength="60" autocomplete="off" /></label>
+            <label>网址或完整路径<input id="target" maxlength="2000" autocomplete="off" spellcheck="false" /></label>
+            <div><button type="button" id="pick" class="btn">选择文件夹</button></div>
+            <label>短名（可选）<input id="alias" maxlength="20" autocomplete="off" spellcheck="false" /></label>
+            <p id="wrong" class="error" role="alert" hidden></p>
+            <div class="row">
+              <button type="button" id="save" class="btn primary">保存</button>
+              <button type="button" id="cancel" class="btn">取消</button>
+            </div>
+          </div>
+          <div id="items" class="list"></div>
+        </section>
+      </div>
+    </div>
+    <div id="toasts" class="toasts"></div>
+    <script src="language.js"></script>
+    <script src="en.js"></script>
+    <script src="main.js"></script>
+  </body>
+</html>
