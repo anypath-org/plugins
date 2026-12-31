@@ -11,6 +11,7 @@
 | [按键重映射](manifests/org.anypath.business.shortcuts.json) | Windows 全局快捷键和按键替换 | 组合页面 | 1.0.12 起 |
 | [终端](manifests/org.anypath.business.terminal.json) | 本机终端与 SSH | 原生 | 1.0.12 起 |
 | [截图](manifests/org.anypath.business.screenshot.json) | 截图、长截图与标注 | 原生 | 1.0.12 起 |
+| [菜单栏](manifests/org.anypath.business.menubar.json) | 收起和展开 Mac 菜单栏图标 | 原生 | 1.0.12 起 |
 | [邮箱](manifests/org.anypath.business.mail.json) | IMAP 收发与提醒 | 原生 | 1.0.12 起 |
 | [云资源](manifests/org.anypath.business.clouds.json) | 阿里云和谷歌云，只读 | 原生 | 1.0.13 起 |
 | [域名](manifests/org.anypath.business.domains.json) | 查询与比价 | 原生 | 1.0.12 起 |

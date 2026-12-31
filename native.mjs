@@ -1,6 +1,6 @@
 // Builds an official native plugin: cross-compiles its Go program and packs
 // the view with the program list. Used by the build.mjs of files,
-// drives, launcher, screenshot, mail, terminal, clouds, domains, nettools, rss and forward; run those from the AnyPath main repository:
+// drives, launcher, screenshot, menubar, mail, terminal, clouds, domains, nettools, rss and forward; run those from the AnyPath main repository:
 //
 //   node ../plugins/<插件>/build.mjs programs <输出目录>
 //     Cross-compiles the programs (CGO_ENABLED=0) into <输出目录>.
