@@ -23,7 +23,7 @@
   "locales": {
     "en": {
       "name": "Launcher",
-      "description": "Press a shortcut or click its icon, type a name or initials and press Enter to open an app. It also opens websites and folders you add, and works out sums. Put the icon in the Mac Dock or pin it to the Windows taskbar; it works even when AnyPath is not running. For Windows and Mac.",
+      "description": "Press a shortcut or click its icon, type a name or initials and press Enter to open an app. It also opens websites and folders you add and does sums. Put the icon in the Mac Dock or pin it to the Windows taskbar; it works even when AnyPath is not running. For Windows and Mac.",
       "changelog": "First version.",
       "hotkeys": {
         "toggle": "Open or close Launcher"
