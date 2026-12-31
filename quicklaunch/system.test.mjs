@@ -172,6 +172,8 @@ try {
   let state = await local("state");
   assert.equal(state.error, null);
   assert.ok(existsSync(state.icon), state.icon);
+  const title = state.name;
+  console.log("图标", state.icon);
   other();
   await sleep(1500);
   click(state.icon);
@@ -187,12 +189,12 @@ try {
     const dock = () => JSON.parse(run("python3", ["-I", "-c", labels], { input: run("defaults", ["export", "com.apple.dock", "-"]) }));
     const before = dock();
     await local("dock", "POST", {});
-    assert.deepEqual(dock(), [...before, "启动器"]);
+    assert.deepEqual(dock(), [...before, title]);
     await until("程序坞", () => running("Dock"));
     await sleep(4000);
-    assert.deepEqual(dock(), [...before, "启动器"], "程序坞重启后还在");
+    assert.deepEqual(dock(), [...before, title], "程序坞重启后还在");
     screen("dock");
-    const press = () => run("osascript", ["-e", 'tell application "System Events" to tell process "Dock" to perform action "AXPress" of UI element "启动器" of list 1']);
+    const press = () => run("osascript", ["-e", 'tell application "System Events" to tell process "Dock" to perform action "AXPress" of UI element "' + title + '" of list 1']);
     press();
     await opened();
     screen("dock-open");
@@ -203,12 +205,12 @@ try {
     assert.equal(state.icon, null);
     assert.deepEqual(dock(), before);
   } else {
-    const id = () => shell("(New-Object -ComObject Shell.Application).NameSpace('shell:AppsFolder').Items() | Where-Object { $_.Name -eq '启动器' -or $_.Path -like '*quicklaunch*' } | ForEach-Object { $_.Path }");
-    console.log(state.icon, "标识", shell(`$f=(New-Object -ComObject Shell.Application).NameSpace('${dirname(state.icon)}'); $i=$f.ParseName('启动器.lnk'); $i.ExtendedProperty('System.AppUserModel.ID'); $i.ExtendedProperty('System.Link.TargetParsingPath')`));
+    const id = () => shell("(New-Object -ComObject Shell.Application).NameSpace('shell:AppsFolder').Items() | Where-Object { $_.Path -eq 'org.anypath.quicklaunch' } | ForEach-Object { $_.Name }");
+    console.log(state.icon, "标识", shell(`$f=(New-Object -ComObject Shell.Application).NameSpace('${dirname(state.icon)}'); $i=$f.ParseName('${title}.lnk'); $i.ExtendedProperty('System.AppUserModel.ID'); $i.ExtendedProperty('System.Link.TargetParsingPath')`));
     let got = id();
     for (let i = 0; i < 10 && !got; i++) await sleep(2000), (got = id());
-    console.log("开始菜单", JSON.stringify(got), shell("Get-StartApps | Where-Object { $_.Name -eq '启动器' -or $_.AppID -like '*quicklaunch*' } | Out-String"));
-    assert.equal(got, "org.anypath.quicklaunch");
+    console.log("开始菜单", JSON.stringify(got), shell("Get-StartApps | Where-Object AppID -like '*quicklaunch*' | Out-String"));
+    assert.equal(got, title);
     step("开始菜单里有启动器，应用标识正确");
     const icon = state.icon;
     state = await local("icon", "PUT", { on: false });

@@ -142,7 +142,9 @@ impl Service {
         let s = self.settings();
         let error = self.error.lock().unwrap_or_else(|e| e.into_inner()).clone();
         let icon = s.icon.as_ref().filter(|i| Path::new(i).exists());
-        json!({ "error": error, "icon": icon, "name": sys::title(&s), "docked": icon.and(sys::docked(&s)), "items": s.items })
+        // It keeps the name it was given, whatever language came later.
+        let name = icon.and_then(|i| Path::new(i).file_stem()).map(|n| n.to_string_lossy());
+        json!({ "error": error, "icon": icon, "name": name, "docked": icon.and(sys::docked(&s)), "items": s.items })
     }
 
     fn item(&self, body: Value) -> Result<(), String> {

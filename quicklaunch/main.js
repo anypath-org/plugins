@@ -68,7 +68,7 @@
     $("failed").hidden = !next.error;
     $("failed").textContent = said(next.error) || "";
     const on = !!next.icon;
-    $("search").textContent = tr("打开开始菜单，输入「{0}」。", next.name);
+    $("search").textContent = tr("打开开始菜单，输入「{0}」。", next.name ?? "");
     $("about").textContent = !on
       ? tr("没有独立图标，只能用快捷键或在这里打开。")
       : !mac
