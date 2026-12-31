@@ -54,6 +54,8 @@ enum Msg {
     /// The long screenshot, or why there is none.
     Long(Result<Img, String>, bool),
     Saved(WindowId, Result<(PathBuf, Img), String>),
+    /// Pressed while the program holds the key.
+    Escape,
 }
 
 #[derive(Clone)]
@@ -117,6 +119,8 @@ struct App {
     mods: ModifiersState,
     click: Option<(Instant, f32, f32)>,
     pointer: (f32, f32),
+    /// Whether Escape comes to us whoever has the keyboard.
+    escape: bool,
 }
 
 pub fn run(data: &Path, resume: Option<String>, serve: impl FnOnce(Proxy) + Send + 'static) {
@@ -128,6 +132,10 @@ pub fn run(data: &Path, resume: Option<String>, serve: impl FnOnce(Proxy) + Send
     });
     events.set_control_flow(ControlFlow::Wait);
     let proxy = events.create_proxy();
+    let escape = proxy.clone();
+    sys::on_escape(move || {
+        let _ = escape.send_event(Msg::Escape);
+    });
     let server = Proxy(proxy.clone());
     std::thread::spawn(move || serve(server));
     if let Some(action) = resume {
@@ -145,6 +153,7 @@ pub fn run(data: &Path, resume: Option<String>, serve: impl FnOnce(Proxy) + Send
         mods: ModifiersState::empty(),
         click: None,
         pointer: (0.0, 0.0),
+        escape: false,
     };
     if let Err(e) = events.run_app(&mut app) {
         eprintln!("{e}");
@@ -276,7 +285,7 @@ impl App {
             }
         }
         if let Some(w) = focus.and_then(|id| self.wins.get(&id)) {
-            w.window.focus_window();
+            sys::focus(&w.window);
         }
         Ok(())
     }
@@ -506,6 +515,16 @@ impl App {
             self.out(el, id, out);
         }
     }
+    /// The system may leave the keyboard with another program, until the
+    /// first click. Escape must end a screenshot even then. While writing,
+    /// the window has the keyboard and an input method may need the key.
+    fn hold(&mut self) {
+        let on = self.overlay() && !self.wins.values().any(|w| w.writing);
+        if on != self.escape {
+            self.escape = on;
+            sys::hold_escape(on);
+        }
+    }
     /// Keys go to the display with the region, whichever has the focus.
     fn target(&self, id: WindowId) -> WindowId {
         if self.wins.get(&id).is_some_and(|w| w.page) {
@@ -674,6 +693,13 @@ impl ApplicationHandler<Msg> for App {
                 let r = self.answer(el, ask);
                 let _ = reply.send(r);
             }
+            Msg::Escape => {
+                let any = self.wins.iter().find(|(_, w)| !w.page && matches!(w.view, View::Editor(_))).map(|(i, _)| *i);
+                if let Some(id) = any {
+                    let id = self.target(id);
+                    self.input(el, id, Input::Key(EditKey::Escape));
+                }
+            }
             Msg::Later(a) => {
                 if let Err(e) = self.act(el, &a) {
                     eprintln!("{e}");
@@ -803,6 +829,7 @@ impl ApplicationHandler<Msg> for App {
     fn about_to_wait(&mut self, el: &ActiveEventLoop) {
         let now = Instant::now();
         self.wins.retain(|_, w| w.until.is_none_or(|t| t > now));
+        self.hold();
         el.set_control_flow(match self.wins.values().filter_map(|w| w.until).min() {
             Some(t) => ControlFlow::WaitUntil(t),
             None => ControlFlow::Wait,

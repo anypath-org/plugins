@@ -6,17 +6,59 @@ use windows_sys::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
 use windows_sys::Win32::Graphics::Dwm::{DWMWA_CLOAK, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DWMWA_TRANSITIONS_FORCEDISABLED, DwmFlush, DwmGetWindowAttribute, DwmSetWindowAttribute};
 use windows_sys::Win32::Graphics::Gdi::*;
 use windows_sys::Win32::System::Com::CoTaskMemFree;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
 use windows_sys::Win32::UI::Shell::{FOLDERID_Pictures, SHGetKnownFolderPath, ShellExecuteW};
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 use winit::dpi::{PhysicalPosition, PhysicalSize, Position, Size};
 use winit::event_loop::EventLoopBuilder;
 use winit::monitor::MonitorHandle;
-use winit::platform::windows::WindowAttributesExtWindows;
+use winit::platform::windows::{EventLoopBuilderExtWindows, WindowAttributesExtWindows};
 use winit::window::{Window, WindowAttributes};
 
 pub const NAME: &str = "windows";
 
-pub fn event_loop<T: 'static>(_: &mut EventLoopBuilder<T>) {}
+/// The number of our only hotkey.
+const ESCAPE: i32 = 1;
+pub fn event_loop<T: 'static>(b: &mut EventLoopBuilder<T>) {
+    // A hotkey without a window arrives in the queue of the thread.
+    b.with_msg_hook(|m| {
+        let m = unsafe { &*(m as *const MSG) };
+        let ours = m.message == WM_HOTKEY && m.hwnd.is_null() && m.wParam == ESCAPE as usize;
+        if ours {
+            super::escaped();
+        }
+        ours
+    });
+}
+/// Takes Escape from whichever program has the keyboard. Where another
+/// program holds it already, only a window with the keyboard gets it.
+pub fn hold_escape(on: bool) {
+    unsafe {
+        if on {
+            RegisterHotKey(std::ptr::null_mut(), ESCAPE, MOD_NOREPEAT, VK_ESCAPE as u32);
+        } else {
+            UnregisterHotKey(std::ptr::null_mut(), ESCAPE);
+        }
+    }
+}
+/// Gives a window the keyboard. winit's own way does nothing for a window
+/// that `show` made visible.
+pub fn focus(w: &Window) {
+    let Some(hwnd) = handle(w) else { return };
+    unsafe {
+        if GetForegroundWindow() == hwnd || SetForegroundWindow(hwnd) != 0 && GetForegroundWindow() == hwnd {
+            return;
+        }
+        // The system lets only the program that got the last key do so.
+        let alt = |flags| INPUT {
+            r#type: INPUT_KEYBOARD,
+            Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VK_LMENU, wScan: 0, dwFlags: flags, time: 0, dwExtraInfo: 0 } },
+        };
+        let keys = [alt(KEYEVENTF_EXTENDEDKEY), alt(KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP)];
+        SendInput(2, keys.as_ptr(), size_of::<INPUT>() as i32);
+        SetForegroundWindow(hwnd);
+    }
+}
 
 pub fn monitor(m: &MonitorHandle) -> Mon {
     let (p, s) = (m.position(), m.size());

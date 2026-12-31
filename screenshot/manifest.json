@@ -3,12 +3,12 @@
   "view": "native",
   "id": "org.anypath.business.screenshot",
   "name": "截图",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "engines": {
     "anypath": ">=1.0.13"
   },
   "description": "用快捷键截取区域、窗口、全屏和长页面，截完直接标注、复制或保存，图片只留在本机。Mac 版为试用：首次使用要允许录屏，插件更新后可能需要重新允许。",
-  "changelog": "改快捷键不再弹出窗口：点按键就能在原处换成新的，旁边可以关闭或恢复默认。",
+  "changelog": "修正没选区域时按 Esc 退不出截图：不用先点一下，按 Esc 就能退出。",
   "icon": "camera",
   "permissions": [
     "hotkeys"
@@ -29,7 +29,7 @@
     "en": {
       "name": "Screenshot",
       "description": "Capture a region, window, the full screen or a long page with shortcuts, then mark up, copy or save it. Pictures stay on this computer. The Mac version is a trial: allow screen recording at first use, and perhaps again after updates.",
-      "changelog": "Changing a shortcut no longer opens a window: click the keys and press new ones in place, with a switch and a reset button beside them.",
+      "changelog": "Fixed Esc not leaving a screenshot before a region was picked: it now works at once, without a click first.",
       "hotkeys": {
         "region": "Region screenshot",
         "long": "Long screenshot"

@@ -38,6 +38,60 @@ pub fn event_loop<T: 'static>(b: &mut EventLoopBuilder<T>) {
     b.with_activate_ignoring_other_apps(false);
 }
 
+pub fn focus(w: &Window) {
+    w.focus_window();
+}
+
+/// The system's hotkeys, which need no permission and work whichever
+/// program has the keyboard.
+mod carbon {
+    use std::ffi::c_void;
+    #[repr(C, packed(2))]
+    #[derive(Clone, Copy)]
+    pub struct Pair(pub u32, pub u32);
+    pub type Handler = extern "C" fn(*mut c_void, *mut c_void, *mut c_void) -> i32;
+    #[link(name = "Carbon", kind = "framework")]
+    unsafe extern "C" {
+        pub fn GetApplicationEventTarget() -> *mut c_void;
+        pub fn InstallEventHandler(target: *mut c_void, handler: Handler, count: usize, kinds: *const Pair, data: *mut c_void, out: *mut *mut c_void) -> i32;
+        pub fn RegisterEventHotKey(code: u32, modifiers: u32, id: Pair, target: *mut c_void, options: u32, out: *mut *mut c_void) -> i32;
+        pub fn UnregisterEventHotKey(key: *mut c_void) -> i32;
+    }
+}
+extern "C" fn hotkey(_: *mut std::ffi::c_void, _: *mut std::ffi::c_void, _: *mut std::ffi::c_void) -> i32 {
+    super::escaped();
+    0
+}
+/// Takes Escape from whichever program has the keyboard. Main thread only.
+pub fn hold_escape(on: bool) {
+    use std::cell::Cell;
+    use std::ptr::null_mut;
+    thread_local! {
+        static HELD: Cell<*mut std::ffi::c_void> = const { Cell::new(null_mut()) };
+        static READY: Cell<bool> = const { Cell::new(false) };
+    }
+    unsafe {
+        let old = HELD.replace(null_mut());
+        if !old.is_null() {
+            carbon::UnregisterEventHotKey(old);
+        }
+        if !on {
+            return;
+        }
+        let target = carbon::GetApplicationEventTarget();
+        if !READY.replace(true) {
+            // kEventClassKeyboard, kEventHotKeyPressed
+            let kind = carbon::Pair(u32::from_be_bytes(*b"keyb"), 5);
+            carbon::InstallEventHandler(target, hotkey, 1, &kind, null_mut(), null_mut());
+        }
+        let mut key = null_mut();
+        // kVK_Escape
+        if carbon::RegisterEventHotKey(53, 0, carbon::Pair(u32::from_be_bytes(*b"shot"), 1), target, 0, &mut key) == 0 {
+            HELD.set(key);
+        }
+    }
+}
+
 pub fn monitor(m: &MonitorHandle) -> Mon {
     let b = CGDisplay::new(m.native_id()).bounds();
     let scale = m.scale_factor();

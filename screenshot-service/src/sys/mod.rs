@@ -31,6 +31,18 @@ impl Mon {
     }
 }
 
+/// What to do when Escape is pressed while `hold_escape` is on.
+static ESCAPED: std::sync::OnceLock<Box<dyn Fn() + Send + Sync>> = std::sync::OnceLock::new();
+pub fn on_escape(run: impl Fn() + Send + Sync + 'static) {
+    let _ = ESCAPED.set(Box::new(run));
+}
+#[cfg_attr(target_os = "linux", allow(dead_code))]
+fn escaped() {
+    if let Some(run) = ESCAPED.get() {
+        run();
+    }
+}
+
 /// What a window of ours is for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Role {

@@ -12,6 +12,10 @@ use x11rb::protocol::xproto::{ConnectionExt, ImageFormat, MapState};
 
 pub const NAME: &str = "linux";
 pub fn event_loop<T: 'static>(_: &mut EventLoopBuilder<T>) {}
+pub fn focus(w: &Window) {
+    w.focus_window();
+}
+pub fn hold_escape(_: bool) {}
 pub fn monitor(m: &MonitorHandle) -> Mon {
     let (p, s) = (m.position(), m.size());
     Mon { x: p.x as f64, y: p.y as f64, w: s.width as usize, h: s.height as usize, scale: m.scale_factor() }
