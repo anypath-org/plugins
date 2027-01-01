@@ -81,6 +81,15 @@
 
 改动依赖后运行 `node screenshot-service/licenses.mjs` 更新许可清单，它会拒绝 GPL/LGPL 依赖；`screenshot licenses` 显示全文。构建步骤与「文件」相同，命令换成 `../plugins/screenshot/build.mjs`：Linux 上得到 Windows 程序，macOS 的两个从 Screenshot 工作流的工件 `macos-programs` 取；只发部分平台时设 `TARGETS=windows-x64`。
 
+## 表情包（AnyPath 1.0.13 起）
+
+官方原生插件「表情包」（`org.anypath.business.stickers`），需求与取舍见主仓库 `openspec/changes/stickers-plugin`。在 Windows x64 和 macOS 上收藏图片，按快捷键打开小窗口，按名称、标签或图上的文字查找，复制后到聊天窗口粘贴。图片只存在本机。
+
+- [stickers](stickers/)：插件页。导入、批量标签、改名、删除和快捷键，经本机通道 `anypath.local`。
+- [stickers-service](stickers-service/)：程序，用 Rust 写，窗口的做法与「启动器」相同。`library.rs`（保管）、`pictures.rs`（格式、缩略图、动图）、`search.rs`（查找）、`view.rs`（画面与输入）不依赖系统，系统调用在 `sys/`：动图复制为文件，识别文字用 Windows OCR 和 macOS Vision。Linux 部分只供自测。
+
+测试：`cd stickers-service && cargo test`，另用 `cargo clippy --target x86_64-pc-windows-gnu` 检查 Windows 代码；在主仓库根目录运行 `xvfb-run -a node ../plugins/stickers/local.test.mjs`。`stickers/system.test.mjs` 由 [Stickers 工作流](.github/workflows/stickers.yml)在 Windows 和 macOS 虚拟机上用真实按键收藏、复制，并粘贴到另一个应用。各聊天软件粘贴动图的效果只能在真机上确认。构建与许可清单的做法和「截图」相同。
+
 ## 邮箱（AnyPath 1.0.11 起）
 
 官方原生插件「邮箱」（`org.anypath.business.mail`），需求与取舍见主仓库 `openspec/changes/mail-plugin`。在电脑上用 IMAP 和 SMTP 收发多个邮箱，新邮件时显示系统通知。邮件留在邮箱服务器，程序只保存账号，密码加密，密钥在 Windows、macOS 的系统凭据库，Linux 为数据目录中的 `key` 文件。只申请 `notifications` 权限，需要 1.0.11-beta.6 及以上的客户端。

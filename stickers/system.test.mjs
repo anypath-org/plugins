@@ -216,6 +216,7 @@ try {
   const id = (await items()).find((i) => i.w === 480).id;
   const { text } = await local("picture", { id });
   console.log("识别出", JSON.stringify(text));
+  if (mac && !text) console.log(run(keys, ["read", sign]));
   assert.match(text, /HELLO/i);
   if (mac) assert.match(text, /我太难了/);
   await hotkey();

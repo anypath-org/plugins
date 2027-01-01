@@ -2,8 +2,10 @@
 //   keys text <文字> | keys code <键码> | keys paste | keys left|right <x> <y>   真实的按键和点击
 //   keys draw <文件> <文字>             画一张写着字的图
 //   keys web <图片文件> <网页片段>        像网页那样同时放图片和 HTML
+//   keys read <图片>                   用几种配置识别图上的文字，识别失败时查原因用
 //   keys receive <文件>                 另一个应用：收到粘贴后把内容写进文件
 import AppKit
+import Vision
 
 func press(_ code: CGKeyCode, _ text: String?, _ flags: CGEventFlags = []) {
   for down in [true, false] {
@@ -78,6 +80,19 @@ case "web":
   board.clearContents()
   board.setString(args[3], forType: .html)
   board.setData(NSImage(contentsOfFile: args[2])!.tiffRepresentation!, forType: .tiff)
+case "read":
+  for cpu in [false, true] {
+    for (level, languages) in [(VNRequestTextRecognitionLevel.accurate, ["zh-Hans", "zh-Hant", "en-US"]), (.accurate, ["zh-Hans"]), (.accurate, ["en-US"]), (.accurate, []), (.fast, ["en-US"])] {
+      let r = VNRecognizeTextRequest()
+      r.recognitionLevel = level
+      if !languages.isEmpty { r.recognitionLanguages = languages }
+      r.usesCPUOnly = cpu
+      do {
+        try VNImageRequestHandler(url: URL(fileURLWithPath: args[2])).perform([r])
+        print(cpu, level == .fast ? "fast" : "accurate", languages, (r.results ?? []).map { $0.topCandidates(1).first?.string ?? "" })
+      } catch { print(cpu, level == .fast ? "fast" : "accurate", languages, (error as NSError).domain, (error as NSError).code) }
+    }
+  }
 case "receive": receive(args[2])
 default: for c in args[2] { press(0, String(c)) }
 }

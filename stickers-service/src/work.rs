@@ -145,16 +145,20 @@ impl Shared {
                     continue;
                 };
                 let file = me.library().file(&i);
-                let mut text = String::new();
+                let (mut text, mut failed) = (String::new(), false);
                 for s in std::fs::read(file).map(|b| pictures::stills(&b)).unwrap_or_default() {
                     match pictures::png(&s).and_then(|p| sys::recognise(&p)) {
                         Ok(t) => text.extend([&t, "\n"]),
-                        Err(e) => eprintln!("{e}"),
+                        Err(e) => {
+                            eprintln!("{e}");
+                            failed = true;
+                        }
                     }
                 }
                 let text: String = sys::tidy(&text).chars().take(500).collect();
-                // One that cannot be read is not tried again and again.
-                if me.library().learn(&i.id, text).is_err() {
+                if failed && text.is_empty() {
+                    me.library().give_up(&i.id);
+                } else if me.library().learn(&i.id, text).is_err() {
                     std::thread::sleep(Duration::from_secs(60));
                 }
                 // The computer has other things to do as well.

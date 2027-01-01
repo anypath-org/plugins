@@ -6,6 +6,7 @@ use crate::search::{Entry, find};
 use image::RgbaImage;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -66,6 +67,8 @@ pub struct Library {
     pending: usize,
     /// Another number after every change, for those who show them.
     pub version: u64,
+    /// Pictures that could not be read; tried again after the next start.
+    unreadable: HashSet<String>,
 }
 /// Of many changes in a row this many are written together.
 const TOGETHER: usize = 50;
@@ -132,7 +135,7 @@ impl Library {
         }
         // One that cannot be read is no reason to begin anew and lose it.
         let items = load(&dir.join("library.json")).map_err(|e| format!("收藏记录已损坏：{e}"))?;
-        let mut l = Self { dir: dir.into(), items, entries: Vec::new(), pending: 0, version: 1 };
+        let mut l = Self { dir: dir.into(), items, entries: Vec::new(), pending: 0, version: 1, unreadable: HashSet::new() };
         l.index();
         Ok(l)
     }
@@ -244,7 +247,13 @@ impl Library {
     }
     /// The next picture whose text was not read.
     pub fn unread(&self) -> Option<Item> {
-        self.items.iter().find(|i| i.text.is_none()).cloned()
+        self.waiting().next().cloned()
+    }
+    pub fn waiting(&self) -> impl Iterator<Item = &Item> {
+        self.items.iter().filter(|i| i.text.is_none() && !self.unreadable.contains(&i.id))
+    }
+    pub fn give_up(&mut self, id: &str) {
+        self.unreadable.insert(id.into());
     }
     /// To be followed by `flush`.
     pub fn learn(&mut self, id: &str, text: String) -> Result<(), String> {

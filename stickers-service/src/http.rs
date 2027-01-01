@@ -77,7 +77,7 @@ impl Service {
     fn state(&self) -> Value {
         let (version, count, unread) = {
             let l = self.shared.library();
-            (l.version, l.items.len(), l.items.iter().filter(|i| i.text.is_none()).count())
+            (l.version, l.items.len(), l.waiting().count())
         };
         json!({ "version": version, "count": count, "unread": unread, "import": *self.shared.progress() })
     }
