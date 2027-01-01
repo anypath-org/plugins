@@ -162,15 +162,8 @@ pub fn icon(target: &str, size: usize) -> Option<Pic> {
         if lines != n {
             return None;
         }
-        // Without any transparency it is one from before there was any.
-        let flat = px.chunks_exact(4).all(|p| p[3] == 0);
-        for p in px.chunks_exact_mut(4) {
-            p.swap(0, 2);
-            if flat {
-                p[3] = 255;
-            }
-        }
-        Some(Pic { size, px })
+        px.chunks_exact_mut(4).for_each(|p| p.swap(0, 2));
+        Some(Pic::read(size, px))
     }
 }
 

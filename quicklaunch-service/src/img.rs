@@ -81,6 +81,23 @@ pub struct Pic {
 }
 
 impl Pic {
+    /// From what Windows returns.
+    #[cfg(any(windows, test))]
+    pub fn read(size: usize, mut px: Vec<u8>) -> Pic {
+        // Without any transparency it is one from before there was any.
+        if px.chunks_exact(4).all(|p| p[3] == 0) {
+            px.chunks_exact_mut(4).for_each(|p| p[3] = 255);
+        }
+        // Icons come with their full colors, some other pictures already
+        // multiplied; those never have a color above the transparency.
+        if px.chunks_exact(4).any(|p| p[..3].iter().any(|c| *c > p[3])) {
+            for p in px.chunks_exact_mut(4) {
+                let a = p[3] as u32;
+                p[..3].iter_mut().for_each(|c| *c = ((*c as u32 * a + 127) / 255) as u8);
+            }
+        }
+        Pic { size, px }
+    }
     pub fn scaled(&self, size: usize) -> Pic {
         if size == self.size || self.size == 0 {
             return self.clone();
@@ -122,5 +139,30 @@ impl Img {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The edge of a round icon is half transparent. It has to come out
+    /// between the icon and what is behind it, not brighter than both.
+    #[test]
+    fn soft_edges() {
+        // The first of four pixels; the others are fully transparent.
+        let edge = |px: [u8; 4]| {
+            let mut img = Img::new(2, 2, [30, 36, 43]);
+            let mut all = vec![0; 16];
+            all[..4].copy_from_slice(&px);
+            img.stamp(&Pic::read(2, all), 0, 0, img.rect());
+            [img.px[0], img.px[1], img.px[2]]
+        };
+        assert_eq!(edge([234, 66, 52, 128]), [131, 50, 47]);
+        // One that is multiplied already stays as it is.
+        assert_eq!(edge([117, 33, 26, 128]), [131, 50, 47]);
+        assert_eq!(edge([234, 66, 52, 255]), [234, 66, 52]);
+        // Without any transparency it is one from before there was any.
+        assert_eq!(edge([234, 66, 52, 0]), [234, 66, 52]);
     }
 }
