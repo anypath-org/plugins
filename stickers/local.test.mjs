@@ -215,7 +215,7 @@ try {
 
   // 搜索和批量加标签
   const search = v.getByLabel("搜索", { exact: true });
-  await search.fill("zhenj");
+  await search.pressSequentially("zhenj");
   await cards(45);
   await search.fill("没有这样的图");
   await v.getByText("没有找到").waitFor();
@@ -227,7 +227,7 @@ try {
     await v.locator(".card input").nth(n).check();
   }
   await v.getByText("已选 3 张").waitFor();
-  await v.getByLabel("要加的标签").fill("惊讶，挑选");
+  await v.getByLabel("要加的标签").pressSequentially("惊讶，挑选");
   await shot(tab, "stickers-bulk");
   await button("加标签").click();
   await v.getByText("已给 3 张加上标签").waitFor();
@@ -240,7 +240,7 @@ try {
   const detail = v.locator("#detail");
   await detail.getByText("图上的文字：", { exact: false }).waitFor();
   await shot(tab, "stickers-detail");
-  await detail.getByLabel("名称").fill("吓一跳");
+  await detail.getByLabel("名称").pressSequentially("吓一跳");
   await detail.getByLabel("名称").press("Enter");
   await detail.waitFor({ state: "hidden" });
   await v.getByRole("button", { name: "吓一跳" }).click();

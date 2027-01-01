@@ -289,7 +289,9 @@
     refresh();
   };
   // 隔离框架里不能提交表单，所以不用 <form>。
-  $("detail").onkeydown = (e) => e.key === "Enter" && e.target.tagName === "INPUT" && !e.isComposing && $("save").click();
+  $("detail").onkeydown = (e) => {
+    if (e.key === "Enter" && e.target.tagName === "INPUT" && !e.isComposing) $("save").click();
+  };
   $("copy").onclick = () => run($("copy"), async () => (await call("copy", { id: current.id }), toast(tr("已复制"))));
   $("remove").onclick = async () => {
     const id = current.id;
@@ -299,7 +301,9 @@
   };
 
   // 多张一起
-  $("label").onkeydown = (e) => e.key === "Enter" && !e.isComposing && $("tag").click();
+  $("label").onkeydown = (e) => {
+    if (e.key === "Enter" && !e.isComposing) $("tag").click();
+  };
   $("tag").onclick = async () => {
     const add = $("label").value.trim();
     if (!add) return $("label").focus();
