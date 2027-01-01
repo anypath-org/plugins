@@ -127,12 +127,16 @@ const closed = () => until("窗口关闭", async () => (await win())?.visible ==
 const items = async () => (await local("items")).items;
 const count = (k) => until(k + " 张", async () => (await items()).length === k);
 
+let readable = true;
 try {
   const sign = join(work, "sign.png");
   if (mac) {
     run("sw_vers", [], { stdio: "inherit" });
     run(keys, ["draw", sign, "我太难了 HELLO"]);
-    console.log("系统识别文字\n" + run(keys, ["read", sign]));
+    const own = run(keys, ["read", sign]).trim();
+    console.log("系统自己识别文字", own);
+    // GitHub 的 macOS 27 虚拟机上系统识别就会出错，与插件无关
+    readable = !own.startsWith("出错");
   }
   const cat = join(work, "猫猫点头.gif");
   writeFileSync(cat, gif(120, 90));
@@ -230,14 +234,23 @@ try {
   const id = (await items()).find((i) => i.w === 480).id;
   const { text } = await local("picture", { id });
   console.log("识别出", JSON.stringify(text));
-  assert.match(text, /HELLO/i);
-  if (mac) assert.match(text, /我太难了/);
-  await hotkey();
-  await opened();
-  type(mac ? "wtnl" : "world");
-  await until("按图上的文字找到", async () => ((w) => w.ids.length === 1 && w.ids[0] === id)(await win()));
-  screen("by-text");
-  step("识别图上的文字并按它找到");
+  if (readable) {
+    assert.match(text, /HELLO/i);
+    if (mac) assert.match(text, /我太难了/);
+    await hotkey();
+    await opened();
+    type(mac ? "wtnl" : "world");
+    await until("按图上的文字找到", async () => ((w) => w.ids.length === 1 && w.ids[0] === id)(await win()));
+    screen("by-text");
+    step("识别图上的文字并按它找到");
+  } else {
+    assert.equal(text, null, "没有识别的下次启动再试");
+    await hotkey();
+    await opened();
+    type("sign");
+    await until("按名称找到", async () => ((w) => w.ids.length === 1 && w.ids[0] === id)(await win()));
+    step("没有验证识别文字：这台系统自己识别就出错。插件跳过它，仍可按名称查找");
+  }
 
   // 点别处关闭
   front();

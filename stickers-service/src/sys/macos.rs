@@ -81,22 +81,11 @@ pub fn files() -> Vec<PathBuf> {
 
 /// What is written in a picture, by the system's own reader.
 pub fn recognise(png: &[u8]) -> Result<String, String> {
-    // Without a usable graphics chip, as in a virtual machine, only the
-    // processor can do it.
-    read(png, false).or_else(|e| read(png, true).map_err(|_| e))
-}
-fn read(png: &[u8], processor: bool) -> Result<String, String> {
     autoreleasepool(|_| {
         let request = VNRecognizeTextRequest::new();
         request.setRecognitionLevel(VNRequestTextRecognitionLevel::Accurate);
         request.setUsesLanguageCorrection(true);
         request.setRecognitionLanguages(&NSArray::from_retained_slice(&["zh-Hans", "zh-Hant", "en-US"].map(NSString::from_str)));
-        if processor {
-            #[allow(deprecated)]
-            unsafe {
-                request.setUsesCPUOnly(true)
-            };
-        }
         let handler = VNImageRequestHandler::initWithData_options(VNImageRequestHandler::alloc(), &NSData::with_bytes(png), &NSDictionary::new());
         let list: Retained<NSArray<VNRequest>> = NSArray::from_slice(&[request.as_ref()]);
         handler.performRequests_error(&list).map_err(|e| e.localizedDescription().to_string())?;

@@ -4,7 +4,7 @@
 //   keys file|picture <文件>           像访达那样复制文件；复制图片
 //   keys board                         剪贴板里有哪些格式
 //   keys web <图片文件> <网页片段>        像网页那样同时放图片和 HTML
-//   keys read <图片>                   用几种配置识别图上的文字，识别失败时查原因用
+//   keys read <图片>                   不经过插件，直接用系统识别图上的文字
 //   keys receive <文件>                 另一个应用：收到粘贴后把内容写进文件
 import AppKit
 import Vision
@@ -94,18 +94,12 @@ case "web":
   board.setData(NSImage(contentsOfFile: args[2])!.tiffRepresentation!, forType: .tiff)
   RunLoop.current.run(until: Date().addingTimeInterval(0.5))
 case "read":
-  for cpu in [false, true] {
-    for (level, languages) in [(VNRequestTextRecognitionLevel.accurate, ["zh-Hans", "zh-Hant", "en-US"]), (.accurate, ["zh-Hans"]), (.accurate, ["en-US"]), (.accurate, []), (.fast, ["en-US"])] {
-      let r = VNRecognizeTextRequest()
-      r.recognitionLevel = level
-      if !languages.isEmpty { r.recognitionLanguages = languages }
-      r.usesCPUOnly = cpu
-      do {
-        try VNImageRequestHandler(url: URL(fileURLWithPath: args[2])).perform([r])
-        print(cpu, level == .fast ? "fast" : "accurate", languages, (r.results ?? []).map { $0.topCandidates(1).first?.string ?? "" })
-      } catch { print(cpu, level == .fast ? "fast" : "accurate", languages, (error as NSError).domain, (error as NSError).code) }
-    }
-  }
+  let r = VNRecognizeTextRequest()
+  r.recognitionLanguages = ["zh-Hans", "zh-Hant", "en-US"]
+  do {
+    try VNImageRequestHandler(url: URL(fileURLWithPath: args[2])).perform([r])
+    print((r.results ?? []).map { $0.topCandidates(1).first?.string ?? "" })
+  } catch { print("出错", (error as NSError).domain, (error as NSError).code) }
 case "receive": receive(args[2])
 default: for c in args[2] { press(0, String(c)) }
 }
