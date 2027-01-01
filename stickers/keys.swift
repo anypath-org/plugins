@@ -1,6 +1,8 @@
 // system.test.mjs 在 macOS 上用的工具：
 //   keys text <文字> | keys code <键码> | keys paste | keys left|right <x> <y>   真实的按键和点击
 //   keys draw <文件> <文字>             画一张写着字的图
+//   keys file|picture <文件>           像访达那样复制文件；复制图片
+//   keys board                         剪贴板里有哪些格式
 //   keys web <图片文件> <网页片段>        像网页那样同时放图片和 HTML
 //   keys read <图片>                   用几种配置识别图上的文字，识别失败时查原因用
 //   keys receive <文件>                 另一个应用：收到粘贴后把内容写进文件
@@ -75,6 +77,15 @@ case "draw":
   (args[3] as NSString).draw(at: NSPoint(x: 30, y: 50), withAttributes: [.font: NSFont.systemFont(ofSize: 44), .foregroundColor: NSColor.black])
   NSGraphicsContext.current?.flushGraphics()
   try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: args[2]))
+case "file", "picture":
+  let board = NSPasteboard.general
+  let url = URL(fileURLWithPath: args[2])
+  board.clearContents()
+  let ok = args[1] == "file" ? board.writeObjects([url as NSURL]) : board.setData(try! Data(contentsOf: url), forType: .png)
+  if !ok { fatalError("剪贴板没有写入") }
+case "board":
+  let board = NSPasteboard.general
+  print("剪贴板", board.changeCount, (board.types ?? []).map { "\($0.rawValue):\(board.data(forType: $0)?.count ?? -1)" })
 case "web":
   let board = NSPasteboard.general
   board.clearContents()

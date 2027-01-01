@@ -54,6 +54,7 @@ async function until(what, f, ms = 20000) {
     if (v) return v;
     if (Date.now() > end) {
       screen("failed");
+      if (mac) console.log(run(keys, ["board"]));
       console.log(JSON.stringify(await win())?.slice(0, 1500), JSON.stringify(got()));
       throw Error("等不到：" + what);
     }
@@ -61,8 +62,8 @@ async function until(what, f, ms = 20000) {
 }
 
 // 剪贴板由别的程序放入
-const copyFile = (file) => (mac ? run("osascript", ["-e", `set the clipboard to (POSIX file "${file}")`]) : shell(`Set-Clipboard -LiteralPath '${file}'`));
-const copyPicture = (file) => (mac ? run("osascript", ["-e", `set the clipboard to (read (POSIX file "${file}") as «class PNGf»)`]) : shell(`[Windows.Forms.Clipboard]::SetImage([Drawing.Image]::FromFile('${file}'))`));
+const copyFile = (file) => (mac ? run(keys, ["file", file]) : shell(`Set-Clipboard -LiteralPath '${file}'`));
+const copyPicture = (file) => (mac ? run(keys, ["picture", file]) : shell(`[Windows.Forms.Clipboard]::SetImage([Drawing.Image]::FromFile('${file}'))`));
 // 网页里复制动图：HTML 里是地址，图片只有一帧
 function copyWeb(file, html) {
   if (mac) return run(keys, ["web", file, html]);
@@ -117,7 +118,12 @@ const items = async () => (await local("items")).items;
 const count = (k) => until(k + " 张", async () => (await items()).length === k);
 
 try {
-  if (mac) run("sw_vers", [], { stdio: "inherit" });
+  const sign = join(work, "sign.png");
+  if (mac) {
+    run("sw_vers", [], { stdio: "inherit" });
+    run(keys, ["draw", sign, "我太难了 HELLO"]);
+    console.log("系统识别文字\n" + run(keys, ["read", sign]));
+  }
   const cat = join(work, "猫猫点头.gif");
   writeFileSync(cat, gif(120, 90));
   const red = join(work, "red.png");
@@ -206,17 +212,14 @@ try {
   step("右键菜单换成静态图");
 
   // 系统识别图上的文字
-  const words = mac ? "我太难了 HELLO" : "HELLO WORLD";
-  const sign = join(work, "sign.png");
-  if (mac) run(keys, ["draw", sign, words]);
-  else shell(`$b=New-Object Drawing.Bitmap 480,160; $g=[Drawing.Graphics]::FromImage($b); $g.Clear([Drawing.Color]::White); $g.DrawString('${words}', (New-Object Drawing.Font 'Arial',36), [Drawing.Brushes]::Black, 20, 40); $b.Save('${sign}')`);
+  const words = "HELLO WORLD";
+  if (!mac) shell(`$b=New-Object Drawing.Bitmap 480,160; $g=[Drawing.Graphics]::FromImage($b); $g.Clear([Drawing.Color]::White); $g.DrawString('${words}', (New-Object Drawing.Font 'Arial',36), [Drawing.Brushes]::Black, 20, 40); $b.Save('${sign}')`);
   await local("import", { dir: work });
   await until("导入", async () => ((s) => !s.import.running && s)(await local("state")));
   await until("识别", async () => (await local("state")).unread === 0, 40000);
   const id = (await items()).find((i) => i.w === 480).id;
   const { text } = await local("picture", { id });
   console.log("识别出", JSON.stringify(text));
-  if (mac && !text) console.log(run(keys, ["read", sign]));
   assert.match(text, /HELLO/i);
   if (mac) assert.match(text, /我太难了/);
   await hotkey();
