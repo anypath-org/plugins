@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createConnection } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -20,7 +20,7 @@ const work = mkdtempSync(join(tmpdir(), "quicklaunch-"));
 const data = join(work, "数据 data");
 mkdirSync(data);
 const token = randomBytes(16).toString("hex");
-const run = (file, args, more) => execFileSync(file, args, { encoding: "utf8", ...more });
+const run = (file, args, more) => execFileSync(file, args, { encoding: "utf8", timeout: 180000, ...more });
 const shell = (text) => run("powershell", ["-NoProfile", "-Command", "[Console]::OutputEncoding=[Text.Encoding]::UTF8; $ErrorActionPreference='Stop'; " + text]).trim();
 const keys = join(work, "keys");
 if (mac) run("swiftc", [join(here, "keys.swift"), "-o", keys], { stdio: "inherit" });
@@ -305,6 +305,7 @@ try {
   began = Date.now();
   await apps();
   console.log("列出应用", Date.now() - began, "ms");
+  if (mac) symlinkSync("/Applications/Firefox.app", "/Applications/Probelink.app");
   const all = (await until("测出占用空间", async () => ((a) => (!a.measuring || a.apps.filter((x) => x.size).length > 3) && a)(await apps()), 60000)).apps;
   const mb = (x) => (x ? Math.round(x / 1e6) + " MB" : "?");
   for (const x of all) console.log("  ", x.name, "|", x.version, "|", x.publisher, "|", mb(x.size), "|", x.date && new Date(x.date).toISOString().slice(0, 10), "|", x.used && new Date(x.used).toISOString().slice(0, 10), "|", x.how);
@@ -315,6 +316,8 @@ try {
   assert.ok(Object.keys(icons).length > 3);
   step("列出已安装的应用和占用空间");
   if (mac) {
+    assert.ok(!all.some((x) => x.name === "Probelink"), "指向另一个应用的链接不重复列出");
+    rmSync("/Applications/Probelink.app");
     assert.ok(!all.some((x) => x.id.startsWith("/System") || x.name === "Safari"));
     const make = (name) => {
       const at = `/Applications/${name}.app/Contents`;
@@ -343,7 +346,8 @@ try {
     // 真正的应用：运行时不动它，退出后移走
     const real = all.find((x) => x.name === "Google Chrome") ?? all.find((x) => x.name === "Firefox");
     if (real) {
-      run("open", ["-g", real.id]);
+      // 虚拟机里首次启动时 open 可能一直不返回，不等它
+      spawn("open", ["-g", real.id], { stdio: "ignore" }).unref();
       await until("运行", () => running(real.name));
       await sleep(2000);
       await uninstall(real.id);

@@ -170,7 +170,11 @@ pub fn installed() -> Vec<Installed> {
             folder: Some(path),
         }
     };
-    autoreleasepool(|_| apps().into_iter().filter(|a| !system(Path::new(&a.target))).map(one).collect())
+    let all = apps();
+    let real: Vec<PathBuf> = all.iter().map(|a| PathBuf::from(&a.target)).filter(|p| !p.is_symlink()).collect();
+    // A link to an app that is listed itself is not another app.
+    let again = |p: &Path| p.is_symlink() && p.canonicalize().is_ok_and(|p| real.contains(&p));
+    autoreleasepool(|_| all.into_iter().filter(|a| !system(Path::new(&a.target)) && !again(Path::new(&a.target))).map(one).collect())
 }
 
 /// Moves an app to the trash the way the Finder does, which asks for a
@@ -181,7 +185,9 @@ pub fn uninstall(id: &str) -> Result<Done, String> {
     if !path.exists() || !apps().iter().any(|a| a.target == id && a.removal.is_some()) {
         return Err("这个应用已经不在了".into());
     }
-    let open = NSWorkspace::sharedWorkspace().runningApplications().iter().any(|a| a.bundleURL().and_then(|u| u.path()).is_some_and(|p| Path::new(&p.to_string()) == path));
+    let real = path.canonicalize().ok();
+    let same = |p: &Path| p == path || p.canonicalize().ok().is_some_and(|p| real.as_ref() == Some(&p));
+    let open = NSWorkspace::sharedWorkspace().runningApplications().iter().any(|a| a.bundleURL().and_then(|u| u.path()).is_some_and(|p| same(Path::new(&p.to_string()))));
     if open {
         return Err("应用正在运行，请先退出再卸载".into());
     }
