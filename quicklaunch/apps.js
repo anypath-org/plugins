@@ -81,7 +81,7 @@ globalThis.appManager = ({ $, el, call, toast }) => {
       draw();
       draft();
       if (going.size) wait = 1500;
-      else if (next.measuring) wait = 1000;
+      else if (next.measuring) wait = 2000;
     } catch (e) {
       if (mine !== turn || !opened) return;
       if (!list.length) $("sum").textContent = said(e) || tr("操作失败");

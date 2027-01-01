@@ -12,6 +12,7 @@ use windows::Win32::Globalization::GetUserDefaultUILanguage;
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAK, DWMWA_TRANSITIONS_FORCEDISABLED, DwmSetWindowAttribute};
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::Security::{TOKEN_DUPLICATE, TOKEN_QUERY};
+use windows::Win32::Storage::FileSystem::GetLongPathNameW;
 use windows::Win32::System::Com::StructuredStorage::PROPVARIANT;
 use windows::Win32::System::Com::*;
 use windows::Win32::System::Environment::{CreateEnvironmentBlock, DestroyEnvironmentBlock, ExpandEnvironmentStringsW};
@@ -152,7 +153,7 @@ pub fn apps() -> Vec<App> {
     let one = |(name, id, file): (String, String, String)| {
         let removal = match id.split_once('!') {
             Some((family, _)) => packages.iter().find(|p| p.id.strip_prefix(PACKAGE) == Some(family)).and_then(Removal::of),
-            None => owner(&file, &name, &places).and_then(|n| Removal::of(&programs[n].app)),
+            None => owner(&long(&file), &name, &places).and_then(|n| Removal::of(&programs[n].app)),
         };
         // Under the name the user knows.
         let removal = removal.map(|r| if r.how == How::Store { Removal { name: name.clone(), ..r } } else { r });
@@ -169,6 +170,17 @@ const UNINSTALL: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall";
 fn lists() -> [(&'static str, &'static Key, String); 3] {
     [("all:", LOCAL_MACHINE, UNINSTALL.into()), ("all32:", LOCAL_MACHINE, UNINSTALL.replace("SOFTWARE", r"SOFTWARE\WOW6432Node")), ("user:", CURRENT_USER, UNINSTALL.into())]
 }
+/// Spells out a path with short names such as `PROGRA~1`.
+fn long(path: &str) -> String {
+    let mut to = vec![0u16; 1024];
+    if !path.contains('~') {
+        return path.into();
+    }
+    match unsafe { GetLongPathNameW(&HSTRING::from(path), Some(&mut to)) } as usize {
+        n if n > 0 && n < to.len() => String::from_utf16_lossy(&to[..n]),
+        _ => path.into(),
+    }
+}
 /// An entry of that list.
 struct Program {
     app: Installed,
@@ -178,7 +190,7 @@ struct Program {
 }
 impl Program {
     fn place(&self) -> Place {
-        Place::new(&self.app.name, &self.location, &self.app.icon, self.way.as_ref().map_or("", |w| &w.0))
+        Place::new(&self.app.name, &long(&self.location), &long(&self.app.icon), &self.way.as_ref().map_or(String::new(), |w| long(&w.0)))
     }
 }
 /// Milliseconds since 1970 from the system's count since 1601.
@@ -240,6 +252,9 @@ fn programs() -> Vec<Program> {
     }
     out
 }
+/// Parts of the system that come as packages. It offers no way to uninstall
+/// them either.
+const OWN: [&str; 3] = ["Microsoft.SecHealthUI_", "Microsoft.WindowsStore_", "Microsoft.DesktopAppInstaller_"];
 /// Apps from the store that this user has, without those of the system.
 fn packages() -> Vec<Installed> {
     let read = |p: &Package| -> windows::core::Result<Installed> {
@@ -253,7 +268,7 @@ fn packages() -> Vec<Installed> {
             date: p.InstalledDate().ok().and_then(|d| since(d.UniversalTime.cast_unsigned())),
             used: None,
             size: None,
-            how: Some(How::Store),
+            how: (!OWN.iter().any(|o| id.FamilyName().is_ok_and(|f| f.to_string().starts_with(o)))).then_some(How::Store),
             icon: String::new(),
             folder: p.InstalledPath().ok().map(|f| PathBuf::from(f.to_string())),
         })
@@ -278,7 +293,7 @@ pub fn installed() -> Vec<Installed> {
             }
             // Lends its icon where the list has none.
             None => {
-                if let Some(n) = owner(&file, &name, &places).filter(|n| out[*n].icon.is_empty()) {
+                if let Some(n) = owner(&long(&file), &name, &places).filter(|n| out[*n].icon.is_empty()) {
                     out[n].icon = format!("{APPS}{id}");
                 }
             }
