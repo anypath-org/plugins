@@ -81,7 +81,8 @@ case "file", "picture":
   let board = NSPasteboard.general
   let url = URL(fileURLWithPath: args[2])
   board.clearContents()
-  let ok = args[1] == "file" ? board.writeObjects([url as NSURL]) : board.setData(try! Data(contentsOf: url), forType: .png)
+  // 用 writeObjects 放入的内容到要用时才取，这个工具那时已经退出了。
+  let ok = args[1] == "file" ? board.setString(url.absoluteString, forType: .fileURL) : board.setData(try! Data(contentsOf: url), forType: .png)
   if !ok { fatalError("剪贴板没有写入") }
 case "board":
   let board = NSPasteboard.general
