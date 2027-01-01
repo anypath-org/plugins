@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["quicklaunch-service/**", "quicklaunch/system.test.mjs", "quicklaunch/keys.swift", "quicklaunch/build.mjs", "native.mjs", ".github/workflows/quicklaunch.yml"]
+    paths: ["quicklaunch-service/**", "quicklaunch/system.test.mjs", "quicklaunch/keys.swift", "quicklaunch/uninstaller.cs", "quicklaunch/build.mjs", "native.mjs", ".github/workflows/quicklaunch.yml"]
 
 permissions:
   contents: read

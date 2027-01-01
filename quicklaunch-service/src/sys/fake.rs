@@ -1,5 +1,6 @@
 //! For tests on Linux: a few made-up apps; what is opened goes to a file.
 use super::{App, Screen};
+use crate::apps::{Done, How, Installed, Removal};
 use crate::config::Settings;
 use crate::img::Pic;
 use crate::link;
@@ -41,8 +42,49 @@ pub fn position(x: f64, y: f64) -> Position {
 
 pub fn apps() -> Vec<App> {
     [("微信", "WeChat"), ("计算器", "Calculator"), ("Visual Studio Code", "Code"), ("Broken", "Broken"), ("网易云音乐", "NeteaseMusic")]
-        .map(|(name, other)| App { id: other.into(), name: name.into(), other: other.into(), target: format!("/fake/{other}") })
-        .into()
+        .map(|(name, other)| App { id: other.into(), name: name.into(), other: other.into(), target: format!("/fake/{other}"), removal: None })
+        .into_iter()
+        .filter(|a| !gone(&a.id))
+        .map(|a| App { removal: installed().iter().find(|i| i.id == a.id).and_then(Removal::of), ..a })
+        .collect()
+}
+/// The service has the directory from outside, the window from its place.
+fn place() -> PathBuf {
+    std::env::var("ANYPATH_DATA").ok().map(PathBuf::from).or_else(data).unwrap_or_default()
+}
+fn gone(id: &str) -> bool {
+    std::fs::read_to_string(place().join("removed")).is_ok_and(|t| t.lines().any(|l| l == id))
+}
+pub fn installed() -> Vec<Installed> {
+    let app = |id: &str, name: &str, version: &str, size: Option<u64>, how: Option<How>| Installed {
+        id: id.into(),
+        name: name.into(),
+        version: version.into(),
+        publisher: if id == "WeChat" { "腾讯".into() } else { String::new() }, // 原文
+        date: Some(1_780_000_000_000 + size.unwrap_or(0)),
+        used: None,
+        size,
+        how,
+        icon: format!("/fake/{id}"),
+        folder: size.is_none().then(|| place().join("bin")),
+    };
+    [
+        app("WeChat", "微信", "4.1", Some(900 << 20), Some(How::Trash)), // 原文
+        app("Code", "Microsoft Visual Studio Code", "1.120", Some(400 << 20), Some(How::Program)),
+        app("Broken", "Broken", "", None, Some(How::Store)),
+        app("AnyPath", "AnyPath", "1.0.13", Some(50 << 20), None),
+    ]
+    .into_iter()
+    .filter(|i| !gone(&i.id))
+    .collect()
+}
+pub fn uninstall(id: &str) -> Result<Done, String> {
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    match id {
+        "Broken" => Err(format!("未能卸载：{}", "拒绝访问")), // 原文
+        "Code" => Ok(Done::Started),
+        _ => std::fs::File::options().append(true).create(true).open(place().join("removed")).and_then(|mut f| writeln!(f, "{id}")).map(|()| Done::Removed).map_err(|e| e.to_string()),
+    }
 }
 pub fn icon(target: &str, size: usize) -> Option<Pic> {
     let c = target.bytes().last()?;

@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { appendFileSync, existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createConnection } from "node:net";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -75,7 +75,7 @@ const page = (ready) => {
       hotkeys: ${mockHotkeys([{ id: "toggle", title: "打开或关闭启动器", key: "Ctrl+Alt+K", state: "busy" }])},
       local: (path, init) => new Promise((done) => { waiting.set(++n, done); parent.postMessage({ n, path, init }, "*"); }),
     };`;
-  assert.deepEqual(names, ["index.html", "language.js", "en.js", "hotkeys.js", "main.js", "style.css", "hotkeys.css"]);
+  assert.deepEqual(names, ["index.html", "language.js", "en.js", "hotkeys.js", "apps.js", "main.js", "style.css", "hotkeys.css"]);
   return read("index.html")
     .replace(/<link rel="stylesheet" href="([\w.-]+)" \/>/g, (_, name) => `<style>${read(name)}</style>`)
     .replace("<script src", () => `<script>${bridge}</script><script src`)
@@ -108,7 +108,7 @@ try {
   // 右键只打开菜单，选了才改变；分组用搜索框起名
   await input(["menu", 2]);
   let after = await win();
-  assert.deepEqual([after.names, after.menu.map((l) => l[0])], [now.names, ["打开", "收藏", "新建分组…"]]);
+  assert.deepEqual([after.names, after.menu.map((l) => l[0])], [now.names, ["打开", "收藏", "新建分组…", ...(now.names[2] === "Visual Studio Code" || now.names[2] === "Broken" ? ["卸载…"] : [])]]);
   if (process.env.SHOTS) await ask({ do: "shot", file: join(process.env.SHOTS, "quicklaunch-menu.png") });
   await input(["pick", "收藏"]);
   assert.equal((await win()).names[0], now.names[2]);
@@ -209,6 +209,62 @@ try {
   await button("删除 仓库").waitFor();
   assert.deepEqual(json("settings.json").items.map((i) => [i.name, i.alias]), [["仓库", "gh"]]);
 
+  // 应用管理：列表、占用空间、图标、排序和查找
+  const names = () => v.locator("#list .app > div > span").allTextContents();
+  await v.getByRole("tab", { name: "应用管理" }).click();
+  await v.getByText("4 个应用，共占用", { exact: false }).waitFor();
+  await until("测出占用空间", async () => /MB/.test(await v.locator(".app", { hasText: "Broken" }).locator(".size").textContent()));
+  await until("图标", async () => (await v.locator("#list img[src^='data:image/png']").count()) === 4);
+  assert.deepEqual(await names(), ["AnyPath", "Broken", "Microsoft Visual Studio Code", "微信"]);
+  await v.getByLabel("排序").selectOption("size");
+  assert.equal((await names())[0], "微信");
+  assert.equal(await button("卸载 AnyPath").count(), 0, "自己不能在这里卸载");
+  await shot(tab, "quicklaunch-apps");
+  await v.getByLabel("搜索应用").pressSequentially("腾讯");
+  assert.deepEqual(await names(), ["微信"]);
+  // 取消、点空白处都不卸载
+  await button("卸载 微信").click();
+  await v.getByText("会移到废纸篓", { exact: false }).waitFor();
+  await shot(tab, "quicklaunch-uninstall");
+  await button("取消").click();
+  await button("卸载 微信").click();
+  await tab.mouse.click(20, 500);
+  await v.locator("#confirm").waitFor({ state: "hidden" });
+  assert.equal(text("removed"), "");
+  await v.getByLabel("搜索应用").fill("");
+  // 失败时说明原因
+  await button("卸载 Broken").click();
+  await v.locator("#yes").click();
+  await v.getByText("未能卸载：拒绝访问").waitFor();
+  // 自带的卸载程序：启动器到前面说明，页面等它完成
+  await button("卸载 Microsoft Visual Studio Code").click();
+  await v.locator("#yes").click();
+  await visible(true);
+  await v.getByText("卸载程序已打开", { exact: false }).waitFor();
+  await input(["escape"]);
+  await visible(false);
+  appendFileSync(file("removed"), "Code\n");
+  await v.getByText("已卸载 Microsoft Visual Studio Code").waitFor();
+  assert.ok(!(await names()).includes("Microsoft Visual Studio Code"));
+  // 在小窗口里右键卸载，要再确认一次
+  await hotkey();
+  await visible(true);
+  await input(["text", "wx"], ["menu", 0], ["pick", "卸载…"]);
+  assert.deepEqual((await win()).menu.map((l) => l[0]), ["取消", "确认卸载「微信」"]);
+  if (process.env.SHOTS) await ask({ do: "shot", file: join(process.env.SHOTS, "quicklaunch-window-uninstall.png") });
+  assert.ok(!text("removed").includes("WeChat"));
+  await input(["pick", "确认卸载「微信」"]);
+  await until("卸载后不再列出", async () => (await win()).names.length === 0);
+  assert.ok(text("removed").includes("WeChat"));
+  await hotkey();
+  await visible(false);
+  // 被卸载的不能再卸载，也不能卸载列表以外的东西
+  assert.equal((await send("apps/remove", "POST", { id: "WeChat" })).status, 409);
+  assert.equal((await send("apps/remove", "POST", { id: "AnyPath" })).status, 409);
+  assert.equal((await send("apps/remove", "POST", { id: "/etc" })).status, 409);
+  writeFileSync(file("removed"), "");
+  await v.getByRole("tab", { name: "启动器" }).click();
+
   await v.getByText("已被占用", { exact: false }).waitFor();
   await button("修改快捷键 · 打开或关闭启动器").click();
   await v.getByText("请按下新按键").waitFor();
@@ -283,7 +339,7 @@ try {
     assert.ok(await v.locator("html").evaluate((n) => n.scrollWidth <= n.clientWidth), "没有横向滚动");
     await shot(tab, "quicklaunch-" + name);
   }
-  await english(tab, "quicklaunch", { data: ["仓库", "我的项目", "启动器"] });
+  await english(tab, "quicklaunch", { data: ["仓库", "我的项目", "启动器", "微信", "腾讯"] });
   assert.deepEqual(errors, []);
   console.log("quicklaunch local ok");
 } catch (e) {

@@ -11,12 +11,29 @@
     <div id="app">
       <p id="unsupported" class="hint" hidden>「启动器」只能在 Windows 和 Mac 电脑上使用。</p>
       <p id="failed" class="error" role="alert" hidden></p>
+      <div id="tabs" class="tabs" role="tablist" hidden>
+        <button type="button" id="tab-home" role="tab" aria-selected="true">启动器</button>
+        <button type="button" id="tab-apps" role="tab" aria-selected="false">应用管理</button>
+      </div>
+      <div id="apps" hidden>
+        <div class="row">
+          <input id="query" type="search" maxlength="100" autocomplete="off" spellcheck="false" placeholder="搜索名称或发布者" aria-label="搜索应用" />
+          <select id="sort" aria-label="排序">
+            <option value="name">按名称</option>
+            <option value="size">按占用空间</option>
+            <option value="date">按安装日期</option>
+            <option value="used" id="by-used">按最近使用</option>
+          </select>
+        </div>
+        <p id="sum" class="hint" role="status">正在读取应用…</p>
+        <div id="list" class="list"></div>
+      </div>
       <div id="home" hidden>
         <section>
           <div class="setting">
             <div>
               <span>打开应用</span>
-              <small>输入名称、拼音或首字母，回车打开；也可以直接输入算式。右键点应用可以收藏、放进分组。</small>
+              <small>输入名称、拼音或首字母，回车打开；也可以直接输入算式。右键点应用可以收藏、放进分组或卸载。</small>
             </div>
             <button type="button" id="open" class="btn primary">打开启动器</button>
           </div>
@@ -55,10 +72,21 @@
         </section>
       </div>
     </div>
+    <dialog id="confirm" aria-labelledby="question">
+      <div class="box">
+        <b id="question"></b>
+        <p id="effect" class="hint"></p>
+        <div class="row">
+          <button type="button" id="yes" class="btn danger">卸载</button>
+          <button type="button" id="no" class="btn">取消</button>
+        </div>
+      </div>
+    </dialog>
     <div id="toasts" class="toasts"></div>
     <script src="language.js"></script>
     <script src="en.js"></script>
     <script src="hotkeys.js"></script>
+    <script src="apps.js"></script>
     <script src="main.js"></script>
   </body>
 </html>

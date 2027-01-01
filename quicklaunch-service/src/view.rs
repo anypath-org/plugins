@@ -1,5 +1,6 @@
 //! What the window shows and how it answers to keys and the pointer: a
 //! search box over a grid of apps, or over the list of what was found.
+use crate::apps::{How, Removal};
 use crate::calc::calc;
 use crate::config::{GROUPS, Usage};
 use crate::img::{Img, Pic, Rect};
@@ -60,6 +61,7 @@ pub enum Out {
     Copy(String),
     /// The favourites have changed.
     Kept,
+    Remove(Removal),
 }
 
 /// What a line of the menu does.
@@ -74,6 +76,10 @@ enum Act {
     /// Changes places with the one before or after.
     Swap(usize, usize),
     Dissolve(usize),
+    /// Asks whether to uninstall it.
+    Doubt,
+    Uninstall,
+    Nothing,
 }
 struct Menu {
     /// What it is about; empty for a group.
@@ -477,6 +483,10 @@ impl View {
             rules.push(lines.len());
             lines.push((say("取消收藏"), Act::Remove));
         }
+        if e.removal.is_some() {
+            rules.push(lines.len());
+            lines.push((say("卸载…"), Act::Doubt));
+        }
         self.unfold(Some(e), lines, rules, at);
     }
     /// The title of a group has a menu too.
@@ -544,6 +554,20 @@ impl View {
             self.menu = Some(m);
             return Some(None);
         };
+        if m.lines[i].1 == Act::Doubt {
+            // In the same place, with the one that does no harm first.
+            if let Some(r) = m.entry.as_ref().and_then(|e| e.removal.clone()) {
+                let at = (m.at.x as f32, m.at.y as f32);
+                let lines = vec![(say("取消"), Act::Nothing), (say(&format!("确认卸载「{}」", r.name)), Act::Uninstall)];
+                self.unfold(m.entry, lines, vec![1], at);
+                self.note = Some(say(match r.how {
+                    How::Program => "会打开它自己的卸载程序，按提示完成",
+                    How::Store => "它的数据也会一起删除",
+                    How::Trash => "会移到废纸篓，可以放回",
+                }));
+            }
+            return Some(None);
+        }
         Some(self.act(m.lines[i].1, m.entry))
     }
     fn act(&mut self, act: Act, entry: Option<Entry>) -> Option<Out> {
@@ -573,6 +597,8 @@ impl View {
             }
             Act::Swap(a, b) => self.usage.groups.swap(a, b),
             Act::Dissolve(g) => self.usage.dissolve(g),
+            Act::Uninstall => return entry.and_then(|e| e.removal).map(Out::Remove),
+            Act::Doubt | Act::Nothing => return None,
         }
         self.settle(&id);
         Some(Out::Kept)
@@ -1063,6 +1089,36 @@ mod tests {
         let m = v.menu.as_ref().unwrap();
         assert!(!lines(&v).contains(&"新建分组…".to_string()));
         assert_eq!(m.at.clip(&Rect::new(0, 0, 640, 460)), m.at);
+    }
+
+    #[test]
+    fn uninstalling_asks_first() {
+        let mut v = View::new(1.0, false);
+        let r = Removal { id: "u1".into(), name: "Suite".into(), how: How::Trash };
+        v.entries(vec![Entry::new(Kind::App, "a".into(), "A".into(), "", "", "/a".into()).with(Some(r.clone())), Entry::new(Kind::App, "b".into(), "B".into(), "", "", "/b".into())]);
+        v.reset();
+        let menu = |v: &mut View, i: usize| {
+            let p = v.middle(i);
+            v.input(Input::Move(p.0, p.1));
+            v.input(Input::Menu);
+            v.menu().into_iter().map(|l| l.0).collect::<Vec<_>>()
+        };
+        let pick = |v: &mut View, text: &str| {
+            let (_, x, y) = v.menu().into_iter().find(|l| l.0 == text).unwrap();
+            v.input(Input::Move(x, y));
+            v.input(Input::Click)
+        };
+        assert!(!menu(&mut v, 1).contains(&"卸载…".into()));
+        assert_eq!(menu(&mut v, 0).last().unwrap(), "卸载…");
+        assert_eq!(pick(&mut v, "卸载…"), None);
+        assert_eq!(v.menu()[1].0, "确认卸载「Suite」");
+        // Clicking twice at the same place must not do it, nor does Enter.
+        assert_eq!(v.input(Input::Enter), None);
+        assert_eq!(pick(&mut v, "取消"), None);
+        assert!(v.menu().is_empty());
+        menu(&mut v, 0);
+        pick(&mut v, "卸载…");
+        assert_eq!(pick(&mut v, "确认卸载「Suite」"), Some(Out::Remove(r)));
     }
 
     #[test]

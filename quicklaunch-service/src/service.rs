@@ -1,11 +1,13 @@
 //! What the device program starts: the plugin's page on this machine under
 //! /local/, its hotkey, and the program and icon at their fixed places.
 //! Every request carries the token the device program gave this run.
+use crate::apps::{How, Installed, Sizes, measure};
 use crate::config::{Item, SETTINGS, Settings, check, load, save};
 use crate::{link, sys};
 use serde_json::{Value, json};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use base64::{Engine, engine::general_purpose::STANDARD};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 use tiny_http::{Header, Method, Request, Response, Server};
@@ -15,6 +17,7 @@ struct Service {
     settings: Mutex<Settings>,
     /// Why the program could not be put in its place.
     error: Mutex<Option<String>>,
+    sizes: Mutex<Sizes>,
 }
 
 fn same(a: &str, b: &str) -> bool {
@@ -68,7 +71,7 @@ pub fn run(dir: &Path, token: String) {
     // The one before may be ending still.
     let _held = link::take(dir, link::SERVICE, Duration::from_secs(5));
     let settings = if dir.join(SETTINGS).exists() { load(dir, SETTINGS) } else { Settings { english: sys::english(), ..Default::default() } };
-    let service = Arc::new(Service { dir: dir.into(), settings: Mutex::new(settings), error: Mutex::default() });
+    let service = Arc::new(Service { dir: dir.into(), settings: Mutex::new(settings), error: Mutex::default(), sizes: Mutex::default() });
     let first = service.clone();
     std::thread::spawn(move || {
         sys::thread();
@@ -85,14 +88,34 @@ pub fn run(dir: &Path, token: String) {
             if let Some(l) = header("Accept-Language").filter(|l| l.starts_with("en") || l.starts_with("zh")) {
                 service.hear(l.starts_with("en"));
             }
+            if r.url().starts_with("/local/apps") {
+                // Reading them all takes a while, which must not hold up the
+                // hotkey.
+                let s = service.clone();
+                std::thread::spawn(move || {
+                    sys::thread();
+                    let (status, body) = s.manage(&mut r).map_or_else(|(status, e)| (status, json!({ "error": e })), |v| (200, v));
+                    reply(r, status, &body);
+                });
+                continue;
+            }
             match service.answer(&mut r) {
                 Ok(()) => (200, service.state()),
                 Err((status, e)) => (status, json!({ "error": e })),
             }
         };
-        let kind = Header::from_bytes("Content-Type", "application/json").expect("a valid header");
-        let _ = r.respond(Response::from_string(body.to_string()).with_status_code(status).with_header(kind));
+        reply(r, status, &body);
     }
+}
+fn reply(r: Request, status: u16, body: &Value) {
+    let kind = Header::from_bytes("Content-Type", "application/json").expect("a valid header");
+    let _ = r.respond(Response::from_string(body.to_string()).with_status_code(status).with_header(kind));
+}
+fn read(r: &mut Request) -> Result<Value, (u16, String)> {
+    let bad = |_| (400, "请求无效".to_string());
+    let mut text = String::new();
+    Read::take(r.as_reader(), 1 << 16).read_to_string(&mut text).map_err(bad)?;
+    if text.is_empty() { Ok(Value::Null) } else { serde_json::from_str(&text).map_err(|_| (400, "请求无效".to_string())) }
 }
 
 impl Service {
@@ -182,11 +205,76 @@ impl Service {
         r
     }
 
+    fn sizes(&self) -> MutexGuard<'_, Sizes> {
+        self.sizes.lock().unwrap_or_else(|e| e.into_inner())
+    }
+    /// The installed apps, by name, and whether more sizes come later.
+    fn installed(self: &Arc<Self>) -> (Vec<Installed>, bool) {
+        let mut list = sys::installed();
+        list.sort_by_cached_key(|i| i.name.to_lowercase());
+        let mut sizes = self.sizes();
+        let missing = sizes.fill(&mut list);
+        let more = !missing.is_empty();
+        if more && !sizes.measuring {
+            sizes.measuring = true;
+            let me = self.clone();
+            std::thread::spawn(move || {
+                for (id, version, folder) in missing {
+                    let size = measure(&folder).filter(|n| *n > 0);
+                    me.sizes().learn(id, version, size);
+                }
+                me.sizes().measuring = false;
+            });
+        }
+        (list, more)
+    }
+    fn manage(self: &Arc<Self>, r: &mut Request) -> Result<Value, (u16, String)> {
+        let body = read(r)?;
+        match (r.method(), r.url()) {
+            (Method::Get, "/local/apps") => {
+                let (list, more) = self.installed();
+                let removals = if link::alive(&self.dir, link::WINDOW) { link::send(&self.dir, json!({ "do": "removals" })) } else { None };
+                Ok(json!({ "apps": list, "measuring": more, "removals": removals.unwrap_or(json!({})) }))
+            }
+            (Method::Post, "/local/apps/icons") => {
+                let ids: Vec<String> = serde_json::from_value(body["ids"].clone()).map_err(|_| (400, "请求无效".to_string()))?;
+                let list = sys::installed();
+                let mut out = serde_json::Map::new();
+                for i in list.iter().filter(|i| ids.contains(&i.id)).take(40) {
+                    let png = sys::icon(&i.icon, 64).and_then(|p| {
+                        let mut m = tiny_skia::Pixmap::new(64, 64)?;
+                        m.data_mut().copy_from_slice(&p.px);
+                        m.encode_png().ok()
+                    });
+                    if let Some(b) = png {
+                        out.insert(i.id.clone(), format!("data:image/png;base64,{}", STANDARD.encode(b)).into());
+                    }
+                }
+                Ok(out.into())
+            }
+            (Method::Post, "/local/apps/remove") => {
+                // Only what is in the list now, by its name there.
+                let i = sys::installed().into_iter().find(|i| body["id"] == i.id.as_str()).ok_or((409, "这个应用已经不在了".to_string()))?;
+                let how = i.how.ok_or((409, "这个应用不能卸载".to_string()))?;
+                self.ready(&self.settings());
+                let ask = json!({ "do": "remove", "id": i.id, "name": i.name, "how": if how == How::Program { "program" } else { "" } });
+                // The window process may just be starting.
+                let end = std::time::Instant::now() + Duration::from_secs(10);
+                while link::send(&self.dir, ask.clone()).is_none() {
+                    if std::time::Instant::now() > end {
+                        return Err((409, "无法打开启动器".into()));
+                    }
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+                Ok(Value::Null)
+            }
+            _ => Err((404, "没有这个接口".into())),
+        }
+    }
+
     fn answer(&self, r: &mut Request) -> Result<(), (u16, String)> {
         let bad = || (400, "请求无效".to_string());
-        let mut text = String::new();
-        Read::take(r.as_reader(), 1 << 16).read_to_string(&mut text).map_err(|_| bad())?;
-        let body: Value = if text.is_empty() { Value::Null } else { serde_json::from_str(&text).map_err(|_| bad())? };
+        let body = read(r)?;
         match (r.method(), r.url()) {
             (Method::Get, "/local/state") => Ok(()),
             (Method::Post, "/local/hotkey") if body["action"] == "toggle" => self.window("toggle"),

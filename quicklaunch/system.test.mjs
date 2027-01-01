@@ -281,6 +281,138 @@ try {
   await start();
   assert.equal((await local("state")).icon, state.icon);
   step("重新启动后图标还是原来的");
+
+  // 应用管理
+  const apps = () => local("apps");
+  const named = async (name) => (await apps()).apps.find((x) => x.name === name);
+  const became = (id, state) => until(state, async () => (await apps()).removals[id]?.state === state);
+  const uninstall = (id) => local("apps/remove", "POST", { id });
+  // 在小窗口里找到它，用真实的右键和点击卸载
+  async function byHand(name) {
+    await hotkey();
+    await opened();
+    type(name.toLowerCase());
+    await until("找到 " + name, async () => ((w) => w.names.length === 1 && w.names[0] === name)(await win()));
+    await press("right", (await win()).spots[0]);
+    const pick = async (text) => {
+      const l = await until(text, async () => (await win()).menu.find((l) => l[0].startsWith(text)));
+      screen("uninstall-" + name);
+      await press("left", l.slice(1));
+    };
+    await pick("卸载…");
+    await pick("确认卸载");
+  }
+  began = Date.now();
+  await apps();
+  console.log("列出应用", Date.now() - began, "ms");
+  const all = (await until("测完占用空间", async () => ((a) => !a.measuring && a)(await apps()), 90000)).apps;
+  const mb = (x) => (x ? Math.round(x / 1e6) + " MB" : "?");
+  for (const x of all) console.log("  ", x.name, "|", x.version, "|", x.publisher, "|", mb(x.size), "|", x.date && new Date(x.date).toISOString().slice(0, 10), "|", x.used && new Date(x.used).toISOString().slice(0, 10), "|", x.how);
+  assert.ok(all.length > 3 && all.filter((x) => x.size).length > all.length / 2 && all.every((x) => x.date > 1e12));
+  const icons = await local("apps/icons", "POST", { ids: all.slice(0, 20).map((x) => x.id) });
+  console.log("图标", Object.keys(icons).length, "/", Math.min(20, all.length));
+  assert.ok(Object.keys(icons).length > 3);
+  step("列出已安装的应用和占用空间");
+  if (mac) {
+    assert.ok(!all.some((x) => x.id.startsWith("/System") || x.name === "Safari"));
+    const make = (name) => {
+      const at = `/Applications/${name}.app/Contents`;
+      mkdirSync(at + "/MacOS", { recursive: true });
+      writeFileSync(at + "/Info.plist", `<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>test.${name}</string><key>CFBundleExecutable</key><string>x</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleShortVersionString</key><string>1.5</string></dict></plist>`);
+      writeFileSync(at + "/MacOS/x", "#!/bin/sh\nsleep 1\n", { mode: 0o755 });
+      return `/Applications/${name}.app`;
+    };
+    const one = make("Probeone");
+    assert.equal((await named("Probeone")).version, "1.5");
+    await uninstall(one);
+    await until("移走", () => !existsSync(one));
+    await became(one, "removed");
+    console.log("废纸篓", run("sh", ["-c", "ls -d ~/.Trash/*.app 2>&1 || true"]).trim());
+    step("移到废纸篓");
+    const two = make("Probetwo");
+    // 窗口最多一分钟重新读一次应用，改设置会马上重读
+    await local("items", "PUT", { name: "重读", target: "https://example.org", alias: "" });
+    await byHand("Probetwo");
+    await until("移走", () => !existsSync(two));
+    await until("窗口不再列出", async () => (await win()).names.length === 0);
+    screen("uninstalled");
+    key("escape");
+    await closed();
+    step("在小窗口里用右键卸载");
+    // 真正的应用：运行时不动它，退出后移走
+    const real = all.find((x) => x.name === "Google Chrome") ?? all.find((x) => x.name === "Firefox");
+    if (real) {
+      run("open", ["-g", real.id]);
+      await until("运行", () => running(real.name));
+      await sleep(2000);
+      await uninstall(real.id);
+      await became(real.id, "failed");
+      console.log((await apps()).removals[real.id].error);
+      assert.match((await apps()).removals[real.id].error, /正在运行/);
+      assert.ok(existsSync(real.id));
+      run("pkill", ["-x", real.name]);
+      await until("退出", () => !running(real.name));
+      await sleep(2000);
+      await uninstall(real.id);
+      await until("移走", () => !existsSync(real.id));
+      step("运行中的应用先要求退出，退出后卸载 " + real.name);
+    }
+    // 管理员装的应用：看系统怎么处理，不作要求
+    const root = make("Proberoot");
+    run("sudo", ["chown", "-R", "root:wheel", root]);
+    await uninstall(root);
+    for (let i = 0; i < 20 && existsSync(root) && (await apps()).removals[root].state === "running"; i++) await sleep(500);
+    screen("root-owned");
+    console.log("管理员装的应用：", existsSync(root) ? "还在" : "已移走", JSON.stringify((await apps()).removals[root]));
+  } else {
+    const home = join(work, "Probe App");
+    mkdirSync(home);
+    const key1 = "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\AnyPathProbe";
+    shell(`Add-Type -Path '${join(here, "uninstaller.cs")}' -OutputAssembly '${join(home, "uninstall.exe")}' -OutputType WindowsApplication -ReferencedAssemblies System.Windows.Forms,System.Drawing; Copy-Item $env:windir\\System32\\charmap.exe '${join(home, "probe.exe")}'; $s=(New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath('Programs') + '\\Probeapp.lnk'); $s.TargetPath='${join(home, "probe.exe")}'; $s.Save()`);
+    const register = () => shell(`New-Item '${key1}' -Force | Out-Null; foreach ($p in @{DisplayName='Probe Suite 1.5';DisplayVersion='1.5';Publisher='测试';UninstallString='${join(home, "uninstall.exe")} /a "b c"';InstallLocation='${home}';InstallDate='20261225'}.GetEnumerator()) { Set-ItemProperty '${key1}' $p.Key $p.Value }`);
+    register();
+    const front = () => shell(`Add-Type -Namespace T -Name F -MemberDefinition '[DllImport("user32.dll")] public static extern System.IntPtr GetForegroundWindow(); [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(System.IntPtr h, System.Text.StringBuilder s, int n);'; $b=New-Object Text.StringBuilder 300; [void][T.F]::GetWindowText([T.F]::GetForegroundWindow(), $b, 300); $b.ToString()`);
+    const gone = () => until("从列表里消失", async () => !(await named("Probe Suite 1.5")));
+    const suite = await named("Probe Suite 1.5");
+    assert.deepEqual([suite.version, suite.publisher, suite.how, new Date(suite.date).toISOString().slice(0, 10)], ["1.5", "测试", "program", "2026-12-25"]);
+    other();
+    await sleep(1500);
+    await uninstall(suite.id);
+    await until("卸载程序在最前面", () => front().startsWith("probe-uninstaller"));
+    assert.equal(front(), "probe-uninstaller /a|b c");
+    screen("uninstaller");
+    await closed();
+    await became(suite.id, "started");
+    type("%{F4}");
+    await gone();
+    step("从插件页打开卸载程序，它在最前面，完成后不再列出");
+    register();
+    await sleep(3000);
+    await local("items", "PUT", { name: "重读", target: "https://example.org", alias: "" });
+    await sleep(3000);
+    await byHand("Probeapp");
+    await until("卸载程序在最前面", () => front().startsWith("probe-uninstaller"));
+    await closed();
+    type("%{F4}");
+    await gone();
+    step("在小窗口里用右键卸载，找到了快捷方式所属的程序");
+    // 真正的安装包和商店应用
+    const real = all.find((x) => /^Mozilla Firefox/.test(x.name)) ?? all.find((x) => /^7-Zip/.test(x.name));
+    if (real) {
+      await uninstall(real.id);
+      await sleep(6000);
+      console.log("卸载", real.name, "时最前面的窗口：", front());
+      screen("real-uninstaller");
+    }
+    const store = all.filter((x) => x.how === "store");
+    console.log("商店应用", store.map((x) => x.name).join("、"));
+    if (store.length) {
+      const one = store.find((x) => !/Terminal|终端/.test(x.name)) ?? store[0];
+      await uninstall(one.id);
+      await until("卸载 " + one.name, async () => !(await apps()).apps.some((x) => x.id === one.id), 60000);
+      step("卸载商店应用 " + one.name);
+    }
+  }
   console.log("quicklaunch system ok");
 } finally {
   child?.kill(mac ? "SIGINT" : "SIGKILL");

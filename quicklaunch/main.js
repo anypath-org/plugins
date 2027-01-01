@@ -149,6 +149,17 @@
 
   const readKeys = hotkeyRows({ box: $("keys"), failed: (text) => toast(text, "error"), title: () => tr("快捷键") });
 
+  const apps = appManager({ $, el, call, toast });
+  for (const name of ["home", "apps"])
+    $("tab-" + name).onclick = () => {
+      for (const n of ["home", "apps"]) {
+        $(n).hidden = n !== name;
+        $("tab-" + n).setAttribute("aria-selected", n === name);
+      }
+      if (name === "apps") apps.open();
+      else apps.close();
+    };
+
   (async () => {
     const info = await anypath.ready;
     mac = info.platform === "macos";
@@ -163,7 +174,8 @@
       $("failed").textContent = tr("无法读取设置：{0}", said(e) || tr("插件程序没有响应"));
       return ($("failed").hidden = false);
     }
-    $("home").hidden = false;
+    $("home").hidden = $("tabs").hidden = false;
+    $("by-used").hidden = $("by-used").disabled = !mac;
     readKeys();
     addEventListener("focus", () => (readKeys(), refresh()));
     document.documentElement.addEventListener("pointerenter", readKeys);

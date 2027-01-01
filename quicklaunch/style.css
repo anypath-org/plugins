@@ -151,6 +151,97 @@ input {
   background: var(--wash);
   font-size: 12px;
 }
+.tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+}
+.tabs button {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  padding: 8px 12px;
+  color: var(--muted);
+}
+.tabs [aria-selected="true"] {
+  border-color: var(--accent);
+  color: var(--text);
+  font-weight: 600;
+}
+#apps {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+#query {
+  flex: 1 1 180px;
+  width: auto;
+  min-width: 0;
+}
+select {
+  font: inherit;
+  color: inherit;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+  padding: 7px 10px;
+}
+.app {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 12px;
+  /* 一次列出几百个也不卡。 */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 58px;
+}
+.app > div {
+  flex: 1;
+  min-width: 0;
+}
+.app .icon {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--hover);
+}
+.app .icon[src] {
+  background: none;
+}
+.app .size {
+  flex: none;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+dialog {
+  width: min(400px, calc(100vw - 32px));
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--paper);
+  color: var(--text);
+}
+dialog::backdrop {
+  background: rgb(0 0 0 / 0.4);
+}
+.box {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+}
+#question {
+  overflow-wrap: anywhere;
+}
+.btn.danger {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #fff;
+}
 .toasts {
   position: fixed;
   bottom: 20px;

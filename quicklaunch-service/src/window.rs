@@ -1,6 +1,7 @@
 //! The window process: one window that stays in memory, hidden, and what
 //! shows and hides it. Reading the apps, loading icons and opening things
 //! happen on threads that report back.
+use crate::apps::{Done, How, Removal};
 use crate::config::{SETTINGS, Settings, USAGE, load, save};
 use crate::img::Pic;
 use crate::language;
@@ -11,7 +12,7 @@ use crate::sys;
 use crate::text::Fonts;
 use crate::view::{Input, Out, SIZE, View};
 use serde_json::{Value, json};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::mpsc;
@@ -33,6 +34,7 @@ enum Msg {
     Icon(String, Pic),
     Loaded,
     Opened(Result<(), String>),
+    Removed(Removal, Result<Done, String>),
 }
 
 /// The apps are read again when the window opens after this long.
@@ -45,6 +47,11 @@ const SAME: Duration = Duration::from_millis(800);
 const SETTLED: Duration = Duration::from_millis(200);
 /// The system gives the front to what a program opens while it has it.
 const GRACE: Duration = Duration::from_millis(if cfg!(windows) { 300 } else { 0 });
+
+/// An uninstaller may take long to show itself.
+const HANDOVER: Duration = Duration::from_secs(6);
+/// How long one is waited for.
+const UNSURE: Duration = Duration::from_secs(600);
 
 struct App {
     dir: PathBuf,
@@ -75,6 +82,11 @@ struct App {
     scanning: bool,
     /// Something changed while it was read.
     again: bool,
+    /// What became of what was uninstalled, for the page.
+    removals: HashMap<String, Value>,
+    /// An uninstaller may still be at it: until then the apps are read each
+    /// time the window opens.
+    unsure: Option<Instant>,
     /// Icons already asked for.
     known: HashSet<String>,
     apps: Vec<Entry>,
@@ -122,6 +134,8 @@ pub fn run(dir: &Path, start: bool) {
         scanned: None,
         scanning: false,
         again: false,
+        removals: HashMap::new(),
+        unsure: None,
         known: HashSet::new(),
         apps: Vec::new(),
         served: false,
@@ -171,7 +185,7 @@ impl App {
         let items: Vec<(String, String)> = self.settings.items.iter().map(|i| (format!("item:{}", i.id), i.target.clone())).collect();
         std::thread::spawn(move || {
             sys::thread();
-            let mut apps: Vec<Entry> = sys::apps().into_iter().map(|a| Entry::new(Kind::App, a.id, a.name, &a.other, "", a.target)).collect();
+            let mut apps: Vec<Entry> = sys::apps().into_iter().map(|a| Entry::new(Kind::App, a.id, a.name, &a.other, "", a.target).with(a.removal)).collect();
             apps.sort_by_cached_key(|e| e.name.to_lowercase());
             let wanted: Vec<(String, String)> = apps.iter().map(|e| (e.id.clone(), e.target.clone())).chain(items).filter(|(id, _)| !known.contains(id)).collect();
             let _ = proxy.send_event(Msg::Apps(apps));
@@ -209,7 +223,7 @@ impl App {
         }
         let (w, h) = self.view.size();
         let _ = window.request_inner_size(PhysicalSize::new(w as u32, h as u32));
-        if self.scanned.is_none_or(|t| t.elapsed() > FRESH) {
+        if self.scanned.is_none_or(|t| t.elapsed() > FRESH) || self.unsure.is_some_and(|t| t > Instant::now()) {
             self.scan();
         }
         (self.visible, self.focused, self.shown, self.leaving, self.doubt) = (true, false, Instant::now(), None, None);
@@ -277,6 +291,9 @@ impl App {
     fn input(&mut self, input: Input) {
         // What is typed after a choice is meant for what opens.
         if !self.visible || self.leaving.is_some() {
+            if input == Input::Escape {
+                self.hide();
+            }
             return;
         }
         match self.view.input(input) {
@@ -292,6 +309,7 @@ impl App {
                 self.view.tell(language::say("未能复制"));
             }
             Some(Out::Kept) => self.keep(),
+            Some(Out::Remove(r)) => self.remove(r),
             Some(Out::Open(id, target)) => {
                 self.view.usage.opened(&id);
                 self.keep();
@@ -307,6 +325,23 @@ impl App {
             }
         }
         self.redraw();
+    }
+    fn remove(&mut self, r: Removal) {
+        if self.removals.get(&r.id).is_some_and(|v| v["state"] == "running") {
+            return;
+        }
+        self.removals.insert(r.id.clone(), json!({ "state": "running" }));
+        self.view.tell(language::say(&if r.how == How::Program { format!("正在打开「{}」的卸载程序…", r.name) } else { format!("正在卸载「{}」…", r.name) }));
+        if r.how == How::Program {
+            // Stays in front until the uninstaller takes the focus from it.
+            self.leaving = Some(Instant::now() + HANDOVER);
+        }
+        let proxy = self.proxy.clone();
+        std::thread::spawn(move || {
+            sys::thread();
+            let done = sys::uninstall(&r.id);
+            let _ = proxy.send_event(Msg::Removed(r, done));
+        });
     }
     fn keep(&self) {
         if let Err(e) = save(&self.dir, USAGE, &self.view.usage) {
@@ -372,6 +407,17 @@ impl App {
             "settings" => {
                 self.read();
                 self.scan();
+                self.redraw();
+            }
+            "removals" => return json!(self.removals),
+            "remove" => {
+                let text = |k: &str| v[k].as_str().unwrap_or("").to_string();
+                let how = if v["how"] == "program" { How::Program } else { How::Store };
+                if how == How::Program {
+                    // Only the program in front can hand the front on.
+                    self.show(el);
+                }
+                self.remove(Removal { id: text("id"), name: text("name"), how });
                 self.redraw();
             }
             "quit" => {
@@ -504,6 +550,27 @@ impl ApplicationHandler<Msg> for App {
                 if self.leaving.is_some() {
                     self.hide();
                 }
+            }
+            Msg::Removed(r, done) => {
+                let (state, note) = match &done {
+                    Ok(Done::Started) => {
+                        self.unsure = Some(Instant::now() + UNSURE);
+                        ("started", None)
+                    }
+                    Ok(Done::Removed) => {
+                        self.scan();
+                        ("removed", Some(format!("已卸载：{}", r.name)))
+                    }
+                    Err(e) => {
+                        self.leaving = None;
+                        ("failed", Some(e.clone()))
+                    }
+                };
+                self.removals.insert(r.id, json!({ "state": state, "error": done.err() }));
+                if let Some(n) = note {
+                    self.view.tell(language::say(&n));
+                }
+                self.redraw();
             }
             Msg::Opened(Err(e)) => {
                 self.leaving = None;

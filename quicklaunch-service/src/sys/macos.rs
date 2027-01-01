@@ -1,4 +1,5 @@
 use super::{App, Screen, dock as list, quiet};
+use crate::apps::{Done, How, Installed, Removal};
 use crate::config::Settings;
 use crate::img::Pic;
 use crate::link;
@@ -8,7 +9,7 @@ use core_graphics::event_source::{CGEventSource, CGEventSourceStateID};
 use objc2::rc::{Retained, autoreleasepool};
 use objc2::{AnyThread, DefinedClass, MainThreadMarker, define_class, msg_send, sel};
 use objc2_app_kit::{NSApplication, NSBitmapImageRep, NSDeviceRGBColorSpace, NSGraphicsContext, NSView, NSWindow, NSWindowAnimationBehavior, NSWindowCollectionBehavior, NSWorkspace};
-use objc2_foundation::{NSAppleEventDescriptor, NSAppleEventManager, NSFileManager, NSLocale, NSObject, NSPoint, NSRect, NSSize, NSString};
+use objc2_foundation::{NSAppleEventDescriptor, NSAppleEventManager, NSArray, NSDate, NSDictionary, NSError, NSFileManager, NSLocale, NSMetadataItem, NSObject, NSPoint, NSRect, NSSize, NSString, NSURL};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use std::ffi::OsStr;
 use std::io::Write;
@@ -128,9 +129,83 @@ pub fn apps() -> Vec<App> {
         let name = NSFileManager::defaultManager().displayNameAtPath(&NSString::from_str(&target)).to_string();
         let name = name.strip_suffix(".app").unwrap_or(&name).to_string();
         let other = p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-        out.push(App { id: target.clone(), name, other, target });
+        let removal = removable(&p).then(|| Removal { id: target.clone(), name: name.clone(), how: How::Trash });
+        out.push(App { id: target.clone(), name, other, target, removal });
     }
     out
+}
+
+fn info(app: &Path) -> plist::Dictionary {
+    plist::Value::from_file(app.join("Contents/Info.plist")).ok().and_then(plist::Value::into_dictionary).unwrap_or_default()
+}
+fn belongs(app: &Path) -> String {
+    info(app).get("CFBundleIdentifier").and_then(|v| v.as_string()).unwrap_or("").into()
+}
+/// What came with the system, which cannot be removed.
+fn system(app: &Path) -> bool {
+    app.canonicalize().is_ok_and(|p| p.starts_with("/System")) || belongs(app) == "com.apple.Safari"
+}
+fn removable(app: &Path) -> bool {
+    !system(app) && belongs(app) != "org.anypath.app"
+}
+pub fn installed() -> Vec<Installed> {
+    let one = |a: App| {
+        let path = PathBuf::from(&a.target);
+        let (app, known) = (info(&path), NSMetadataItem::initWithURL(NSMetadataItem::alloc(), &NSURL::fileURLWithPath(&NSString::from_str(&a.target))));
+        let day = |name: &str| {
+            let d = known.as_ref()?.valueForAttribute(&NSString::from_str(name))?.downcast::<NSDate>().ok()?;
+            Some((d.timeIntervalSince1970() * 1000.0) as u64)
+        };
+        let made = || std::fs::metadata(&path).ok()?.created().ok()?.duration_since(std::time::UNIX_EPOCH).ok().map(|d| d.as_millis() as u64);
+        Installed {
+            id: a.id,
+            name: a.name,
+            version: app.get("CFBundleShortVersionString").and_then(|v| v.as_string()).unwrap_or("").into(),
+            publisher: String::new(),
+            date: day("kMDItemDateAdded").or_else(made),
+            used: day("kMDItemLastUsedDate"),
+            size: None,
+            how: a.removal.map(|r| r.how),
+            icon: a.target,
+            folder: Some(path),
+        }
+    };
+    autoreleasepool(|_| apps().into_iter().filter(|a| !system(Path::new(&a.target))).map(one).collect())
+}
+
+/// Moves an app to the trash the way the Finder does, which asks for a
+/// password where one is needed. To be called beside the main thread, which
+/// has to be running.
+pub fn uninstall(id: &str) -> Result<Done, String> {
+    let path = Path::new(id);
+    if !path.exists() || !apps().iter().any(|a| a.target == id && a.removal.is_some()) {
+        return Err("这个应用已经不在了".into());
+    }
+    let open = NSWorkspace::sharedWorkspace().runningApplications().iter().any(|a| a.bundleURL().and_then(|u| u.path()).is_some_and(|p| Path::new(&p.to_string()) == path));
+    if open {
+        return Err("应用正在运行，请先退出再卸载".into());
+    }
+    let (tx, rx) = std::sync::mpsc::channel();
+    let id = id.to_string();
+    dispatch2::DispatchQueue::main().exec_async(move || {
+        let done = block2::RcBlock::new(move |_: std::ptr::NonNull<NSDictionary<NSURL, NSURL>>, e: *mut NSError| {
+            let e = unsafe { e.as_ref() }.map(|e| (e.code(), e.localizedDescription().to_string()));
+            let _ = tx.send(e);
+        });
+        let url = NSURL::fileURLWithPath(&NSString::from_str(&id));
+        NSWorkspace::sharedWorkspace().recycleURLs_completionHandler(&NSArray::from_retained_slice(&[url]), Some(&done));
+    });
+    // The user may take a while to find the password.
+    match rx.recv_timeout(std::time::Duration::from_secs(600)) {
+        Ok(None) => Ok(Done::Removed),
+        // NSUserCancelledError
+        Ok(Some((3072, _))) => Err("已取消卸载".into()),
+        Ok(Some((code, text))) => {
+            eprintln!("{code} {text}");
+            Err(format!("未能移到废纸篓：{text}"))
+        }
+        Err(_) => Err("系统没有回应，请在访达里把它拖到废纸篓".into()),
+    }
 }
 
 /// A path as it was filled in, `~` being the home directory.

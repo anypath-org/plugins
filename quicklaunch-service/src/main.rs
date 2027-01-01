@@ -9,6 +9,7 @@
 //! fixed place, it is the window.
 //! `quicklaunch licenses` prints the licenses of the software it contains.
 #![cfg_attr(windows, windows_subsystem = "windows")]
+mod apps;
 mod calc;
 mod config;
 mod img;

@@ -1,5 +1,6 @@
 //! What can be opened, and finding it by a few letters: by name, file name,
 //! pinyin, the initials of pinyin, or the short name the user gave.
+use crate::apps::Removal;
 use pinyin::ToPinyinMulti;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -19,6 +20,8 @@ pub struct Entry {
     pub kind: Kind,
     /// What to hand to the system.
     pub target: String,
+    /// What goes when it is uninstalled.
+    pub removal: Option<Removal>,
     names: Vec<Name>,
     alias: String,
 }
@@ -116,7 +119,12 @@ impl Entry {
         if !other.is_empty() && other != name {
             names.push(Name::new(other));
         }
-        Self { id, kind, target, names, alias: alias.to_lowercase(), name }
+        Self { id, kind, target, removal: None, names, alias: alias.to_lowercase(), name }
+    }
+
+    pub fn with(mut self, removal: Option<Removal>) -> Self {
+        self.removal = removal;
+        self
     }
 
     fn score(&self, q: &[char], text: &str) -> Option<i32> {

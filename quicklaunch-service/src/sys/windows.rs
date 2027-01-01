@@ -1,18 +1,23 @@
 use super::{App, Screen};
+use crate::apps::{Done, How, Installed, Place, Removal, command, owner};
 use crate::config::Settings;
 use crate::img::Pic;
 use crate::link;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use std::path::{Path, PathBuf};
-use windows::Win32::Foundation::{HANDLE, HWND, POINT, PROPERTYKEY, SIZE};
+use windows::ApplicationModel::{Package, PackageSignatureKind};
+use windows::Management::Deployment::PackageManager;
+use windows::Win32::Foundation::{ERROR_CANCELLED, FILETIME, HANDLE, HWND, POINT, PROPERTYKEY, SIZE, SYSTEMTIME};
 use windows::Win32::Globalization::GetUserDefaultUILanguage;
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAK, DWMWA_TRANSITIONS_FORCEDISABLED, DwmSetWindowAttribute};
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::Security::{TOKEN_DUPLICATE, TOKEN_QUERY};
 use windows::Win32::System::Com::StructuredStorage::PROPVARIANT;
 use windows::Win32::System::Com::*;
-use windows::Win32::System::Environment::{CreateEnvironmentBlock, DestroyEnvironmentBlock};
+use windows::Win32::System::Environment::{CreateEnvironmentBlock, DestroyEnvironmentBlock, ExpandEnvironmentStringsW};
+use windows::Win32::System::Registry::{HKEY, RegQueryInfoKeyW};
 use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+use windows::Win32::System::Time::SystemTimeToFileTime;
 use windows::Win32::UI::Shell::PropertiesSystem::IPropertyStore;
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -21,6 +26,7 @@ use winit::dpi::{PhysicalPosition, Position};
 use winit::event_loop::EventLoopBuilder;
 use winit::monitor::MonitorHandle;
 use winit::platform::windows::{CornerPreference, IconExtWindows, WindowAttributesExtWindows};
+use windows_registry::{CURRENT_USER, Key, LOCAL_MACHINE};
 use winit::window::{Icon, Window, WindowAttributes};
 
 /// The shortcut and the window have the same, which puts the window under
@@ -118,8 +124,9 @@ fn noise(name: &str, id: &str, file: &str) -> bool {
         || file.rsplit('\\').next().is_some_and(|f| f.starts_with("unins"))
 }
 
-/// What the Start menu lists: programs and apps from the store.
-pub fn apps() -> Vec<App> {
+/// What the Start menu lists, programs and apps from the store: name, id and
+/// the program it leads to.
+fn entries() -> Vec<(String, String, String)> {
     let mut out = Vec::new();
     unsafe {
         let all = SHCreateItemFromParsingName::<_, _, IShellItem>(w!("shell:AppsFolder"), None).and_then(|f| f.BindToHandler::<_, IEnumShellItems>(None, &BHID_EnumItems));
@@ -132,18 +139,187 @@ pub fn apps() -> Vec<App> {
             let Some(item) = one[0].take() else { break };
             let (Some(name), Some(id)) = (text(item.GetDisplayName(SIGDN_NORMALDISPLAY)), text(item.GetDisplayName(SIGDN_PARENTRELATIVEPARSING))) else { continue };
             let file = item.cast::<IShellItem2>().ok().and_then(|i| text(i.GetString(&KEY_TARGET))).unwrap_or_default();
-            if id == ID || name.is_empty() || noise(&name, &id, &file) {
-                continue;
+            if id != ID && !name.is_empty() && !noise(&name, &id, &file) {
+                out.push((name, id, file));
             }
-            let other = Path::new(&file).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-            out.push(App { target: format!("{APPS}{id}"), id, name, other });
+        }
+    }
+    out
+}
+pub fn apps() -> Vec<App> {
+    let (programs, packages) = (programs(), packages());
+    let places: Vec<Place> = programs.iter().map(Program::place).collect();
+    let one = |(name, id, file): (String, String, String)| {
+        let removal = match id.split_once('!') {
+            Some((family, _)) => packages.iter().find(|p| p.id.strip_prefix(PACKAGE) == Some(family)).and_then(Removal::of),
+            None => owner(&file, &name, &places).and_then(|n| Removal::of(&programs[n].app)),
+        };
+        // Under the name the user knows.
+        let removal = removal.map(|r| if r.how == How::Store { Removal { name: name.clone(), ..r } } else { r });
+        let other = Path::new(&file).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        App { target: format!("{APPS}{id}"), id, name, other, removal }
+    };
+    entries().into_iter().map(one).collect()
+}
+
+const PACKAGE: &str = "package:";
+const UNINSTALL: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall";
+/// Where the system's own list of programs is: for all users, for all of
+/// them in the 32-bit part, and for this one.
+fn lists() -> [(&'static str, &'static Key, String); 3] {
+    [("all:", LOCAL_MACHINE, UNINSTALL.into()), ("all32:", LOCAL_MACHINE, UNINSTALL.replace("SOFTWARE", r"SOFTWARE\WOW6432Node")), ("user:", CURRENT_USER, UNINSTALL.into())]
+}
+/// An entry of that list.
+struct Program {
+    app: Installed,
+    location: String,
+    /// The program that uninstalls it and its arguments.
+    way: Option<(String, String)>,
+}
+impl Program {
+    fn place(&self) -> Place {
+        Place::new(&self.app.name, &self.location, &self.app.icon, self.way.as_ref().map_or("", |w| &w.0))
+    }
+}
+/// Milliseconds since 1970 from the system's count since 1601.
+fn since(ticks: u64) -> Option<u64> {
+    (ticks / 10_000).checked_sub(11_644_473_600_000)
+}
+/// Fills in `%ProgramFiles%` and the like.
+fn expand(text: &str) -> String {
+    let (from, mut to) = (HSTRING::from(text), vec![0u16; 4096]);
+    match unsafe { ExpandEnvironmentStringsW(&from, Some(&mut to)) } as usize {
+        n if n > 0 && n <= to.len() => String::from_utf16_lossy(&to[..n - 1]),
+        _ => text.into(),
+    }
+}
+/// The day is written as 20270101; without one, when the entry was changed.
+fn installed_at(k: &Key, day: &str) -> Option<u64> {
+    let n = |a: usize, b: usize| day.get(a..b).and_then(|t| t.parse::<u16>().ok());
+    let mut ticks = FILETIME::default();
+    if let (8, Some(y), Some(m), Some(d)) = (day.len(), n(0, 4), n(4, 6), n(6, 8)) {
+        let t = SYSTEMTIME { wYear: y, wMonth: m, wDay: d, wHour: 12, ..Default::default() };
+        if unsafe { SystemTimeToFileTime(&t, &mut ticks) }.is_ok() {
+            return since((ticks.dwHighDateTime as u64) << 32 | ticks.dwLowDateTime as u64);
+        }
+    }
+    let r = unsafe { RegQueryInfoKeyW(HKEY(k.as_raw()), None, None, None, None, None, None, None, None, None, None, Some(&mut ticks)) };
+    r.is_ok().then(|| since((ticks.dwHighDateTime as u64) << 32 | ticks.dwLowDateTime as u64)).flatten()
+}
+fn program(k: &Key, id: String, key: &str) -> Option<Program> {
+    let text = |n: &str| k.get_string(n).map(|t| expand(t.trim_end_matches('\0').trim())).unwrap_or_default();
+    let on = |n: &str| k.get_u32(n).is_ok_and(|v| v != 0);
+    let name = text("DisplayName");
+    // Parts and updates of others, which the system does not list either.
+    if name.is_empty() || on("SystemComponent") || !text("ParentKeyName").is_empty() || !text("ReleaseType").is_empty() {
+        return None;
+    }
+    let line = text("UninstallString");
+    let msi = key.starts_with('{') && (on("WindowsInstaller") || line.to_lowercase().starts_with("msiexec"));
+    let way = if msi { Some((expand(r"%SystemRoot%\System32\msiexec.exe"), format!("/x {key}"))) } else { command(&line, |p| Path::new(p).is_file()) };
+    let location = text("InstallLocation").trim_matches('"').to_string();
+    // A number after a comma tells which icon of the file.
+    let icon = text("DisplayIcon");
+    let icon = icon.rsplit_once(',').filter(|i| i.1.trim().parse::<i32>().is_ok()).map_or(icon.as_str(), |i| i.0).trim_matches('"').to_string();
+    let how = way.as_ref().filter(|_| !on("NoRemove") && name != "AnyPath").map(|_| How::Program);
+    let size = k.get_u32("EstimatedSize").ok().filter(|n| *n > 0).map(|n| u64::from(n) * 1024);
+    let date = installed_at(k, &text("InstallDate"));
+    Some(Program { app: Installed { id, name, version: text("DisplayVersion"), publisher: text("Publisher"), date, used: None, size, how, icon, folder: None }, location, way })
+}
+fn programs() -> Vec<Program> {
+    let mut out: Vec<Program> = Vec::new();
+    for (mark, root, path) in lists() {
+        let Ok(list) = root.open(&path) else { continue };
+        for key in list.keys().into_iter().flatten() {
+            let found = list.open(&key).ok().and_then(|k| program(&k, format!("{mark}{key}"), &key));
+            // Some are in both lists for all users.
+            if let Some(p) = found.filter(|p| !out.iter().any(|o| o.app.name == p.app.name && o.app.version == p.app.version && o.way == p.way)) {
+                out.push(p);
+            }
+        }
+    }
+    out
+}
+/// Apps from the store that this user has, without those of the system.
+fn packages() -> Vec<Installed> {
+    let read = |p: &Package| -> windows::core::Result<Installed> {
+        let id = p.Id()?;
+        let v = id.Version()?;
+        Ok(Installed {
+            id: format!("{PACKAGE}{}", id.FamilyName()?),
+            name: p.DisplayName()?.to_string(),
+            version: format!("{}.{}.{}.{}", v.Major, v.Minor, v.Build, v.Revision),
+            publisher: p.PublisherDisplayName().unwrap_or_default().to_string(),
+            date: p.InstalledDate().ok().and_then(|d| since(d.UniversalTime.cast_unsigned())),
+            used: None,
+            size: None,
+            how: Some(How::Store),
+            icon: String::new(),
+            folder: p.InstalledPath().ok().map(|f| PathBuf::from(f.to_string())),
+        })
+    };
+    let all = PackageManager::new().and_then(|m| m.FindPackagesByUserSecurityId(&HSTRING::new()));
+    let all = all.into_iter().flatten().filter(|p| !p.IsFramework().unwrap_or(true) && !p.IsResourcePackage().unwrap_or(false) && p.SignatureKind().is_ok_and(|k| k != PackageSignatureKind::System));
+    all.filter_map(|p| read(&p).ok()).collect()
+}
+pub fn installed() -> Vec<Installed> {
+    let (programs, packages) = (programs(), packages());
+    let places: Vec<Place> = programs.iter().map(Program::place).collect();
+    let mut out: Vec<Installed> = programs.into_iter().map(|p| p.app).collect();
+    for (name, id, file) in entries() {
+        match id.split_once('!') {
+            // Packages without an entry in the Start menu are parts of
+            // something else.
+            Some((family, _)) => {
+                let Some(p) = packages.iter().find(|p| p.id.strip_prefix(PACKAGE) == Some(family)) else { continue };
+                if !out.iter().any(|o| o.id == p.id) {
+                    out.push(Installed { name, icon: format!("{APPS}{id}"), ..p.clone() });
+                }
+            }
+            // Lends its icon where the list has none.
+            None => {
+                if let Some(n) = owner(&file, &name, &places).filter(|n| out[*n].icon.is_empty()) {
+                    out[n].icon = format!("{APPS}{id}");
+                }
+            }
         }
     }
     out
 }
 
+pub fn uninstall(id: &str) -> Result<Done, String> {
+    let failed = |e: windows::core::Error| format!("未能卸载：{}", e.message());
+    if let Some(family) = id.strip_prefix(PACKAGE) {
+        let m = PackageManager::new().map_err(failed)?;
+        let all = m.FindPackagesByUserSecurityId(&HSTRING::new()).map_err(failed)?;
+        let full: Vec<HSTRING> = all.into_iter().filter_map(|p| p.Id().ok()).filter(|i| i.FamilyName().is_ok_and(|f| f == family)).filter_map(|i| i.FullName().ok()).collect();
+        for f in full {
+            let r = m.RemovePackageAsync(&f).and_then(|a| a.join()).map_err(failed)?;
+            let text = r.ErrorText().unwrap_or_default().to_string();
+            if !text.is_empty() {
+                return Err(format!("未能卸载：{text}"));
+            }
+        }
+        return Ok(Done::Removed);
+    }
+    let (program, args) = programs().into_iter().find(|p| p.app.id == id && p.app.how.is_some()).and_then(|p| p.way).ok_or("这个应用已经不在了")?;
+    let (program, args, home) = (HSTRING::from(program), HSTRING::from(args), HSTRING::from(link::home().as_os_str()));
+    let mut e = SHELLEXECUTEINFOW {
+        cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
+        // Has asked for more rights when it returns.
+        fMask: SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI,
+        lpFile: PCWSTR(program.as_ptr()),
+        lpParameters: PCWSTR(args.as_ptr()),
+        lpDirectory: PCWSTR(home.as_ptr()),
+        nShow: SW_SHOWNORMAL.0,
+        ..Default::default()
+    };
+    allow();
+    unsafe { ShellExecuteExW(&mut e) }.map(|()| Done::Started).map_err(|e| if e.code() == ERROR_CANCELLED.to_hresult() { "已取消卸载".into() } else { failed(e) })
+}
+
 pub fn icon(target: &str, size: usize) -> Option<Pic> {
-    if target.contains("://") {
+    if target.is_empty() || target.contains("://") {
         return None;
     }
     unsafe {

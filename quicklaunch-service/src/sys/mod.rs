@@ -1,4 +1,5 @@
 //! What differs between systems.
+use crate::apps::Removal;
 use crate::config::Settings;
 #[cfg(not(target_os = "macos"))]
 use std::path::{Path, PathBuf};
@@ -26,6 +27,8 @@ pub struct App {
     /// The name of its file, which may be in another language.
     pub other: String,
     pub target: String,
+    /// What goes when it is uninstalled.
+    pub removal: Option<Removal>,
 }
 
 /// A display in the units that windows are placed in.
