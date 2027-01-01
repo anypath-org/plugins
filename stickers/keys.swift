@@ -81,9 +81,9 @@ case "file", "picture":
   let board = NSPasteboard.general
   let url = URL(fileURLWithPath: args[2])
   board.clearContents()
-  // 用 writeObjects 放入的内容到要用时才取，这个工具那时已经退出了。
   let ok = args[1] == "file" ? board.setString(url.absoluteString, forType: .fileURL) : board.setData(try! Data(contentsOf: url), forType: .png)
   if !ok { fatalError("剪贴板没有写入") }
+  RunLoop.current.run(until: Date().addingTimeInterval(0.5))
 case "board":
   let board = NSPasteboard.general
   print("剪贴板", board.changeCount, (board.types ?? []).map { "\($0.rawValue):\(board.data(forType: $0)?.count ?? -1)" })
@@ -92,6 +92,7 @@ case "web":
   board.clearContents()
   board.setString(args[3], forType: .html)
   board.setData(NSImage(contentsOfFile: args[2])!.tiffRepresentation!, forType: .tiff)
+  RunLoop.current.run(until: Date().addingTimeInterval(0.5))
 case "read":
   for cpu in [false, true] {
     for (level, languages) in [(VNRequestTextRecognitionLevel.accurate, ["zh-Hans", "zh-Hant", "en-US"]), (.accurate, ["zh-Hans"]), (.accurate, ["en-US"]), (.accurate, []), (.fast, ["en-US"])] {

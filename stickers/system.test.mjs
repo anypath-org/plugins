@@ -62,11 +62,21 @@ async function until(what, f, ms = 20000) {
 }
 
 // 剪贴板由别的程序放入
-const copyFile = (file) => (mac ? run(keys, ["file", file]) : shell(`Set-Clipboard -LiteralPath '${file}'`));
-const copyPicture = (file) => (mac ? run(keys, ["picture", file]) : shell(`[Windows.Forms.Clipboard]::SetImage([Drawing.Image]::FromFile('${file}'))`));
+// macOS 虚拟机刚启动时写入偶尔不留下，由另一个进程核对过才算数，免得错怪插件
+function board(what, type, ...args) {
+  for (let i = 1; i <= 5; i++) {
+    run(keys, [what, ...args]);
+    const now = run(keys, ["board"]).trim();
+    if (now.includes(type)) return;
+    console.log(`第 ${i} 次写入后没有 ${type}：${now}`);
+  }
+  throw Error("无法准备剪贴板");
+}
+const copyFile = (file) => (mac ? board("file", "public.file-url", file) : shell(`Set-Clipboard -LiteralPath '${file}'`));
+const copyPicture = (file) => (mac ? board("picture", "public.png", file) : shell(`[Windows.Forms.Clipboard]::SetImage([Drawing.Image]::FromFile('${file}'))`));
 // 网页里复制动图：HTML 里是地址，图片只有一帧
 function copyWeb(file, html) {
-  if (mac) return run(keys, ["web", file, html]);
+  if (mac) return board("web", "public.html", file, html);
   const body = `<html><body><!--StartFragment-->${html}<!--EndFragment--></body></html>`;
   const at = (k) => String(k).padStart(10, "0");
   const head = 105;
