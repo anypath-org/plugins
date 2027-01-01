@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>表情包</title>
+    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="hotkeys.css" />
+  </head>
+  <body>
+    <div id="app">
+      <p id="unsupported" class="hint" hidden>「表情包」只能在 Windows 和 Mac 电脑上使用。</p>
+      <p id="failed" class="error" role="alert" hidden></p>
+      <div id="home" hidden>
+        <section>
+          <div class="setting">
+            <div>
+              <span>小窗口</span>
+              <small>聊天时按快捷键打开，点一张图就复制好，回到聊天窗口粘贴。在小窗口里粘贴图片可以收藏，右键有更多操作。</small>
+            </div>
+            <button type="button" id="open" class="btn">打开小窗口</button>
+          </div>
+          <div id="keys" class="list"></div>
+        </section>
+        <section>
+          <div class="head">
+            <h3>我的收藏 <span id="count" class="hint"></span></h3>
+            <div class="row">
+              <button type="button" id="paste" class="btn">粘贴图片</button>
+              <button type="button" id="pick" class="btn">选择图片</button>
+              <button type="button" id="folder" class="btn">导入文件夹</button>
+              <input type="file" id="files" accept="image/png,image/jpeg,image/gif,image/webp,image/bmp" multiple hidden aria-label="选择图片" />
+            </div>
+          </div>
+          <p id="progress" class="hint" role="status" hidden></p>
+          <div id="empty" class="notice" hidden>还没有收藏。复制一张图片后点「粘贴图片」，或选择图片、导入整个文件夹；子文件夹的名称会成为标签。图片只保存在这台电脑上。</div>
+          <input id="query" type="search" maxlength="200" autocomplete="off" spellcheck="false" placeholder="按名称、标签或图上的文字搜索，支持拼音" aria-label="搜索" hidden />
+          <div id="bulk" class="notice" hidden>
+            <span id="chosen"></span>
+            <input id="label" maxlength="200" autocomplete="off" placeholder="标签，用空格分开" aria-label="要加的标签" />
+            <button type="button" id="tag" class="btn primary">加标签</button>
+            <button type="button" id="drop" class="btn">删除</button>
+            <button type="button" id="none" class="btn">取消选择</button>
+          </div>
+          <p id="nothing" class="hint" hidden>没有找到</p>
+          <div id="grid"></div>
+          <div id="more" aria-hidden="true"></div>
+        </section>
+      </div>
+    </div>
+    <dialog id="detail" aria-label="图片">
+      <div class="box">
+        <div class="view"><img id="image" alt="" /></div>
+        <p id="facts" class="hint"></p>
+        <label>名称<input id="name" maxlength="60" autocomplete="off" /></label>
+        <label>标签<input id="tags" maxlength="400" autocomplete="off" placeholder="用空格分开" /></label>
+        <div class="row">
+          <button type="button" id="save" class="btn primary">保存</button>
+          <button type="button" id="copy" class="btn">复制</button>
+          <button type="button" id="remove" class="btn">删除</button>
+          <button type="button" id="close" class="btn end">关闭</button>
+        </div>
+      </div>
+    </dialog>
+    <dialog id="confirm" aria-labelledby="question">
+      <div class="box">
+        <p id="question"></p>
+        <div class="row">
+          <button type="button" id="yes" class="btn danger">删除</button>
+          <button type="button" id="no" class="btn">取消</button>
+        </div>
+      </div>
+    </dialog>
+    <div id="toasts" class="toasts" popover="manual"></div>
+    <script src="language.js"></script>
+    <script src="en.js"></script>
+    <script src="hotkeys.js"></script>
+    <script src="main.js"></script>
+  </body>
+</html>

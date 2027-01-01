@@ -1,0 +1,33 @@
+{
+  "apiVersion": 1,
+  "view": "native",
+  "id": "org.anypath.business.stickers",
+  "name": "表情包",
+  "version": "1.0.0",
+  "engines": {
+    "anypath": ">=1.0.13"
+  },
+  "description": "收藏自己的表情包和常用图片，聊天时按快捷键打开小窗口，按名称、标签或图上的文字查找，支持拼音；点一下就复制好，回到聊天窗口粘贴。可以粘贴收藏或导入整个文件夹，图片只保存在本机。支持 Windows 和 Mac。",
+  "changelog": "首个版本。",
+  "icon": "M5 3h14a2 2 0 0 1 2 2v9l-7 7H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2M14 21v-5a2 2 0 0 1 2-2h5M8.5 8.5v1M15.5 8.5v1M8 13a4.5 4.5 0 0 0 5 1.2",
+  "permissions": [
+    "hotkeys"
+  ],
+  "hotkeys": [
+    {
+      "id": "toggle",
+      "title": "打开或关闭表情包",
+      "key": "Ctrl+Alt+E"
+    }
+  ],
+  "locales": {
+    "en": {
+      "name": "Stickers",
+      "description": "Keep your own stickers and reaction pictures. Press a shortcut while chatting, search by name, tag or the text in the picture, click to copy, then paste into the chat. Paste pictures in or import a whole folder; they stay on this computer. For Windows and Mac.",
+      "changelog": "First version.",
+      "hotkeys": {
+        "toggle": "Open or close Stickers"
+      }
+    }
+  }
+}
