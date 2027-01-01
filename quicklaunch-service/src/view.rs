@@ -564,6 +564,7 @@ impl View {
                     How::Program => "会打开它自己的卸载程序，按提示完成",
                     How::Store => "它的数据也会一起删除",
                     How::Trash => "会移到废纸篓，可以放回",
+                    How::Finder => "需要管理员密码，会在访达里选中它",
                 }));
             }
             return Some(None);

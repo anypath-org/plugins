@@ -71,6 +71,7 @@ pub fn installed() -> Vec<Installed> {
     [
         app("WeChat", "微信", "4.1", Some(900 << 20), Some(How::Trash)), // 原文
         app("Code", "Microsoft Visual Studio Code", "1.120", Some(400 << 20), Some(How::Program)),
+        app("Pages", "Pages", "15.1", Some(300 << 20), Some(How::Finder)),
         app("Broken", "Broken", "", None, Some(How::Store)),
         app("AnyPath", "AnyPath", "1.0.13", Some(50 << 20), None),
     ]
@@ -82,7 +83,7 @@ pub fn uninstall(id: &str) -> Result<Done, String> {
     std::thread::sleep(std::time::Duration::from_millis(200));
     match id {
         "Broken" => Err(format!("未能卸载：{}", "拒绝访问")), // 原文
-        "Code" => Ok(Done::Started),
+        "Code" | "Pages" => Ok(Done::Started),
         _ => std::fs::File::options().append(true).create(true).open(place().join("removed")).and_then(|mut f| writeln!(f, "{id}")).map(|()| Done::Removed).map_err(|e| e.to_string()),
     }
 }

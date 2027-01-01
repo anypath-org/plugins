@@ -26,7 +26,7 @@ globalThis.appManager = ({ $, el, call, toast }) => {
     const about = el("div", {}, el("span", { textContent: a.name }), el("small", { textContent: facts.filter(Boolean).join(" · ") }));
     const node = el("div", { className: "app" }, icon, about, el("span", { className: "size", textContent: a.size ? size(a.size) : "" }));
     const state = going.get(a.id)?.state;
-    if (state === "started") about.append(el("small", { textContent: tr("卸载程序已打开，完成后这里会自动更新") }));
+    if (state === "started") about.append(el("small", { textContent: a.how === "program" ? tr("卸载程序已打开，完成后这里会自动更新") : tr("已在访达里选中它，按 ⌘⌫ 移到废纸篓，完成后这里会自动更新") }));
     if (a.how) {
       const button = el("button", { type: "button", className: "btn", textContent: state === "running" ? tr("正在卸载…") : tr("卸载"), disabled: state === "running", onclick: () => ask(a) });
       button.setAttribute("aria-label", tr("卸载 {0}", a.name));
@@ -101,6 +101,7 @@ globalThis.appManager = ({ $, el, call, toast }) => {
       program: tr("会打开它自己的卸载程序，按提示完成。"),
       store: tr("它的数据也会一起删除，不能恢复。"),
       trash: tr("会移到废纸篓，可以放回。它的设置和缓存会留在电脑上。"),
+      finder: tr("移走它需要管理员密码。会在访达里选中它，按 ⌘⌫ 移到废纸篓。"),
     }[a.how];
     $("confirm").showModal();
   }

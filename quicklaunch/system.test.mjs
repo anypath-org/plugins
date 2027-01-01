@@ -327,7 +327,7 @@ try {
       return `/Applications/${name}.app`;
     };
     const one = make("Probeone");
-    assert.equal((await named("Probeone")).version, "1.5");
+    assert.deepEqual([(await named("Probeone")).version, (await named("Probeone")).how], ["1.5", "trash"]);
     await uninstall(one);
     await until("移走", () => !existsSync(one));
     await became(one, "removed");
@@ -362,13 +362,23 @@ try {
       await until("移走", () => !existsSync(real.id));
       step("运行中的应用先要求退出，退出后卸载 " + real.name);
     }
-    // 管理员装的应用：看系统怎么处理，不作要求
+    // 管理员装的应用（App Store 装的也是）：在访达里选中，由访达询问密码
     const root = make("Proberoot");
     run("sudo", ["chown", "-R", "root:wheel", root]);
+    assert.equal((await named("Proberoot")).how, "finder");
+    other();
+    await sleep(1500);
     await uninstall(root);
-    for (let i = 0; i < 20 && existsSync(root) && (await apps()).removals[root].state === "running"; i++) await sleep(500);
+    await became(root, "started");
+    await sleep(4000);
     screen("root-owned");
-    console.log("管理员装的应用：", existsSync(root) ? "还在" : "已移走", JSON.stringify((await apps()).removals[root]));
+    assert.ok(existsSync(root));
+    const ahead = run("lsappinfo", ["info", "-only", "name", run("lsappinfo", ["front"]).trim()]).trim();
+    console.log("最前面的应用：", ahead);
+    assert.match(ahead, /Finder|访达/);
+    run("sudo", ["rm", "-rf", root]);
+    await until("不再列出", async () => !(await named("Proberoot")));
+    step("管理员装的应用在访达里选中");
   } else {
     const home = join(work, "Probe App");
     mkdirSync(home);

@@ -129,7 +129,7 @@ pub fn apps() -> Vec<App> {
         let name = NSFileManager::defaultManager().displayNameAtPath(&NSString::from_str(&target)).to_string();
         let name = name.strip_suffix(".app").unwrap_or(&name).to_string();
         let other = p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-        let removal = removable(&p).then(|| Removal { id: target.clone(), name: name.clone(), how: How::Trash });
+        let removal = removable(&p).then(|| Removal { id: target.clone(), name: name.clone(), how: if ours(&p) { How::Trash } else { How::Finder } });
         out.push(App { id: target.clone(), name, other, target, removal });
     }
     out
@@ -147,6 +147,20 @@ fn system(app: &Path) -> bool {
 }
 fn removable(app: &Path) -> bool {
     !system(app) && belongs(app) != "org.anypath.app"
+}
+/// Whether it can be moved without a password. Apps of the App Store and of
+/// most installer packages belong to the administrator.
+fn ours(app: &Path) -> bool {
+    let may = |p: &Path| std::ffi::CString::new(p.as_os_str().as_encoded_bytes()).is_ok_and(|p| unsafe { libc::access(p.as_ptr(), libc::W_OK) } == 0);
+    (app.is_symlink() || may(app)) && app.parent().is_some_and(may)
+}
+/// Shows it in the Finder, which asks for the password when it is moved there.
+fn reveal(path: String) -> Result<Done, String> {
+    dispatch2::DispatchQueue::main().exec_async(move || {
+        let url = NSURL::fileURLWithPath(&NSString::from_str(&path));
+        NSWorkspace::sharedWorkspace().activateFileViewerSelectingURLs(&NSArray::from_retained_slice(&[url]));
+    });
+    Ok(Done::Started)
 }
 pub fn installed() -> Vec<Installed> {
     let one = |a: App| {
@@ -177,8 +191,8 @@ pub fn installed() -> Vec<Installed> {
     autoreleasepool(|_| all.into_iter().filter(|a| !system(Path::new(&a.target)) && !again(Path::new(&a.target))).map(one).collect())
 }
 
-/// Moves an app to the trash the way the Finder does, which asks for a
-/// password where one is needed. To be called beside the main thread, which
+/// Moves an app to the trash the way the Finder does, or leaves it to the
+/// Finder where a password is needed, which only that asks for. To be called beside the main thread, which
 /// has to be running.
 pub fn uninstall(id: &str) -> Result<Done, String> {
     let path = Path::new(id);
@@ -191,8 +205,12 @@ pub fn uninstall(id: &str) -> Result<Done, String> {
     if open {
         return Err("应用正在运行，请先退出再卸载".into());
     }
+    if !ours(path) {
+        return reveal(id.into());
+    }
     let (tx, rx) = std::sync::mpsc::channel();
     let id = id.to_string();
+    let again = id.clone();
     dispatch2::DispatchQueue::main().exec_async(move || {
         let done = block2::RcBlock::new(move |_: std::ptr::NonNull<NSDictionary<NSURL, NSURL>>, e: *mut NSError| {
             let e = unsafe { e.as_ref() }.map(|e| (e.code(), e.localizedDescription().to_string()));
@@ -201,11 +219,16 @@ pub fn uninstall(id: &str) -> Result<Done, String> {
         let url = NSURL::fileURLWithPath(&NSString::from_str(&id));
         NSWorkspace::sharedWorkspace().recycleURLs_completionHandler(&NSArray::from_retained_slice(&[url]), Some(&done));
     });
-    // The user may take a while to find the password.
+    // The system may ask the user whether apps may be changed.
     match rx.recv_timeout(std::time::Duration::from_secs(600)) {
         Ok(None) => Ok(Done::Removed),
         // NSUserCancelledError
         Ok(Some((3072, _))) => Err("已取消卸载".into()),
+        // NSFileWriteNoPermissionError
+        Ok(Some((513, text))) => {
+            eprintln!("513 {text}");
+            reveal(again)
+        }
         Ok(Some((code, text))) => {
             eprintln!("{code} {text}");
             Err(format!("未能移到废纸篓：{text}"))

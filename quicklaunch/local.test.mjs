@@ -212,10 +212,10 @@ try {
   // 应用管理：列表、占用空间、图标、排序和查找
   const names = () => v.locator("#list .app > div > span").allTextContents();
   await v.getByRole("tab", { name: "应用管理" }).click();
-  await v.getByText("4 个应用，共占用", { exact: false }).waitFor();
+  await v.getByText("5 个应用，共占用", { exact: false }).waitFor();
   await until("测出占用空间", async () => /MB/.test(await v.locator(".app", { hasText: "Broken" }).locator(".size").textContent()));
-  await until("图标", async () => (await v.locator("#list img[src^='data:image/png']").count()) === 4);
-  assert.deepEqual(await names(), ["AnyPath", "Broken", "Microsoft Visual Studio Code", "微信"]);
+  await until("图标", async () => (await v.locator("#list img[src^='data:image/png']").count()) === 5);
+  assert.deepEqual(await names(), ["AnyPath", "Broken", "Microsoft Visual Studio Code", "Pages", "微信"]);
   await v.getByLabel("排序").selectOption("size");
   assert.equal((await names())[0], "微信");
   assert.equal(await button("卸载 AnyPath").count(), 0, "自己不能在这里卸载");
@@ -246,6 +246,14 @@ try {
   appendFileSync(file("removed"), "Code\n");
   await v.getByText("已卸载 Microsoft Visual Studio Code").waitFor();
   assert.ok(!(await names()).includes("Microsoft Visual Studio Code"));
+  // 需要管理员密码的：交给访达，页面等它移走
+  await button("卸载 Pages").click();
+  await v.getByText("移走它需要管理员密码", { exact: false }).waitFor();
+  await v.locator("#yes").click();
+  await v.getByText("已在访达里选中它", { exact: false }).waitFor();
+  await shot(tab, "quicklaunch-finder");
+  appendFileSync(file("removed"), "Pages\n");
+  await v.getByText("已卸载 Pages").waitFor();
   // 在小窗口里右键卸载，要再确认一次
   await hotkey();
   await visible(true);

@@ -555,7 +555,8 @@ impl ApplicationHandler<Msg> for App {
                 let (state, note) = match &done {
                     Ok(Done::Started) => {
                         self.unsure = Some(Instant::now() + UNSURE);
-                        ("started", None)
+                        let finder = r.how != How::Program;
+                        ("started", finder.then(|| "已在访达里选中它，按 ⌘⌫ 移到废纸篓".to_string()))
                     }
                     Ok(Done::Removed) => {
                         self.scan();

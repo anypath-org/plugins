@@ -16,12 +16,14 @@ pub enum How {
     Store,
     /// Goes to the trash.
     Trash,
+    /// Takes an administrator's password, which the Finder asks for.
+    Finder,
 }
 #[allow(dead_code)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Done {
     Removed,
-    /// The uninstaller has the word now.
+    /// The uninstaller or the Finder has the word now.
     Started,
 }
 

@@ -5,6 +5,8 @@
  "请通过 AnyPath 运行": "Run this through AnyPath",
  "无法保存：{0}": "Could not save: {0}",
  "启动器": "Launcher",
+ "已在访达里选中它，按 ⌘⌫ 移到废纸篓": "It is selected in the Finder. Press ⌘⌫ to move it to the Trash",
+ "需要管理员密码，会在访达里选中它": "It takes an administrator password; the Finder opens with it selected",
  "这个应用已经不在了": "This app is no longer there",
  "这个应用不能卸载": "This app cannot be uninstalled",
  "卸载…": "Uninstall…",
