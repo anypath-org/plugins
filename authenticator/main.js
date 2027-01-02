@@ -139,7 +139,9 @@ function row(i) {
   const li = el("li");
   if (arranging) {
     const grip = icon("M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01", null, "grip", tr("移动 · {0}", title(i)));
-    grip.onkeydown = (e) => nudge(e, i.id);
+    grip.onkeydown = (e) => {
+      nudge(e, i.id);
+    };
     li.dataset.id = i.id;
     li.append(
       el(
