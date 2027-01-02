@@ -207,12 +207,46 @@ try {
   await a.type("搜索", "zzz");
   await a.sees("没有找到「zzz」");
   await a.tab.keyboard.press("Escape");
+  const boxes = (w) => w.view.locator("#list li").evaluateAll((all) => all.map((n) => { const r = n.getBoundingClientRect(); return [r.x, r.width, r.height].map(Math.round).join(); }));
+  await until(async () => (await a.names()).length === 5);
+  const places = await boxes(a);
   await a.click("整理");
-  await a.click("上移 · Cloudflare");
+  assert.deepEqual(await boxes(a), places, "整理时卡片不挪位置、不变大小");
+  assert.equal(await a.view.getByRole("button", { name: "添加", exact: true }).count(), 0);
+  // 键盘：左右一个，上下一行（1000 宽是三列），到头不动
+  await a.view.getByRole("button", { name: "移动 · Cloudflare" }).focus();
+  await a.tab.keyboard.press("ArrowLeft");
   await same(a, ["GitHub", "Example", "微博", "Cloudflare", "旧系统"]);
-  await a.click("上移 · Cloudflare");
-  await same(a, ["GitHub", "Example", "Cloudflare", "微博", "旧系统"]);
-  await a.click("下移 · GitHub");
+  await until(() => a.view.getByRole("button", { name: "移动 · Cloudflare" }).evaluate((n) => n === document.activeElement));
+  await a.tab.keyboard.press("ArrowUp");
+  await same(a, ["Cloudflare", "GitHub", "Example", "微博", "旧系统"]);
+  await until(() => a.view.getByRole("button", { name: "移动 · Cloudflare" }).evaluate((n) => n === document.activeElement));
+  await a.tab.keyboard.press("ArrowUp");
+  await a.tab.keyboard.press("ArrowRight");
+  await same(a, ["GitHub", "Cloudflare", "Example", "微博", "旧系统"]);
+  // 鼠标拖整张卡片；途中按 Esc 取消；只点一下不改
+  const card = (name) => a.view.locator("#list li").filter({ has: a.view.locator("b").getByText(name, { exact: true }) });
+  const lift = async (from, to) => {
+    const [p, q] = [await card(from).boundingBox(), await card(to).boundingBox()];
+    await a.tab.mouse.move(p.x + 80, p.y + 20);
+    await a.tab.mouse.down();
+    await a.tab.mouse.move(q.x + 150, q.y + 40, { steps: 6 });
+    await a.view.locator(".dragging").waitFor();
+  };
+  await lift("旧系统", "GitHub");
+  await shot(a, "drag");
+  await a.tab.keyboard.press("Escape");
+  await a.tab.mouse.up();
+  await a.view.locator(".dragging").waitFor({ state: "detached" });
+  await same(a, ["GitHub", "Cloudflare", "Example", "微博", "旧系统"]);
+  const saved = a.d.text;
+  await card("GitHub").click({ position: { x: 80, y: 20 } });
+  assert.equal(a.d.text, saved);
+  await lift("GitHub", "Example");
+  await a.tab.mouse.up();
+  await same(a, ["Cloudflare", "Example", "GitHub", "微博", "旧系统"]);
+  await lift("Cloudflare", "GitHub");
+  await a.tab.mouse.up();
   await same(a, ["Example", "GitHub", "Cloudflare", "微博", "旧系统"]);
   await a.click("修改 · 微博");
   await a.type("网站", "Weibo");
@@ -264,6 +298,24 @@ try {
   space.offline = true;
   await b.click("整理");
   await shot(b, "narrow-arrange");
+  await b.fits();
+  // 触屏：拖点排序，拖卡片其他地方不排序
+  const touch = await b.tab.context().newCDPSession(b.tab);
+  const swipe = async (from, to) => {
+    const send = (type, p) => touch.send("Input.dispatchTouchEvent", { type, touchPoints: p ? [p] : [] });
+    const [p, q] = [await from.boundingBox(), await to.boundingBox()].map((r) => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 }));
+    await send("touchStart", p);
+    for (let n = 1; n <= 8; n++) await send("touchMove", { x: p.x, y: p.y + ((q.y - p.y) * n) / 8 });
+    await b.tab.waitForTimeout(60);
+    await send("touchEnd");
+  };
+  const order = await b.names();
+  const cards = b.view.locator("#list li");
+  await swipe(cards.nth(0).locator(".text"), cards.nth(2).locator(".text"));
+  assert.deepEqual(await b.names(), order);
+  await b.view.locator("body").evaluate(() => scrollTo(0, 0));
+  await swipe(cards.nth(0).locator(".grip"), cards.nth(2).locator(".grip"));
+  await same(b, [order[1], order[2], order[0], ...order.slice(3)]);
   await b.click("删除 · GitHub");
   await b.click("删除");
   await until(async () => !(await b.names()).includes("GitHub"));

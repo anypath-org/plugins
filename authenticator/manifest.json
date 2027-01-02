@@ -3,7 +3,7 @@
   "view": "web",
   "id": "org.anypath.business.authenticator",
   "name": "两步验证器",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "engines": {
     "anypath": ">=1.0.13"
   },

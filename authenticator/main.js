@@ -11,6 +11,18 @@ const button = (text, run, style = "", label) => {
   if (label) b.setAttribute("aria-label", label);
   return b;
 };
+// 只有图标的按钮，名称给读屏和悬停提示用。
+function icon(d, run, style, label) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(svg.namespaceURI, "path");
+  path.setAttribute("d", d);
+  svg.append(path);
+  const b = el("button", { type: "button", className: "icon " + style, title: label, onclick: run }, svg);
+  b.setAttribute("aria-label", label);
+  return b;
+}
 const hint = (...c) => el("p", { className: "hint" }, ...c);
 
 function toast(text, type = "ok") {
@@ -126,18 +138,26 @@ function row(i) {
   const text = el("span", { className: "text" }, el("b", { textContent: title(i) }), i.issuer && i.name ? el("small", { textContent: i.name }) : null, digits);
   const li = el("li");
   if (arranging) {
-    digits.remove();
+    const grip = icon("M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01", null, "grip", tr("移动 · {0}", title(i)));
+    grip.onkeydown = (e) => nudge(e, i.id);
+    li.dataset.id = i.id;
     li.append(
-      el("div", { className: "item" }, badge, text),
       el(
         "div",
-        { className: "tools" },
-        button("↑", () => move(i.id, -1), "quiet", tr("上移 · {0}", title(i))),
-        button("↓", () => move(i.id, 1), "quiet", tr("下移 · {0}", title(i))),
-        button(tr("修改"), () => rename(i.id), "", tr("修改 · {0}", title(i))),
-        button(tr("删除"), () => remove(i.id), "", tr("删除 · {0}", title(i))),
+        { className: "item" },
+        grip,
+        badge,
+        text,
+        el(
+          "div",
+          { className: "tools" },
+          icon("M4 20h4L19 9l-4-4L4 16zM13 7l4 4", () => rename(i.id), "", tr("修改 · {0}", title(i))),
+          icon("M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5", () => remove(i.id), "delete", tr("删除 · {0}", title(i))),
+        ),
       ),
     );
+    if (i.type === "hotp") digits.textContent = "••• •••";
+    else rows.push((now) => (digits.textContent = spaced(code(i, step(i, now)))));
     return li;
   }
   const main = el("button", { type: "button", className: "item" }, badge, text);
@@ -194,7 +214,9 @@ function row(i) {
   return li;
 }
 function draw() {
+  if (drag) return; // 放下时再画，免得拖着的卡片消失
   const all = listed(state.items);
+  if (!all.length) arranging = false;
   const text = $("query").value.trim();
   const some = arranging || !text ? all : all.filter((i) => found(i, text));
   rows = [];
@@ -204,7 +226,10 @@ function draw() {
   $("query").hidden = arranging || all.length < 2;
   $("arrange").hidden = !all.length;
   $("arrange").textContent = arranging ? tr("完成") : tr("整理");
-  $("arrange").setAttribute("aria-pressed", arranging);
+  $("arrange").classList.toggle("primary", arranging);
+  $("settings").hidden = $("add").hidden = arranging;
+  $("tip").hidden = !arranging || all.length < 2;
+  $("tip").textContent = matchMedia("(pointer: coarse)").matches ? tr("按住左侧的点拖动，调整顺序") : tr("拖动卡片调整顺序");
   $("empty").hidden = some.length > 0;
   $("empty").replaceChildren(
     ...(all.length
@@ -227,29 +252,94 @@ function tick() {
 }
 document.addEventListener("visibilitychange", () => document.hidden || tick());
 
-function move(id, by) {
-  const all = listed(state.items);
-  const at = all.findIndex((i) => i.id === id);
-  const to = at + by;
-  if (to < 0 || to >= all.length) return;
-  // 放到新邻居中间，只改动这一项。
-  const near = all[to].order,
-    far = all[to + by]?.order ?? near + by * 2;
-  edit((items) => {
-    items[id] = { ...items[id], order: (near + far) / 2, ...stamp(items[id]) };
+// 把 id 放到 after 后面，没有 after 时放到最前。
+function move(id, after) {
+  return edit((items) => {
+    if (!items[id] || items[id].gone) return false;
+    const before = listed(items);
+    const wanted = before.filter((i) => i.id !== id);
+    const to = wanted.findIndex((i) => i.id === after) + 1;
+    const near = wanted[to - 1]?.order,
+      far = wanted[to]?.order;
+    wanted.splice(to, 0, items[id]);
+    if (wanted.every((i, n) => i.id === before[n].id)) return false;
+    // 放到新邻居中间，只改动这一项。
+    items[id] = { ...items[id], order: near === undefined ? far - 1 : far === undefined ? near + 1 : (near + far) / 2, ...stamp(items[id]) };
     // 两边的数相同（两台设备同时添加）或挤到分不开时重新编号。
-    const now = listed(items);
-    const wanted = all.filter((i) => i.id !== id);
-    wanted.splice(to, 0, all[at]);
-    if (now.some((i, n) => i.id !== wanted[n].id))
+    if (listed(items).some((i, n) => i.id !== wanted[n].id))
       wanted.forEach((i, n) => {
         if (items[i.id].order !== n + 1) items[i.id] = { ...items[i.id], order: n + 1, ...stamp(items[i.id]) };
       });
-  }).then(() => {
-    const buttons = $("list").children[to]?.querySelectorAll(".tools button");
-    buttons?.[by < 0 ? 0 : 1].focus();
-  }, failed);
+  });
 }
+// 键盘：左右移一个，上下移一行。
+function nudge(e, id) {
+  const columns = getComputedStyle($("list")).gridTemplateColumns.split(" ").length;
+  const by = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -columns, ArrowDown: columns }[e.key];
+  if (!by || drag) return;
+  e.preventDefault();
+  const ids = listed(state.items).map((i) => i.id);
+  const to = ids.indexOf(id) + by;
+  if (to < 0 || to >= ids.length) return;
+  const rest = ids.filter((i) => i !== id);
+  move(id, rest[to - 1]).then(() => [...$("list").children].find((li) => li.dataset.id === id)?.querySelector(".grip")?.focus(), failed);
+}
+// 拖动：鼠标可拖整张卡片；触屏只认左侧的点，其余地方照常滚动页面。
+// 途中只改 CSS 的 order，不挪动节点，放下才保存。
+let drag;
+$("list").addEventListener("pointerdown", (e) => {
+  const li = e.target.closest("li");
+  if (!arranging || drag || !li || e.button || e.target.closest(".tools") || (e.pointerType !== "mouse" && !e.target.closest(".grip"))) return;
+  const cards = [...$("list").children];
+  // 位置以开始时为准：卡片高低不一，边拖边量会来回跳。
+  const slots = cards.map((c) => {
+    const r = c.getBoundingClientRect();
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 + scrollY };
+  });
+  drag = { pointer: e.pointerId, li, cards, slots, x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY, active: false };
+  $("list").setPointerCapture(e.pointerId);
+});
+$("list").addEventListener("pointermove", (e) => {
+  if (e.pointerId !== drag?.pointer) return;
+  drag.x = e.clientX;
+  drag.y = e.clientY;
+  if (drag.active || Math.hypot(drag.x - drag.startX, drag.y - drag.startY) < 5) return;
+  drag.active = true;
+  drag.li.classList.add("dragging");
+  requestAnimationFrame(follow);
+});
+function arrangeCards() {
+  const { li, cards, slots, x, y } = drag;
+  const far = slots.map((s) => Math.hypot(s.x - x, s.y - y - scrollY));
+  const to = far.indexOf(Math.min(...far));
+  if (cards[to] === li) return;
+  cards.splice(cards.indexOf(li), 1);
+  cards.splice(to, 0, li);
+  cards.forEach((c, n) => (c.style.order = n));
+}
+function follow() {
+  if (!drag?.active) return;
+  // 靠近上下边缘时滚动
+  const edge = 48;
+  if (drag.y < edge) scrollBy(0, -8);
+  else if (drag.y > innerHeight - edge) scrollBy(0, 8);
+  arrangeCards();
+  requestAnimationFrame(follow);
+}
+function drop(save) {
+  if (!drag) return;
+  if (save && drag.active) arrangeCards();
+  const { li, cards, active } = drag;
+  drag = undefined;
+  if (!save || !active) return draw();
+  move(li.dataset.id, cards[cards.indexOf(li) - 1]?.dataset.id).catch((e) => {
+    draw();
+    failed(e);
+  });
+}
+$("list").addEventListener("pointerup", (e) => e.pointerId === drag?.pointer && drop(true));
+$("list").addEventListener("pointercancel", (e) => e.pointerId === drag?.pointer && drop(false));
+addEventListener("keydown", (e) => e.key === "Escape" && drop(false));
 function rename(id) {
   const i = state.items[id];
   return dialog(tr("修改账号"), (close) => {

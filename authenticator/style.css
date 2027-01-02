@@ -227,25 +227,63 @@ button.item:hover {
 .late .ring::before {
   background: conic-gradient(light-dark(#c2410c, #fb923c) calc(var(--part) * 360deg), var(--line) 0);
 }
-#list.arranging {
-  grid-template-columns: minmax(0, 640px);
-}
 .arranging li {
-  flex-wrap: wrap;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
 }
-.arranging .item {
-  flex: 1 1 200px;
-  padding-block: 9px;
+.arranging .code {
+  overflow: hidden;
+  color: var(--muted);
+  opacity: 0.6;
+}
+#list .dragging {
+  border-color: var(--accent);
+  box-shadow: 0 8px 24px #0c172026;
+  cursor: grabbing;
 }
 .tools {
+  flex: none;
   display: flex;
-  gap: 6px;
-  padding: 0 12px;
+  gap: 2px;
+  margin-right: -6px;
 }
-@media (max-width: 440px) {
-  .tools {
-    padding-bottom: 12px;
-  }
+.icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+}
+.icon:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.icon.delete:hover {
+  color: light-dark(#c2410c, #fb923c);
+}
+.icon svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.grip {
+  width: 24px;
+  margin: 0 -6px 0 -8px;
+  cursor: inherit;
+  touch-action: none;
+}
+.grip svg {
+  stroke-width: 3;
 }
 .empty {
   display: grid;
@@ -422,5 +460,11 @@ dialog > .toast {
   }
   header .space {
     display: none;
+  }
+  #tip {
+    flex: 1;
+  }
+  header .btn.primary#arrange {
+    flex: none;
   }
 }
