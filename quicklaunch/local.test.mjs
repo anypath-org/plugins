@@ -165,10 +165,25 @@ try {
   await hotkey();
   await visible(false);
 
+  // 图标样式：换了就写入，重新打开后还在；窗口进程换成新的
+  const art = (name) => v.getByRole("button", { name, exact: true, pressed: true });
+  await art("渐变").waitFor();
+  assert.equal(text("启动器.icon"), "gradient");
+  assert.ok(await v.locator("#arts img").evaluateAll((all) => all.length === 4 && all.every((i) => i.naturalWidth > 0)));
+  const old = (await win()).pid;
+  await button("彩色").click();
+  await art("彩色").waitFor();
+  assert.equal(await v.locator("#arts [aria-pressed=true]").count(), 1);
+  assert.deepEqual([text("启动器.icon"), json("settings.json").art], ["colorful", "colorful"]);
+  await until("换成新的窗口进程", async () => ((w) => w && w.pid !== old && !w.visible)(await win()));
+  assert.equal((await send("art", "PUT", { id: "../x" })).status, 400);
+  await shot(tab, "quicklaunch-art");
+
   // 图标：移除后快捷键仍可用，再添加
   await button("移除图标").click();
   await v.getByText("没有独立图标", { exact: false }).waitFor();
   assert.ok(!existsSync(file("启动器.icon")));
+  assert.equal(await v.locator("#arts").isVisible(), false);
   await hotkey();
   await visible(true);
   await hotkey();

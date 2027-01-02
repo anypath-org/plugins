@@ -1,6 +1,7 @@
 use super::{App, Screen};
+use crate::art;
 use crate::apps::{Done, How, Installed, Place, Removal, command, owner};
-use crate::config::Settings;
+use crate::config::{SETTINGS, Settings, load};
 use crate::img::Pic;
 use crate::link;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -43,7 +44,7 @@ pub fn event_loop<T: 'static>(_: &mut EventLoopBuilder<T>) {
     let _ = unsafe { SetCurrentProcessExplicitAppUserModelID(&HSTRING::from(ID)) };
 }
 pub fn attributes(a: WindowAttributes) -> WindowAttributes {
-    let icon = data().and_then(|d| Icon::from_path(d.join("bin/quicklaunch.ico"), None).ok());
+    let icon = data().and_then(|d| Icon::from_path(picture(&d.join("bin"), &load(&d, SETTINGS)), None).ok());
     a.with_decorations(false).with_corner_preference(CornerPreference::Round).with_window_icon(icon.clone()).with_taskbar_icon(icon)
 }
 
@@ -390,6 +391,38 @@ fn leads(link: &Path) -> Option<PathBuf> {
 fn same(a: &Path, b: &Path) -> bool {
     a == b || matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b)
 }
+/// Each picture has a file of its own: the system keeps what it once read
+/// from a path.
+fn picture(bin: &Path, s: &Settings) -> PathBuf {
+    bin.join(art::of(s).id).with_extension("ico")
+}
+/// Gives a shortcut to our program this picture.
+fn paint(at: &Path, program: &Path, icon: &Path) -> windows::core::Result<()> {
+    if !leads(at).is_some_and(|p| same(&p, program)) {
+        return Ok(());
+    }
+    let path = HSTRING::from(at.as_os_str());
+    unsafe {
+        let l: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
+        let file: IPersistFile = l.cast()?;
+        file.Load(&path, STGM_READWRITE)?;
+        let (mut old, mut n) = ([0u16; 1024], 0);
+        l.GetIconLocation(&mut old, &mut n)?;
+        if String::from_utf16_lossy(&old).trim_end_matches('\0') == icon.to_string_lossy() {
+            return Ok(());
+        }
+        l.SetIconLocation(&HSTRING::from(icon.as_os_str()), 0)?;
+        file.Save(&path, true)?;
+        SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW | SHCNF_FLUSHNOWAIT, Some(path.as_ptr().cast()), None);
+    }
+    Ok(())
+}
+/// Pinning to the taskbar makes a copy of the shortcut here.
+fn pins() -> Vec<PathBuf> {
+    let Ok(at) = std::env::var("APPDATA") else { return Vec::new() };
+    let list = std::fs::read_dir(Path::new(&at).join(r"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar"));
+    list.into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("lnk"))).collect()
+}
 fn shortcut(at: &Path, program: &Path, icon: &Path) -> windows::core::Result<()> {
     unsafe {
         let l: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
@@ -405,10 +438,15 @@ fn shortcut(at: &Path, program: &Path, icon: &Path) -> windows::core::Result<()>
 
 pub fn install(dir: &Path, s: &mut Settings) -> Result<(), String> {
     let program = super::settle(dir, PROGRAM, || link::end(dir))?;
-    let icon = program.with_extension("ico");
-    let art = include_bytes!("../../art/icon.ico");
-    if std::fs::read(&icon).ok().as_deref() != Some(art.as_slice()) {
+    let icon = picture(&dir.join("bin"), s);
+    let art = art::of(s).file;
+    if std::fs::read(&icon).ok().as_deref() != Some(art) {
         std::fs::write(&icon, art).map_err(|e| format!("无法安装启动器：{e}"))?;
+    }
+    for p in pins().iter().map(PathBuf::as_path).chain(s.icon.as_deref().map(Path::new)) {
+        if let Err(e) = paint(p, &program, &icon) {
+            eprintln!("{}：{e}", p.display());
+        }
     }
     if s.plain {
         return Ok(());

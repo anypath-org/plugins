@@ -79,6 +79,7 @@
     $("steps").hidden = !on || mac;
     $("dock").hidden = !on || !mac || next.docked;
     $("icon").textContent = on ? tr("移除图标") : tr("添加图标");
+    drawArts(next, on);
     $("items").replaceChildren(
       ...next.items.map((i) => {
         const about = el("div", {}, el("span", { textContent: i.name }));
@@ -95,6 +96,29 @@
         return el("div", { className: "setting" }, about, el("div", { className: "row" }, change, remove));
       }),
     );
+  }
+
+  const styles = { gradient: tr("渐变"), light: tr("浅色"), colorful: tr("彩色"), simple: tr("简洁") };
+  function drawArts(next, on) {
+    const box = $("arts");
+    box.hidden = $("late").hidden = !on;
+    $("late").textContent = mac ? tr("更换时程序坞会刷新一下。") : tr("更换后，任务栏上的图标可能过一会儿才会变。");
+    if (!box.children.length)
+      box.append(
+        ...next.arts.map((a) => {
+          const b = el("button", { type: "button", className: "art" }, el("img", { src: a.picture, alt: "", draggable: false }), el("span", { textContent: styles[a.id] }));
+          b.dataset.id = a.id;
+          b.onclick = async () => {
+            if (b.getAttribute("aria-pressed") === "true" || box.ariaBusy === "true") return;
+            box.ariaBusy = "true";
+            await run(b, "art", "PUT", { id: a.id });
+            box.ariaBusy = "false";
+            b.focus();
+          };
+          return b;
+        }),
+      );
+    for (const b of box.children) b.setAttribute("aria-pressed", b.dataset.id === next.art);
   }
 
   function edit(item) {

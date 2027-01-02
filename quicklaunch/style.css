@@ -115,6 +115,37 @@ input:focus-visible {
   flex: 1 1 200px;
   min-width: 0;
 }
+.arts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.arts[aria-busy="true"] {
+  opacity: 0.6;
+}
+.art {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  width: 76px;
+  padding: 6px 4px;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  background: none;
+  font-size: 13px;
+}
+.art:hover {
+  background: var(--hover);
+}
+.art[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--wash);
+}
+.art img {
+  width: 56px;
+  height: 56px;
+  filter: drop-shadow(0 1px 3px #0c172040);
+}
 .list {
   display: grid;
   gap: 8px;

@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createConnection } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -211,6 +211,39 @@ try {
   await closed();
   assert.equal((await win()).pid, first.pid);
   step("点图标打开，再点关闭");
+
+  // 换图标：系统给出的图像随之改变，固定的那一份也换；仍能点开
+  const look = () => {
+    const to = join(work, `look-${Date.now()}.png`);
+    if (mac) run("osascript", ["-l", "JavaScript", "-e", `ObjC.import("AppKit"); const i = $.NSWorkspace.sharedWorkspace.iconForFile(${JSON.stringify(state.icon)}); const r = $.NSBitmapImageRep.alloc.initWithBitmapDataPlanesPixelsWidePixelsHighBitsPerSampleSamplesPerPixelHasAlphaIsPlanarColorSpaceNameBytesPerRowBitsPerPixel(null, 64, 64, 8, 4, true, false, $.NSDeviceRGBColorSpace, 0, 0); $.NSGraphicsContext.currentContext = $.NSGraphicsContext.graphicsContextWithBitmapImageRep(r); i.drawInRect($.NSMakeRect(0, 0, 64, 64)); r.representationUsingTypeProperties(4, $()).writeToFileAtomically(${JSON.stringify(to)}, true)`]);
+    else shell(`Add-Type -AssemblyName System.Drawing; $f=(New-Object -ComObject WScript.Shell).CreateShortcut('${state.icon}').IconLocation -replace ',0$',''; (New-Object Drawing.Icon $f,64,64).ToBitmap().Save('${to}')`);
+    return readFileSync(to);
+  };
+  const pinned = mac ? "" : join(process.env.APPDATA, "Microsoft/Internet Explorer/Quick Launch/User Pinned/TaskBar/probe-pin.lnk");
+  const points = (link) => shell(`(New-Object -ComObject WScript.Shell).CreateShortcut('${link}').IconLocation`);
+  if (!mac) {
+    mkdirSync(dirname(pinned), { recursive: true });
+    copyFileSync(state.icon, pinned);
+  }
+  const was = look();
+  state = await local("art", "PUT", { id: "colorful" });
+  assert.equal(state.art, "colorful");
+  await until("图标换了", () => !look().equals(was));
+  writeFileSync(join(shots, "art-before.png"), was);
+  writeFileSync(join(shots, "art-after.png"), look());
+  if (!mac) {
+    for (const link of [state.icon, pinned]) assert.match(points(link), /colorful\.ico,0$/);
+    assert.equal(shell(`$f=(New-Object -ComObject Shell.Application).NameSpace('${dirname(state.icon)}'); $f.ParseName('${title}.lnk').ExtendedProperty('System.AppUserModel.ID')`), "org.anypath.quicklaunch");
+    rmSync(pinned);
+  }
+  await until("窗口进程", win);
+  await sleep(1000);
+  click(state.icon);
+  await opened();
+  key("escape");
+  await closed();
+  await sleep(1000);
+  step("换图标");
   if (mac) {
     const labels = "import plistlib,sys,json; print(json.dumps([t['tile-data'].get('file-label') for t in plistlib.loads(sys.stdin.buffer.read())['persistent-apps']]))";
     const dock = () => JSON.parse(run("python3", ["-I", "-c", labels], { input: run("defaults", ["export", "com.apple.dock", "-"]) }));
@@ -228,6 +261,19 @@ try {
     tile();
     await closed();
     step("添加到程序坞，点程序坞图标打开和关闭");
+    // 在程序坞里时更换：程序坞刷新，仍在原处并能点开
+    await sleep(1000);
+    await local("art", "PUT", { id: "gradient" });
+    await until("窗口进程", win);
+    await until("程序坞", () => running("Dock"));
+    await sleep(5000);
+    assert.deepEqual(dock(), [...before, title]);
+    screen("dock-art");
+    tile();
+    await opened();
+    tile();
+    await closed();
+    step("换图标后程序坞里的还在");
     state = await local("icon", "PUT", { on: false });
     assert.equal(state.icon, null);
     if (dock().includes(title)) console.log(run("defaults", ["read", "com.apple.dock", "persistent-apps"]).slice(-1500));

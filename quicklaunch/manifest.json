@@ -3,12 +3,12 @@
   "view": "native",
   "id": "org.anypath.business.quicklaunch",
   "name": "启动器",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "engines": {
     "anypath": ">=1.0.13"
   },
   "description": "按快捷键或点独立图标打开一个小窗口，输入名称、拼音或首字母就能打开应用，还能打开自己添加的网址和文件夹、计算算式。可以查看已安装应用的占用空间并卸载。图标可以固定到程序坞或任务栏，AnyPath 没有运行时也能用。支持 Windows 和 Mac。",
-  "changelog": "新增应用管理：查看已安装的应用、版本和占用空间，并可卸载；在启动器里右键点应用也能卸载。",
+  "changelog": "独立图标换了新样式，并可以在插件页从四个里选一个。固定在程序坞或任务栏的图标会一起更换。",
   "icon": "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM16.5 14a2.5 2.5 0 1 1 0 5a2.5 2.5 0 0 1 0-5M18.4 18.4 21 21",
   "permissions": [
     "hotkeys"
@@ -24,7 +24,7 @@
     "en": {
       "name": "Launcher",
       "description": "Press a shortcut or click its icon, type a name and press Enter to open an app, a website or a folder, or do a sum. See how much room installed apps take and uninstall them. Put the icon in the Dock or taskbar; it works without AnyPath. For Windows and Mac.",
-      "changelog": "New app manager: see installed apps with their version and size, and uninstall them. You can also uninstall an app by right-clicking it in Launcher.",
+      "changelog": "The icon has a new look, and the plugin page lets you pick one of four. Icons in the Dock or taskbar change with it.",
       "hotkeys": {
         "toggle": "Open or close Launcher"
       }

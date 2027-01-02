@@ -1,4 +1,5 @@
 use super::{App, Screen, dock as list, quiet};
+use crate::art;
 use crate::apps::{Done, How, Installed, Removal};
 use crate::config::Settings;
 use crate::img::Pic;
@@ -300,7 +301,7 @@ const INFO: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <key>CFBundleName</key><string>NAME</string>
 <key>CFBundleDisplayName</key><string>NAME</string>
 <key>CFBundleExecutable</key><string>quicklaunch</string>
-<key>CFBundleIconFile</key><string>icon</string>
+<key>CFBundleIconFile</key><string>ART</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
 <key>CFBundleShortVersionString</key><string>VERSION</string>
@@ -315,8 +316,7 @@ const INFO: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 
 /// What the file in the bundle says: where the data is, and a mark of what
 /// the bundle was made from.
-fn mark(dir: &Path, program: &[u8], info: &str) -> String {
-    let art: &[u8] = include_bytes!("../../art/icon.icns");
+fn mark(dir: &Path, program: &[u8], info: &str, art: &[u8]) -> String {
     let mut h = 0xcbf2_9ce4_8422_2325u64;
     for b in program.iter().chain(info.as_bytes()).chain(art) {
         h = (h ^ u64::from(*b)).wrapping_mul(0x100_0000_01b3);
@@ -349,8 +349,9 @@ pub fn install(dir: &Path, s: &mut Settings) -> Result<(), String> {
     let at = if s.plain { bundle(dir, s) } else { place(dir, s) };
     let name = at.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let program = std::env::current_exe().and_then(std::fs::read).map_err(text)?;
-    let info = INFO.replace("ID<", &format!("{}<", list::ID)).replace("NAME", &name).replace("VERSION", env!("CARGO_PKG_VERSION"));
-    let mark = mark(dir, &program, &info);
+    let art = art::of(s);
+    let info = INFO.replace("ID<", &format!("{}<", list::ID)).replace("NAME", &name).replace("ART", art.id).replace("VERSION", env!("CARGO_PKG_VERSION"));
+    let mark = mark(dir, &program, &info, art.file);
     if std::fs::read_to_string(at.join("Contents/Resources/quicklaunch")).is_ok_and(|m| m == mark) {
         if !s.plain {
             s.icon = Some(at.to_string_lossy().into_owned());
@@ -366,7 +367,7 @@ pub fn install(dir: &Path, s: &mut Settings) -> Result<(), String> {
     std::fs::write(&exe, program).map_err(text)?;
     std::fs::set_permissions(&exe, std::os::unix::fs::PermissionsExt::from_mode(0o755)).map_err(text)?;
     std::fs::write(inside.join("Info.plist"), info).map_err(text)?;
-    std::fs::write(inside.join("Resources/icon.icns"), include_bytes!("../../art/icon.icns")).map_err(text)?;
+    std::fs::write(inside.join("Resources").join(art.id).with_extension("icns"), art.file).map_err(text)?;
     std::fs::write(inside.join("Resources/quicklaunch"), mark).map_err(text)?;
     // Programs for Apple silicon have to be signed; this one is only valid
     // on this Mac.
@@ -378,7 +379,9 @@ pub fn install(dir: &Path, s: &mut Settings) -> Result<(), String> {
     if let Some(up) = at.parent() {
         std::fs::create_dir_all(up).map_err(text)?;
     }
-    if at.exists() {
+    let old = at.exists();
+    let repaint = old && !at.join("Contents/Resources").join(art.id).with_extension("icns").exists();
+    if old {
         std::fs::remove_dir_all(&at).map_err(text)?;
     }
     if std::fs::rename(&work, &at).is_err() {
@@ -393,7 +396,19 @@ pub fn install(dir: &Path, s: &mut Settings) -> Result<(), String> {
         let _ = std::fs::remove_dir_all(dir.join("app"));
         s.icon = Some(at.to_string_lossy().into_owned());
     }
+    if repaint {
+        // The system and the Dock keep the picture they once read.
+        let url = NSURL::fileURLWithPath(&NSString::from_str(&at.to_string_lossy()));
+        unsafe { LSRegisterURL((&raw const *url).cast(), 1) };
+        if docked(s) == Some(true) {
+            restart();
+        }
+    }
     Ok(())
+}
+#[link(name = "CoreServices", kind = "framework")]
+unsafe extern "C" {
+    fn LSRegisterURL(url: *const std::ffi::c_void, update: u8) -> i32;
 }
 pub fn remove(dir: &Path, s: &mut Settings) -> Result<(), String> {
     let Some(i) = s.icon.clone() else { return Ok(()) };
@@ -437,10 +452,13 @@ fn write(prefs: &plist::Value) -> Result<(), String> {
     if !child.wait().is_ok_and(|s| s.success()) || !sent {
         return Err(failed());
     }
-    // It reads its preferences only when it starts, which it does at once.
-    // Asked to end it could write back what it had.
-    let _ = quiet("/usr/bin/killall", &["-KILL".as_ref(), "Dock".as_ref()], CLEAN);
+    restart();
     Ok(())
+}
+/// The Dock reads its preferences only when it starts, which it does at
+/// once. Asked to end it could write back what it had.
+fn restart() {
+    let _ = quiet("/usr/bin/killall", &["-KILL".as_ref(), "Dock".as_ref()], CLEAN);
 }
 /// Makes a change, None when there is nothing to change, and sees to it that
 /// the Dock does not undo it.

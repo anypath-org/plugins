@@ -110,8 +110,8 @@ pub fn data() -> Option<PathBuf> {
 pub fn install(dir: &Path, s: &mut Settings) -> Result<(), String> {
     super::settle(dir, "quicklaunch", || link::end(dir))?;
     let icon = dir.join(format!("{}.icon", super::title(s)));
-    if !s.plain && s.icon.is_none() {
-        std::fs::write(&icon, "").map_err(|e| e.to_string())?;
+    if !s.plain {
+        std::fs::write(&icon, crate::art::of(s).id).map_err(|e| e.to_string())?;
         s.icon = Some(icon.to_string_lossy().into());
     }
     Ok(())

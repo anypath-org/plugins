@@ -23,6 +23,8 @@ pub struct Settings {
     pub icon: Option<String>,
     /// The user does not want one.
     pub plain: bool,
+    /// Which picture it has, see art.rs.
+    pub art: String,
 }
 
 /// Favourites under a name.

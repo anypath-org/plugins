@@ -3,7 +3,7 @@
 //! Every request carries the token the device program gave this run.
 use crate::apps::{How, Installed, Sizes, measure};
 use crate::config::{Item, SETTINGS, Settings, check, load, save};
-use crate::{link, sys};
+use crate::{art, link, sys};
 use serde_json::{Value, json};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -166,8 +166,9 @@ impl Service {
         let error = self.error.lock().unwrap_or_else(|e| e.into_inner()).clone();
         let icon = s.icon.as_ref().filter(|i| Path::new(i).exists());
         // It keeps the name it was given, whatever language came later.
+        let arts: Vec<_> = art::ALL.iter().map(|a| json!({ "id": a.id, "picture": format!("data:image/svg+xml;base64,{}", STANDARD.encode(a.svg)) })).collect();
         let name = icon.and_then(|i| Path::new(i).file_stem()).map(|n| n.to_string_lossy());
-        json!({ "error": error, "icon": icon, "name": name, "docked": icon.and(sys::docked(&s)), "items": s.items })
+        json!({ "error": error, "icon": icon, "name": name, "docked": icon.and(sys::docked(&s)), "items": s.items, "art": art::of(&s).id, "arts": arts })
     }
 
     fn item(&self, body: Value) -> Result<(), String> {
@@ -201,6 +202,19 @@ impl Service {
         // Without an icon the program still has to be somewhere.
         let r = sys::install(&self.dir, &mut next);
         self.keep(&mut s, next)?;
+        self.ready(&s);
+        r
+    }
+
+    fn art(&self, id: &str) -> Result<(), String> {
+        let mut s = self.settings();
+        if art::of(&s).id == id {
+            return Ok(());
+        }
+        let mut next = Settings { art: id.into(), ..s.clone() };
+        // The window shows its picture too, and takes it up when it starts.
+        link::end(&self.dir);
+        let r = sys::install(&self.dir, &mut next).and_then(|()| self.keep(&mut s, next));
         self.ready(&s);
         r
     }
@@ -281,6 +295,7 @@ impl Service {
             (Method::Post, "/local/open") => self.window("show"),
             (Method::Post, "/local/dock") => sys::dock(&self.settings()),
             (Method::Put, "/local/icon") => self.icon(body["on"].as_bool().ok_or_else(bad)?),
+            (Method::Put, "/local/art") => self.art(art::ALL.iter().find(|a| body["id"] == a.id).ok_or_else(bad)?.id),
             (Method::Put, "/local/items") => self.item(body),
             (Method::Post, "/local/items/remove") => {
                 let mut s = self.settings();
